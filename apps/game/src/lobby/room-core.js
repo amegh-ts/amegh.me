@@ -900,10 +900,10 @@ export class RoomCore {
     return n;
   }
 
-  connect(conn) {
+  connect(conn, meta = {}) {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
-      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0, wallet: 0, buffs: {},
+      id, conn, ip: String(meta.ip || '').slice(0, 64), joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0, wallet: 0, buffs: {},
       budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0, joining: false, device: null, visits: 1, firstAt: 0, profDirty: false, profSavedAt: 0,
       bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
@@ -1137,27 +1137,25 @@ export class RoomCore {
     const send = (o) => p.conn.send({ t: 'admin', ...o });
     if (msg.a === 'auth') {
       if (p.admin) return send({ ok: true, st: this.settings });
-      const key = p.device || p.id;
+      // The limit is kept per connecting address (the Worker passes it in; a client cannot choose it), falling back to the device or
+      // connection when there is none. One address cannot slow anyone else down, and the wrong-try list is capped in size.
+      const key = p.ip || p.device || p.id;
       if (this.adminOpen) p.admin = true;
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
       else if (typeof msg.token === 'string' && msg.token && this.adminToken.length >= 12) { // a short secret is too guessable: use 12+ characters
-        // Device and connection ids are chosen by the client, so a per-id limit alone can be dodged by making new ones.
-        // After many wrong tries room-wide everyone is slowed to one try per 10 s; a remembered device is not affected.
-        this.adminFails = (this.adminFails || []).filter((t) => now - t < 3_600_000);
-        const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
-        // After 12 wrong tries room-wide in an hour, everyone is slowed to one try per 10 s, and the wait doubles for every 3 more
-        // wrong tries (up to 10 minutes). Guessing gets hopeless, yet the owner can still get in, and a remembered device never needs it.
-        const over = this.adminFails.length - 12, delay = over < 0 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor(over / 3));
-        const slow = delay > 0 && now - (this.adminLastTry || 0) < delay;
-        if (tries.length >= 5 || slow) { if (slow) this.adminFails.push(now); return send({ ok: false, need: 'token', wait: true }); } // hammering during the wait makes it longer
-        this.adminLastTry = now;
-        tries.push(now); this.adminTries.set(key, tries);
+        let rec = this.adminTries.get(key);
+        if (!rec) { rec = { fails: [], last: 0 }; this.adminTries.set(key, rec); if (this.adminTries.size > 2000) this.adminTries.delete(this.adminTries.keys().next().value); }
+        rec.fails = rec.fails.filter((t) => now - t < 3_600_000);
+        // 5 wrong tries in an hour, then one try per 10 s, doubling for every 2 more wrong tries, up to 10 minutes.
+        const n = rec.fails.length, delay = n < 5 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor((n - 5) / 2));
+        if (delay > 0 && now - rec.last < delay) { if (rec.fails.length < 60) rec.fails.push(now); return send({ ok: false, need: 'token', wait: true }); }
+        rec.last = now;
         const want = this.adminToken, got = msg.token.slice(0, 256);
         let diff = want.length ^ got.length; // compare over the longer of the two so the length is not leaked by timing
         for (let i = 0; i < Math.max(want.length, got.length); i++) diff |= (want.charCodeAt(i) || 0) ^ (got.charCodeAt(i) || 0);
-        if (diff !== 0) this.adminFails.push(now);
+        if (diff !== 0 && rec.fails.length < 60) rec.fails.push(now);
         if (diff === 0) {
-          p.admin = true;
+          p.admin = true; rec.fails = [];
           if (p.device) this.storage.put('admin:' + p.device, 1);
         }
       }

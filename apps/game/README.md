@@ -102,6 +102,17 @@ pnpm wrangler d1 migrations apply amegh-lobby --remote
 
 Profiles saved before D1 was bound are read from the old storage and copied across the first time each device returns. If D1 is unreachable the Worker falls back to the Durable Object storage rather than failing the join.
 
+## Environment and secrets (dotenvx)
+
+Secrets live in `apps/game/.env`, encrypted with [dotenvx](https://dotenvx.com), so the file is safe to commit. The private key is in `apps/game/.env.keys`, which is gitignored: keep a copy in your password manager, and give CI the same value as a `DOTENV_PRIVATE_KEY` secret if it ever needs to decrypt.
+
+```bash
+pnpm --filter @amegh/game env:get          # print the admin token
+pnpm --filter @amegh/game secrets:push     # send it to the deployed Worker as GAME_ADMIN_TOKEN
+pnpm --filter @amegh/game dev:worker       # local Worker with the token set
+pnpm --filter @amegh/game exec dotenvx set NAME value   # add or change a value (re-encrypts)
+```
+
 ## Shops and boosts
 
 Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:

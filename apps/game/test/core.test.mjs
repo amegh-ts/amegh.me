@@ -438,15 +438,16 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   for (let i = 0; i < 7; i++) room.handle(z, { t: 'admin', a: 'auth', token: 'guess' + i });
   room.handle(z, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(!room.players.get(z).admin, 'too many tries are refused');
-  // a flood of wrong tries from many made-up devices slows guessing but does not lock the owner out for good
-  for (let i = 0; i < 20; i++) { const f = room.connect({ send() {}, close() {} }); room.handle(f, { t: 'hello', name: 'F' + i, color: 0, device: ('e' + i).padEnd(32, 'e') }); await flush(); room.handle(f, { t: 'admin', a: 'auth', token: 'nope' + i }); clk += 100; }
-  const o = room.connect({ send() {}, close() {} }); room.handle(o, { t: 'hello', name: 'Owner', color: 0, device: 'f'.repeat(32) }); await flush();
+  // a flood of wrong tries from many made-up devices does not stop the owner: the limit is per address, not shared by everyone
+  for (let i = 0; i < 20; i++) { const f = room.connect({ send() {}, close() {} }, { ip: '9.9.9.9' }); room.handle(f, { t: 'hello', name: 'F' + i, color: 0, device: ('e' + i).padEnd(32, 'e') }); await flush(); room.handle(f, { t: 'admin', a: 'auth', token: 'nope' + i }); clk += 100; }
+  const evil = room.connect({ send() {}, close() {} }, { ip: '9.9.9.9' }); room.handle(evil, { t: 'hello', name: 'Evil', color: 0, device: 'g'.repeat(32) }); await flush();
+  room.handle(evil, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
+  assert(!room.players.get(evil).admin, 'an address that keeps guessing is slowed down, even with the right token');
+  const o = room.connect({ send() {}, close() {} }, { ip: '5.5.5.5' }); room.handle(o, { t: 'hello', name: 'Owner', color: 0, device: 'f'.repeat(32) }); await flush();
   room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
-  assert(!room.players.get(o).admin, 'during the slow-down a try right away is refused');
-  clk += 11_000; room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
-  assert(!room.players.get(o).admin, 'the wait grows with the number of wrong tries');
-  clk += 600_000; room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
-  assert(room.players.get(o).admin, 'but the owner does get in after the wait');
+  assert(room.players.get(o).admin, 'the owner, from another address, gets in straight away');
+  clk += 700_000; room.handle(evil, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
+  assert(room.players.get(evil).admin, 'and the wait ends (the right token works again after it)');
   // a secret under 12 characters is refused for the in-game panel
   const weak = new RoomCore(memoryStorage(), { now: () => clk, adminToken: 'short' }); await weak.load();
   const wid = weak.connect({ send() {}, close() {} }); weak.handle(wid, { t: 'hello', name: 'W', color: 0 }); await flush();

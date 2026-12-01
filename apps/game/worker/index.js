@@ -119,7 +119,7 @@ export class Lobby {
       send: (m) => { try { server.send(JSON.stringify(m)); } catch {} },
       close: () => { try { server.close(1008, 'Too many messages'); } catch {} },
     };
-    const id = this.core.connect(conn);
+    const id = this.core.connect(conn, { ip: req.headers.get('CF-Connecting-IP') || '' });
     let gone = false;
     const bye = () => { if (gone) return; gone = true; this.core.disconnect(id); };
 
