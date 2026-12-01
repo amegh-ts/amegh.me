@@ -27,6 +27,10 @@
     "ALLOWED_ORIGINS": "http://localhost:8787,http://localhost:5174",
     "MAX_PLAYERS": "80"
   },
+  // Player profiles (one row per hashed device id) live in Cloudflare D1. Schema: migrations/0001_profiles.sql, applied with
+  //   pnpm wrangler d1 migrations apply amegh-lobby --remote
+  // If the database is ever missing, profiles fall back to the Durable Object's own storage.
+  "d1_databases": [{ "binding": "DB", "database_name": "amegh-lobby", "database_id": "1f69e548-a840-471e-9e32-2057ad1f65ea", "migrations_dir": "migrations" }],
   // Secret (not in this file): pnpm wrangler secret put ADMIN_TOKEN
   "observability": { "enabled": true }
 }

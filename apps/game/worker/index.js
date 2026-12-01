@@ -7,9 +7,16 @@
 //   GET    /lobby/stats           { online } for a "N people in the lobby" badge
 //   DELETE /lobby/guestbook/:id   remove a guestbook note (Authorization: Bearer ADMIN_TOKEN)
 
-import { RoomCore, weatherFromOpenMeteo } from '../src/lobby/room-core.js';
+import { createStorage } from './storage.js';
+import { RoomCore, weatherFromOpenMeteo, DEVICE_RE } from '../src/lobby/room-core.js';
 
 const MAX_MSG_BYTES = 1024;
+
+// The browser keeps a random device ID; only a salted SHA-256 of it is ever stored, so the database holds no usable ID.
+async function hashDevice(id) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amegh-lobby-device:' + id));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 // Live weather for Kozhikode, asked of Open-Meteo (free, no key) at most every 10 minutes while someone is here.
 // Only the city's coordinates are sent; nothing about visitors.
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=11.2588&longitude=75.7804&current=temperature_2m,precipitation,weather_code,cloud_cover&timezone=Asia%2FKolkata';
@@ -54,10 +61,12 @@ export class Lobby {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.core = new RoomCore({
+    // player profiles go to D1 when env.DB is bound, everything else stays in this Durable Object
+    this.core = new RoomCore(createStorage({
       get: (k) => ctx.storage.get(k),
       put: (k, v) => ctx.storage.put(k, v),
-    });
+      delete: (k) => ctx.storage.delete(k),
+    }, env.DB), { adminToken: env.GAME_ADMIN_TOKEN || env.ADMIN_TOKEN });
     this.timer = null;
     this.weatherAt = 0;
     ctx.blockConcurrencyWhile(() => this.core.load());
@@ -110,14 +119,18 @@ export class Lobby {
       send: (m) => { try { server.send(JSON.stringify(m)); } catch {} },
       close: () => { try { server.close(1008, 'Too many messages'); } catch {} },
     };
-    const id = this.core.connect(conn);
+    const id = this.core.connect(conn, { ip: req.headers.get('CF-Connecting-IP') || '' });
     let gone = false;
     const bye = () => { if (gone) return; gone = true; this.core.disconnect(id); };
 
-    server.addEventListener('message', (e) => {
+    server.addEventListener('message', async (e) => {
       if (typeof e.data !== 'string' || e.data.length > MAX_MSG_BYTES) return;
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg && msg.t === 'hello') {
+        if (typeof msg.device === 'string' && DEVICE_RE.test(msg.device)) msg.device = await hashDevice(msg.device);
+        else delete msg.device;
+      }
       this.core.handle(id, msg);
     });
     server.addEventListener('close', bye);

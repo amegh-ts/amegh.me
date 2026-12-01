@@ -69,11 +69,64 @@ Each district has an auto-rickshaw stand: press **E** at one to ride to any othe
 
 Light follows Kerala time (IST). Mornings are warm, noon is bright, evenings turn orange and nights are dark with lamps, doors and the lighthouse lit. The server asks Open-Meteo (free, no key) for the current weather in Kozhikode at most every 10 minutes while someone is in the lobby, sends only the city's coordinates, and shares the result with everyone: clear, cloudy, rain (three intensities), thunderstorm or fog. If the service is down the last weather is kept. Add `?time=21.5` and `?weather=rain&intensity=3` to the page URL to force a look while testing.
 
+## Roads, rivers and the map
+
+- **Roads** are bending polylines that branch off each other, not a grid (`ROADS` in `src/lobby/room-core.js`). Beach Road follows the coast, Mavoor Road runs east from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the Elathur, temple, Project lane, Work street, Kuttichira and Beypore roads are spurs. A test fails if two roads run side by side.
+- **Rivers** vary in width and open into broad estuaries at the sea, with mangroves at the mouths (`riverWidth`). Bridges appear wherever a road crosses a river.
+- **Full map:** press **M** or click the minimap. It shows the terrain, roads, rivers, labelled places, bus stops, auto stands, the buses and people. Click a place to walk there.
+
+## Saved progress (no password)
+
+Your coins and look are remembered next time. The browser keeps a random device ID (`amegh-lobby-device` in local storage); the Worker stores only a salted SHA-256 of it, with your name, look, gear and coins, in the same Durable Object storage as the guestbook (`p:<hash>`). There is no account and nothing that identifies a person. Opening the lobby in a second tab replaces the first. "Forget this device" (in the scoreboard) deletes the record. Clearing the browser's site data, or using another browser, starts a new player. A true browser fingerprint was deliberately not used: it is unreliable (it changes with updates), collides between identical devices, can be spoofed and is a privacy problem.
+
+## Town life
+
+- **Pooram at Thali Temple:** every 15 minutes, for 5 minutes, two teams of caparisoned elephants with gold nettipattam headdresses face each other across the temple ground, with a melam of horns and chenda drummers between them and flag bearers at the corners, under bunting. Every 20 seconds the riders raise their umbrellas together and swap colours (kudamattam); in between they wave fans. The elephants walk in a four-beat gait and, standing, flap their ears, sway and raise the trunk. It is our own Thali-style take, inspired by the Thrissur Pooram.
+- **Weather and the pooram:** the pooram is only held in fair weather and daylight. If it rains or gets dark the elephants walk out and it is called off until the next one.
+- **PWD road works:** every few minutes a crew turns up at a random spot on the bus route and digs, patches potholes or fixes a burst water pipe (a Kerala Water Authority job with a spraying leak) for 30-70 seconds, with barricades, cones, a board and sometimes a JCB. Buses wait short of the barricade until the crew has gone; the delay comes out of the long layover at the end of the line, so the timetable is back on the next trip. Auto-rickshaws take their own way and are not held up.
+- **Church and churchyard:** a church with a bell tower and a walled churchyard east of the highway at the south end. The churchyard has drifting mist and candles, and now and then, mostly at night and in fog or rain, a ghost rises from a grave. It is game folklore, not history. `?ghost` forces night-time odds.
+- **ATM robbery chase:** every 5 minutes an alarm sounds at the Finance App ATM and a thief on a bicycle pedals down the roads with two police jeeps behind him, lights flashing. Get close and press **E** to catch him for 10 coins; the server checks the distance and pays only the first catcher. If nobody does, the police catch him at the plaza. `?event=chase` shows it on a loop.
+- **Kids' football** on the beach sand (no sign, just the game: two teams and a ball), and **T nd T**, a red-fronted shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
+- Info boards (Kozhikode food) only state facts from sources.
+
+## Player data (Cloudflare D1)
+
+Profiles (name, look, coins, wallet, boosts) are stored per device, under a salted hash of the browser's random device id. With a D1 database bound as `DB` they go to D1; without it they stay in the Durable Object's own storage, so nothing breaks before it exists. To turn it on:
+
+```bash
+pnpm wrangler d1 create amegh-lobby
+# add the "d1_databases" block shown in wrangler.jsonc, with the database_id the command prints
+pnpm wrangler d1 migrations apply amegh-lobby --remote
+```
+
+Profiles saved before D1 was bound are read from the old storage and copied across the first time each device returns. If D1 is unreachable the Worker falls back to the Durable Object storage rather than failing the join.
+
+## Environment and secrets (dotenvx)
+
+Secrets live in `apps/game/.env`, encrypted with [dotenvx](https://dotenvx.com), so the file is safe to commit. The private key is in `apps/game/.env.keys`, which is gitignored: keep a copy in your password manager, and give CI the same value as a `DOTENV_PRIVATE_KEY` secret if it ever needs to decrypt.
+
+```bash
+pnpm --filter @amegh/game env:get          # print the admin token
+pnpm --filter @amegh/game secrets:push     # send it to the deployed Worker as GAME_ADMIN_TOKEN
+pnpm --filter @amegh/game dev:worker       # local Worker with the token set
+pnpm --filter @amegh/game exec dotenvx set NAME value   # add or change a value (re-encrypts)
+```
+
+## Shops and boosts
+
+Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:
+
+- **Quick feet:** walk 35% faster
+- **Coin magnet:** grab coins from further away
+- **Double coins:** every coin counts twice
+
+The Worker checks every purchase (you must be at the shop, and you must be able to pay), and the wallet and running boosts are saved with your device. Bus stops can now be used from a few steps away while a bus is standing there.
+
 ## Night, rain gear and the bus
 
 - **Night:** after dark the whole map takes a soft moonlit tint you can still see in. Lamps, doors and the lighthouse add smooth warm glows (`src/lobby/sky.js`). There are no dark layers, shadows or drifting cloud blobs: patches of darkness looked bad. On dry nights fireflies drift around the trees; rain and storms switch them off.
 - **Rain gear:** press **U** for an umbrella or **R** for a raincoat (or use the buttons above the emotes); press again to put it away. In rain without gear a character looks soaked and hunched. Your choice is saved and everyone sees it. The server only stores and shares the number (0 none, 1 umbrella, 2 raincoat).
-- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on horizontal roads, from the front when they come toward you down a vertical road, and from behind when they go away (`drawBus` and `rickshawEnd` in `src/lobby/world-paint.js`).
+- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on mostly horizontal roads and from above, rotated to the road, on roads that run up or down the screen (`drawBus` and `rickshawTop` in `src/lobby/world-paint.js`).
 - **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/lobby/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
 
 ## The blueprint

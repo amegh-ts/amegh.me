@@ -111,6 +111,33 @@ export function createFireflies() {
   };
 }
 
+// Fireworks (vedikettu) over the temple while the pooram is on, once it is dark. Sparks live in world coordinates.
+export function createFireworks() {
+  const sparks = [];
+  let next = 0;
+  return function drawFireworks(ctx, dt, t, view, active, dark, ax, ay) {
+    if (active && dark > 0.1 && t > next) {
+      next = t + 0.9 + Math.random() * 1.2;
+      const x = ax + (Math.random() - 0.5) * 760, y = ay - 230 - Math.random() * 230, hue = Math.floor(Math.random() * 360);
+      for (let i = 0; i < 34; i++) { const a = (i / 34) * Math.PI * 2, sp = 70 + Math.random() * 90; sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.7, max: 1.7, hue }); }
+    }
+    if (!sparks.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.life -= dt;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      s.vx *= 0.985; s.vy = s.vy * 0.985 + 60 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.x < view.x0 - 60 || s.x > view.x1 + 60 || s.y < view.y0 - 60 || s.y > view.y1 + 60) continue;
+      const a = s.life / s.max;
+      ctx.fillStyle = `hsla(${s.hue},100%,80%,${a * 0.3})`; ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = `hsla(${s.hue},95%,62%,${a})`; ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
 // Rain, clouds, fog and lightning in screen space.
 export function createWeatherFx() {
   const drops = [];

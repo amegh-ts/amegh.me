@@ -8,7 +8,7 @@
 
 import {
   WORLD, SPAWN, ZONES, PATHS, TREES, WATER, RIVERS, ARCHES, BRIDGES, PADDY, STALLS, BOATS, SIGNS, VIEWPOINT, PLAZA_R,
-  blocked, coastX, sandWidth, onSand, elevation, waterDist,
+  blocked, coastX, sandWidth, onSand, elevation, waterDist, riverWidth, PITCH, TEMPLE_GROUND, STALL_NAMES, GRAVEYARD, GRAVES, hash01,
 } from './room-core.js';
 
 const T = 512;
@@ -339,7 +339,7 @@ function drawOffice(g, z) {
   g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w + 22, y + h + 6); g.lineTo(x + w + 34, y + h - 6); g.lineTo(x + w + 46, y + h + 6); g.stroke();
 }
 
-const LANDMARKS = { thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
+const LANDMARKS = { church: (g, z) => drawChurch(g, z), tnt: (g, z) => drawTnT(g, z), thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
 const BUILDERS = { oppam: drawOppam, 'club-travalet': drawTravalet, 'finance-app': drawBank, unitide: drawOffice };
 
 function drawWall(g, z) {
@@ -549,34 +549,29 @@ function drawBusShelter(g, z) {
   g.fillStyle = '#fff'; g.font = `700 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUS', sx, y - 22);
 }
 
-// A city bus seen from the front (coming toward you) or the back (going away), origin on the ground line.
-function drawBusEnd(g, t, o) {
-  const front = o.view === 'front', moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
-  g.save(); g.translate(0, bump);
-  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 40, 8, 0, 0, 7); g.fill();
-  g.fillStyle = '#14161c'; rr(g, -36, -16, 9, 18, 3); g.fill(); rr(g, 27, -16, 9, 18, 3); g.fill();
-  g.fillStyle = vgrad(g, -60, -6, '#f8fafc', '#d3dbe6'); rr(g, -32, -60, 64, 54, 9); g.fill();
-  g.fillStyle = vgrad(g, -20, -6, '#2d7fd0', '#1a4f8f'); rr(g, -32, -20, 64, 14, [0, 0, 9, 9]); g.fill();
-  g.fillStyle = '#f2c230'; g.fillRect(-32, -21, 64, 3);
-  g.fillStyle = '#c3ccd8'; rr(g, -14, -66, 28, 8, 3); g.fill();
-  if (front) {
-    g.fillStyle = vgrad(g, -52, -26, '#cdeeff', '#6fb4de'); rr(g, -27, -52, 54, 28, 4); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(-25, -50); g.lineTo(-4, -50); g.lineTo(-25, -30); g.closePath(); g.fill();
-    g.fillStyle = '#16202e'; rr(g, -14, -58, 28, 7, 2); g.fill(); g.fillStyle = '#ffd36b'; g.font = `700 6px ${FONT}`; g.textAlign = 'center'; g.fillText('CITY', 0, -52.5);
-    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(-22, -13, 4, 0, 7); g.arc(22, -13, 4, 0, 7); g.fill();
-    g.fillStyle = '#3a4150'; rr(g, -10, -14, 20, 8, 2); g.fill();
-  } else {
-    g.fillStyle = vgrad(g, -52, -26, '#9fc7e0', '#5f93b8'); rr(g, -26, -52, 52, 22, 4); g.fill();
-    for (let k = 0; k < riders; k++) { g.fillStyle = ['#e0ac85', '#c68642', '#f2d1b3', '#a16a3f', '#7a4a2a'][k]; g.beginPath(); g.arc(-18 + k * 9, -36, 4, 0, 7); g.fill(); }
-    g.fillStyle = '#ef4444'; rr(g, -29, -26, 8, 5, 2); g.fill(); rr(g, 21, -26, 8, 5, 2); g.fill();
-    g.fillStyle = '#f8fafc'; rr(g, -10, -14, 20, 8, 2); g.fill(); g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.strokeRect(-9.5, -13.5, 19, 7);
-  }
+// A city bus seen from above, its whole length along the road, rotated to the road's direction (o.ang). Used when the road
+// runs mostly up or down the screen, where a side view would be a flat square.
+function drawBusTop(g, t, o) {
+  const moving = !!o.moving, bump = moving ? Math.sin(t * 26) * 0.5 : 0;
+  g.save(); g.rotate(o.ang || 0); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, -72, -22, 156, 56, 16); g.fill();
+  g.fillStyle = '#14161c'; for (const [wx, wy] of [[-52, -33], [-52, 27], [38, -33], [38, 27]]) { rr(g, wx, wy, 22, 8, 3); g.fill(); }
+  g.fillStyle = vgrad(g, -30, 30, '#2d7fd0', '#1a4f8f'); rr(g, -76, -29, 152, 58, 12); g.fill();
+  g.fillStyle = vgrad(g, -26, 26, '#fbfdff', '#d9e1ec'); rr(g, -74, -24, 148, 48, 10); g.fill();
+  g.fillStyle = '#f2c230'; g.fillRect(-72, -25, 144, 2.5); g.fillRect(-72, 22.5, 144, 2.5);
+  g.fillStyle = '#c3ccd8'; rr(g, -44, -14, 36, 28, 4); g.fill(); rr(g, 0, -14, 22, 28, 4); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let k = -56; k < 44; k += 20) { g.beginPath(); g.moveTo(k, -22); g.lineTo(k, 22); g.stroke(); }
+  g.fillStyle = vgrad(g, -22, 22, '#2e4a66', '#16293b'); rr(g, 52, -21, 20, 42, [3, 8, 8, 3]); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(54, -19); g.lineTo(66, -19); g.lineTo(54, -2); g.closePath(); g.fill();
+  g.fillStyle = vgrad(g, -22, 22, '#7aa9c6', '#4e7a98'); rr(g, -74, -19, 10, 38, [8, 3, 3, 8]); g.fill();
+  g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(75, -17, 3.4, 0, 7); g.arc(75, 17, 3.4, 0, 7); g.fill();
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(-75, -17, 2.8, 0, 7); g.arc(-75, 17, 2.8, 0, 7); g.fill();
   g.restore();
 }
 
 // A city bus, side view, facing right, origin on the ground line. o.view: 'side' (default), 'front' or 'back'.
 export function drawBus(g, t, o = {}) {
-  if (o.view === 'front' || o.view === 'back') return drawBusEnd(g, t, o);
+  if (o.view === 'top') return drawBusTop(g, t, o);
   const moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
   g.save(); g.translate(0, bump);
   g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 84, 9, 0, 0, 7); g.fill();
@@ -600,6 +595,419 @@ export function drawBus(g, t, o = {}) {
     g.strokeStyle = '#4a4f58'; g.lineWidth = 1.4; for (let k = 0; k < 3; k++) { const a = (moving ? t * 12 : 0) + k * 1.047; g.beginPath(); g.moveTo(wx - Math.cos(a) * 5, -6 - Math.sin(a) * 5); g.lineTo(wx + Math.cos(a) * 5, -6 + Math.sin(a) * 5); g.stroke(); }
   }
   g.restore();
+}
+
+// T nd T: a red-themed shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
+function drawTnT(g, z) {
+  const { x, y, w, h } = z, red = '#c62828';
+  softShadow(g, x + w / 2 + 18, y + h + 4, w * 0.62, 24, 0.32);
+  g.fillStyle = vgrad(g, y + 34, y + h, '#d83a34', '#9c1d1d'); rr(g, x, y + 34, w, h - 34, 6); g.fill();
+  g.fillStyle = hgrad(g, x, x + w, 'rgba(255,255,255,.16)', 'rgba(0,0,0,.14)'); g.fillRect(x, y + 34, w, h - 34);
+  g.fillStyle = '#6e1212'; g.fillRect(x, y + 28, w, 10); g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x, y + 28, w, 2);
+  plinth(g, x, y + h - 14, w, 14, '#7d2020');
+  // big sign
+  g.fillStyle = 'rgba(0,0,0,.3)'; rr(g, x + w / 2 - 92, y - 24, 190, 58, 10); g.fill();
+  g.fillStyle = vgrad(g, y - 28, y + 28, '#e53935', '#b71c1c'); rr(g, x + w / 2 - 95, y - 28, 190, 58, 10); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; rr(g, x + w / 2 - 90, y - 23, 180, 48, 7); g.stroke();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 30px ${FONT}`; g.fillText('T nd T', x + w / 2, y - 4);
+  g.fillStyle = '#fde68a'; g.font = `700 11px ${FONT}`; g.fillText('SHAWAYA', x + w / 2, y + 17);
+  // windows, one with the shawaya grill
+  const wy = y + 70;
+  for (const wx of [x + 22, x + w - 112]) {
+    g.fillStyle = '#4a0d0d'; rr(g, wx - 4, wy - 4, 98, 58, 5); g.fill();
+    g.fillStyle = vgrad(g, wy, wy + 50, '#ffe2a6', '#f0a24a'); rr(g, wx, wy, 90, 50, 3); g.fill();
+  }
+  const gx = x + 67; // the grill: a spit with a cone of meat
+  g.fillStyle = '#3b3b44'; g.fillRect(gx - 1.5, wy + 4, 3, 42);
+  g.fillStyle = vgrad(g, wy + 8, wy + 42, '#a4552a', '#6a3416'); g.beginPath(); g.moveTo(gx - 8, wy + 42); g.lineTo(gx - 14, wy + 14); g.lineTo(gx + 14, wy + 14); g.lineTo(gx + 8, wy + 42); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(40,15,5,.5)'; g.lineWidth = 1; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(gx - 13, wy + 17 + k * 4.4); g.lineTo(gx + 13, wy + 17 + k * 4.4); g.stroke(); }
+  g.fillStyle = '#ffb347'; g.beginPath(); g.ellipse(gx + 20, wy + 30, 4, 10, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(x + w - 108, wy + 2); g.lineTo(x + w - 70, wy + 2); g.lineTo(x + w - 108, wy + 34); g.fill();
+  // door and striped awning
+  const dx = x + w / 2 - 26;
+  g.fillStyle = '#4a0d0d'; rr(g, dx - 4, y + h - 62, 60, 62, [6, 6, 0, 0]); g.fill();
+  g.fillStyle = vgrad(g, y + h - 58, y + h, '#ffd9a0', '#d98d3c'); rr(g, dx, y + h - 58, 52, 58, [4, 4, 0, 0]); g.fill();
+  g.strokeStyle = '#4a0d0d'; g.lineWidth = 2; g.beginPath(); g.moveTo(dx + 26, y + h - 58); g.lineTo(dx + 26, y + h); g.stroke();
+  g.fillStyle = vgrad(g, y + h, y + h + 8, '#f1e2c4', '#bca57a'); rr(g, dx - 8, y + h, 68, 8, 2); g.fill();
+  const n = 14, aw = (w + 16) / n;
+  for (let i = 0; i < n; i++) {
+    const sx = x - 8 + i * aw; g.fillStyle = i % 2 ? '#ffffff' : red;
+    g.beginPath(); g.moveTo(sx, y + 44); g.lineTo(sx + aw, y + 44); g.lineTo(sx + aw, y + 58); g.quadraticCurveTo(sx + aw / 2, y + 70, sx, y + 58); g.closePath(); g.fill();
+  }
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x - 8, y + 44, w + 16, 4);
+  // OPEN sign on the door, a chalk menu board on the pavement and a glowing price strip under the sign
+  g.fillStyle = '#c62828'; rr(g, dx + 10, y + h - 44, 32, 12, 3); g.fill(); g.fillStyle = '#fff'; g.font = `800 8px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('OPEN', dx + 26, y + h - 38);
+  const mx = x + w / 2 - 88, my = y + h + 14;
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(mx + 16, my + 34, 20, 5, 0, 0, 7); g.fill();
+  g.strokeStyle = '#6a4a2a'; g.lineWidth = 3; g.beginPath(); g.moveTo(mx + 2, my + 34); g.lineTo(mx + 8, my); g.moveTo(mx + 30, my + 34); g.lineTo(mx + 24, my); g.stroke();
+  g.fillStyle = '#26332b'; rr(g, mx + 2, my + 2, 28, 30, 3); g.fill(); g.strokeStyle = '#8a6a3a'; g.lineWidth = 2; rr(g, mx + 2, my + 2, 28, 30, 3); g.stroke();
+  g.fillStyle = '#f5ecd0'; g.font = `700 6px ${FONT}`; g.fillText('MENU', mx + 16, my + 8); g.fillRect(mx + 7, my + 12, 18, 1.2); g.fillRect(mx + 7, my + 18, 14, 1.2); g.fillRect(mx + 7, my + 24, 17, 1.2);
+  // string lights and two outdoor tables
+  g.strokeStyle = 'rgba(40,30,20,.6)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y + 30); g.quadraticCurveTo(x + w / 2, y + 52, x + w, y + 30); g.stroke();
+  for (let k = 1; k < 12; k++) { const q = k / 12, px = x + w * q, py = y + 30 + 18 * 4 * q * (1 - q) * 0.9; g.fillStyle = '#ffd36b'; g.beginPath(); g.arc(px, py, 2.6, 0, 7); g.fill(); }
+  for (const tx of [x + 40, x + w - 40]) {
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(tx + 3, y + h + 14, 16, 5, 0, 0, 7); g.fill();
+    g.fillStyle = '#f5f5f0'; g.beginPath(); g.ellipse(tx, y + h + 8, 14, 6, 0, 0, 7); g.fill(); g.fillStyle = '#b71c1c'; g.fillRect(tx - 1.5, y + h + 8, 3, 8);
+    for (const sx of [-22, 22]) { g.fillStyle = red; g.beginPath(); g.ellipse(tx + sx, y + h + 12, 7, 4, 0, 0, 7); g.fill(); }
+  }
+}
+
+// ---- Kerala Water Authority works: a burst pipe, a trench, barriers, potholes ---------------------
+// The JCB, side view facing left, ground line at y = 0. The digging arm swings over the trench with t.
+export function drawJcb(g, t) {
+  const dig = Math.sin(t * 1.6) * 0.5 + 0.5; // 0 raised, 1 in the trench
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 3, 60, 8, 0, 0, 7); g.fill();
+  // rear hoe arm reaches up and over to the trench
+  g.strokeStyle = '#2a2a30'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  const bx = 34, by = -36, ex = 28 - dig * 4, ey = -74 - (1 - dig) * 10, kx = 18 - dig * 2, ky = -50 - 54 * dig;
+  g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.lineTo(kx, ky + 4); g.stroke();
+  g.strokeStyle = '#f2b200'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.lineTo(kx, ky + 4); g.stroke();
+  g.fillStyle = '#2a2a30'; g.beginPath(); g.moveTo(kx - 8, ky + 4); g.lineTo(kx + 8, ky + 4); g.lineTo(kx + 6, ky + 20); g.lineTo(kx - 10, ky + 16); g.closePath(); g.fill();
+  // body, cab, front loader
+  g.fillStyle = vgrad(g, -40, -6, '#ffcc1a', '#d99a00'); rr(g, -50, -34, 100, 28, 5); g.fill();
+  g.fillStyle = vgrad(g, -66, -34, '#ffcc1a', '#d99a00'); rr(g, -4, -62, 44, 30, 5); g.fill();
+  g.fillStyle = vgrad(g, -60, -38, '#c9ecff', '#6fb4de'); rr(g, 0, -58, 36, 22, 3); g.fill();
+  g.fillStyle = '#1b1b20'; rr(g, -50, -12, 100, 8, 3); g.fill();
+  g.fillStyle = '#2a2a30'; g.beginPath(); g.moveTo(-50, -26); g.lineTo(-76, -22); g.lineTo(-76, -4); g.lineTo(-50, -10); g.closePath(); g.fill();
+  g.fillStyle = '#16161a'; for (const wx of [-26, 30]) { g.beginPath(); g.arc(wx, -8, wx > 0 ? 15 : 11, 0, 7); g.fill(); g.fillStyle = '#9aa3af'; g.beginPath(); g.arc(wx, -8, 5, 0, 7); g.fill(); g.fillStyle = '#16161a'; }
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(2, -66, 3, 0, 7); g.fill();
+}
+
+// A caparisoned temple elephant, side view facing right, ground line at y = 0. k picks the cloth colours;
+// t drives the slow walk, the swinging trunk and the umbrella exchange (kudamattam) on its back.
+export function drawElephant(g, t, o = {}) {
+  const k = o.k || 0, moving = o.moving !== false, seed = k * 2.7 + 1.3;
+  const walk = moving ? t * 3 : 0; // one stride every two seconds: stately, and slow enough for the feet not to slide
+  const ss = (a, b, x) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+  // what the animal is doing: a slow cycle of resting, swaying the trunk, raising it (a blessing, a trumpet) and shifting weight
+  const cyc = (t + seed * 5) % 15;
+  const lift = moving ? 0 : ss(8.5, 9.5, cyc) * (1 - ss(11.5, 12.5, cyc)); // trunk raised
+  const bob = moving ? Math.abs(Math.sin(walk)) * 2.2 : Math.sin(t * 0.9 + seed) * 0.9; // breathing, or the roll of a step
+  const shiftX = moving ? 0 : Math.sin(t * 0.33 + seed) * 1.6;
+  const footUp = moving ? 0 : Math.max(0, Math.sin(t * 0.37 + seed * 2) - 0.86) / 0.14 * 9; // a fore foot picked up and put down
+  const flap = Math.sin(t * (2.3 + (Math.sin(t * 0.5 + seed) > 0.55 ? 3.2 : 0)) + seed); // ears flap in bursts
+  const swish = Math.sin(t * 2.1 + seed) * 7 + Math.sin(t * 5.3 + seed) * 2;
+  const [cloth, gold] = [['#b3122a', '#f5c542'], ['#1f4d9c', '#f5c542'], ['#0f6b4a', '#f0c040']][k % 3];
+  const skin = (y0, y1) => vgrad(g, y0, y1, '#7b808c', '#565b67');
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,.26)'; g.beginPath(); g.ellipse(4, 3, 78, 10, 0, 0, 7); g.fill();
+  // legs, with gold anklets. Walking: one leg at a time in the order hind-left, fore-left, hind-right, fore-right.
+  // The leg is a limb that swings from the hip and bends as the foot lifts.
+  g.translate(shiftX, -bob);
+  for (const [lx, ph, far, fore] of [[-44, Math.PI * 0.5, 1, 0], [22, 0, 1, 1], [-24, Math.PI * 1.5, 0, 0], [46, Math.PI, 0, 1]]) {
+    const sw = moving ? Math.sin(walk + ph) * 8 : 0, up = moving ? Math.max(0, Math.cos(walk + ph)) * 9 : (fore && !far ? footUp : 0);
+    g.fillStyle = far ? '#4e535e' : skin(-52, 0); rr(g, lx - 9 + sw, -56, 19, 56 - up, 8); g.fill();
+    g.fillStyle = gold; g.fillRect(lx - 9 + sw, -14 - up, 19, 4);
+    g.fillStyle = '#e8e0d0'; for (const nx of [-5, 0, 5]) g.fillRect(lx - 1 + nx + sw, -3 - up, 3, 3);
+  }
+  // body and tail
+  g.fillStyle = skin(-104, -26); g.beginPath(); g.ellipse(0, -66, 66, 42, 0, 0, 7); g.fill();
+  g.strokeStyle = '#4e535e'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-64, -72); g.quadraticCurveTo(-82 - swish * 0.3, -50, -76 + swish, -30); g.stroke();
+  g.fillStyle = '#3d4049'; g.beginPath(); g.arc(-76 + swish, -28, 4, 0, 7); g.fill();
+  // ear, head and trunk
+  const ear = flap * 0.13;
+  g.save(); g.translate(48, -86); g.rotate(ear); g.fillStyle = '#6a6f7a'; g.beginPath(); g.ellipse(0, 8, 20, 30, 0.1, 0, 7); g.fill(); g.fillStyle = '#8d8189'; g.beginPath(); g.ellipse(0, 10, 12, 22, 0.1, 0, 7); g.fill(); g.restore();
+  g.fillStyle = skin(-114, -52); g.beginPath(); g.ellipse(72, -78, 30, 32, 0, 0, 7); g.fill();
+  // trunk: swings low while walking or resting; raised and curled on the rest cycle
+  const sway = moving ? Math.sin(walk * 0.5) * 9 : Math.sin(t * 0.8 + seed) * 7 + Math.sin(t * 2.1 + seed) * 1.5;
+  const cx = 110 + sway + lift * 24, cy = -46 - lift * 44, tx = 104 + sway * 0.8 + lift * 30, ty = -12 - lift * 116;
+  for (const [col, wd] of [['#6b707c', 19], ['#7b808c', 12]]) { g.strokeStyle = col; g.lineWidth = wd; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(cx, cy, tx, ty); g.stroke(); }
+  if (lift > 0.2) { g.strokeStyle = '#7b808c'; g.lineWidth = 9; g.beginPath(); g.arc(tx - 6, ty + 2, 6, -0.4, Math.PI * 1.1, true); g.stroke(); }
+  g.strokeStyle = '#f4efe2'; g.lineWidth = 5; g.beginPath(); g.moveTo(86, -56); g.quadraticCurveTo(108, -46, 112, -66); g.stroke();
+  g.fillStyle = '#16161a'; g.beginPath(); g.arc(84, -88, 2.8, 0, 7); g.fill();
+  // nettipattam: the golden headdress down the forehead, with jewels
+  g.fillStyle = vgrad(g, -112, -66, '#ffe38a', '#d99a00'); g.beginPath(); g.moveTo(64, -108); g.lineTo(88, -104); g.lineTo(98, -76); g.lineTo(88, -64); g.lineTo(70, -72); g.closePath(); g.fill();
+  g.strokeStyle = '#a56d00'; g.lineWidth = 1.2; g.stroke();
+  for (const [jx, jy, c] of [[78, -100, '#d92d20'], [84, -88, '#2563eb'], [90, -77, '#d92d20'], [74, -86, '#16a34a']]) { g.fillStyle = c; g.beginPath(); g.arc(jx, jy, 2.4, 0, 7); g.fill(); }
+  // the cloth over the back, with a gold border, medallions and tassels
+  g.fillStyle = cloth; g.beginPath(); g.moveTo(-58, -100); g.quadraticCurveTo(0, -112, 46, -100); g.lineTo(54, -44); for (let q = 0; q < 9; q++) g.lineTo(54 - q * 13 - 6, -44 + (q % 2 ? 0 : 9)); g.lineTo(-64, -44); g.closePath(); g.fill();
+  g.strokeStyle = gold; g.lineWidth = 3; g.stroke();
+  for (let q = 0; q < 5; q++) { g.fillStyle = gold; g.beginPath(); g.arc(-40 + q * 22, -72, 6, 0, 7); g.fill(); g.fillStyle = cloth; g.beginPath(); g.arc(-40 + q * 22, -72, 2.6, 0, 7); g.fill(); }
+  for (let q = 0; q < 8; q++) { g.fillStyle = gold; g.fillRect(-60 + q * 15, -40, 2, 8 + (q % 2) * 3); g.beginPath(); g.arc(-59 + q * 15, -30 + (q % 2) * 3, 2.4, 0, 7); g.fill(); }
+  // bells on the neck rope
+  g.strokeStyle = '#5a3a1a'; g.lineWidth = 2; g.beginPath(); g.moveTo(52, -56); g.quadraticCurveTo(62, -40, 80, -52); g.stroke();
+  for (const [bx, by] of [[58, -46], [68, -42], [77, -47]]) { g.fillStyle = gold; g.beginPath(); g.arc(bx, by + Math.sin(walk * 2 + bx) * 1.5, 3.2, 0, 7); g.fill(); }
+  // the mahout on the neck and three riders with umbrellas on the back
+  const person = (x, y, shirt) => { g.fillStyle = '#f8f8f0'; g.fillRect(x - 6, y + 2, 12, 12); g.fillStyle = shirt; g.fillRect(x - 6, y - 12, 12, 14); g.fillStyle = '#c68642'; g.beginPath(); g.arc(x, y - 18, 6, 0, 7); g.fill(); g.fillStyle = '#1b1512'; g.beginPath(); g.arc(x, y - 20, 6, Math.PI, 2 * Math.PI); g.fill(); };
+  person(48, -102, '#e5e7eb');
+  // kudamattam: every 20 s the umbrellas go up together and swap colours in turn. In between, the side riders wave fans
+  // (a white venchamaram and a round alavattam) and the umbrella in the middle turns slowly.
+  const kuda = o.kuda === undefined ? false : o.kuda, kt = o.kt || t;
+  const PAL = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#7c3aed', '#f97316', '#0ea5e9'];
+  [-34, -4, 24].forEach((rx, i) => {
+    person(rx, -104, ['#f59e0b', '#fde68a', '#fb923c'][i]);
+    const up = kuda ? 1 : (i === 1 ? 0.35 + 0.2 * Math.sin(kt * 0.8 + k) : 0);
+    if (!kuda && i !== 1) {
+      // a fan held out to one side, swung with the beat
+      const sw = Math.sin(kt * 3.2 + k + i) * 0.35;
+      g.save(); g.translate(rx + 6, -112); g.rotate(-0.5 + sw * (i ? -1 : 1));
+      g.strokeStyle = '#6a4a1a'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -34); g.stroke();
+      if (i === 0) { g.fillStyle = '#f7f5ee'; for (let f = -3; f <= 3; f++) { g.beginPath(); g.ellipse(f * 3.2, -44, 3, 15, f * 0.12, 0, 7); g.fill(); } }
+      else { g.fillStyle = '#1a1a1d'; g.beginPath(); g.arc(0, -44, 15, 0, 7); g.fill(); g.strokeStyle = gold; g.lineWidth = 2; g.beginPath(); g.arc(0, -44, 11, 0, 7); g.stroke(); g.beginPath(); g.arc(0, -44, 5, 0, 7); g.stroke(); }
+      g.restore();
+      return;
+    }
+    const step = kuda ? Math.floor(kt * 1.4 + i * 0.7) : Math.floor(kt / 6);
+    const top = -158 - (kuda ? 16 + Math.max(0, Math.sin(kt * 3 + i)) * 12 : up * 8), c = PAL[(step * 2 + i * 2 + k) % PAL.length];
+    const spin = kuda ? Math.sin(kt * 4 + i) * 4 : Math.sin(kt * 1.5 + k) * 1.5; // the canopy turns on its handle
+    g.strokeStyle = '#6a4a1a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(rx + 6, -100); g.lineTo(rx + 6, top + 4); g.stroke();
+    g.fillStyle = c; g.beginPath(); g.moveTo(rx - 18 + spin, top + 6); g.quadraticCurveTo(rx + 6, top - 26, rx + 30 - spin, top + 6);
+    for (let f = 4; f >= 0; f--) g.quadraticCurveTo(rx - 18 + spin + (f + 0.5) * 9.6 + 4.8, top + 12, rx - 18 + spin + f * 9.6, top + 6);
+    g.closePath(); g.fill();
+    g.strokeStyle = gold; g.lineWidth = 1.6; g.beginPath(); g.moveTo(rx - 16, top + 7); g.quadraticCurveTo(rx + 6, top + 13, rx + 28, top + 7); g.stroke();
+    g.fillStyle = gold; g.beginPath(); g.arc(rx + 6, top - 15, 2.6, 0, 7); g.fill();
+    if (kuda) { g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(rx + 6 + Math.sin(kt * 7 + i) * 18, top - 4, 1.6, 0, 7); g.fill(); }
+  });
+  g.restore();
+}
+
+// A police jeep seen from above, facing right (+x) like the bus; rotate with ang. flash alternates the roof lights.
+export function drawJeepTop(g, t, o = {}) {
+  const moving = !!o.moving, bump = moving ? Math.sin(t * 30) * 0.4 : 0;
+  g.save(); g.rotate(o.ang || 0); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.24)'; rr(g, -40, -19, 88, 44, 10); g.fill();
+  g.fillStyle = '#14161c'; for (const [wx, wy] of [[-28, -25], [-28, 18], [16, -25], [16, 18]]) { rr(g, wx, wy, 16, 7, 3); g.fill(); }
+  g.fillStyle = vgrad(g, -22, 22, '#f4f6fa', '#c9d1de'); rr(g, -44, -22, 88, 44, 9); g.fill();
+  g.fillStyle = '#1d4ed8'; g.fillRect(-42, -3, 84, 6); // the blue band along the sides
+  g.fillStyle = vgrad(g, -22, 22, '#1e293b', '#0f172a'); rr(g, 12, -17, 15, 34, 4); g.fill(); // windscreen
+  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(15, -15, 3, 30);
+  g.fillStyle = '#e2e8f0'; rr(g, -40, -18, 50, 36, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1; rr(g, -40, -18, 50, 36, 6); g.stroke(); // canvas roof over the back
+  g.save(); g.translate(-15, 0); g.rotate(Math.PI / 2); g.fillStyle = '#1d4ed8'; g.font = `800 8px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLICE', 0, 0); g.restore();
+  g.fillStyle = '#fef08a'; for (const sy of [-14, 14]) { g.beginPath(); g.arc(44, sy, 3, 0, 7); g.fill(); } // headlights
+  const f = o.flash ? 1 : 0; // roof light bar
+  g.fillStyle = f ? '#ef4444' : '#7f1d1d'; rr(g, 4, -16, 7, 15, 2); g.fill();
+  g.fillStyle = f ? '#1e3a8a' : '#3b82f6'; rr(g, 4, 1, 7, 15, 2); g.fill();
+  g.restore();
+  if (o.flash !== undefined && moving !== undefined) {
+    const x = Math.cos(o.ang || 0), y = Math.sin(o.ang || 0);
+    g.fillStyle = f ? 'rgba(239,68,68,.28)' : 'rgba(59,130,246,.28)'; g.beginPath(); g.arc(x * -4 + 0, y * -4, 30, 0, 7); g.fill();
+  }
+}
+
+// A bicycle seen from above, facing right. rider: false leaves it parked on its own. bag: the stolen cash on the carrier.
+export function drawBikeTop(g, t, o = {}) {
+  const moving = !!o.moving, pedal = moving ? t * 9 : 0;
+  g.save(); g.rotate(o.ang || 0);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(0, 3, 26, 8, 0, 0, 7); g.fill();
+  for (const wx of [-17, 17]) { g.fillStyle = '#111'; rr(g, wx - 11, -2.2, 22, 4.4, 2); g.fill(); g.strokeStyle = '#9ca3af'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(wx - 8, 0); g.lineTo(wx + 8, 0); g.stroke(); }
+  g.strokeStyle = '#2563eb'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-17, 0); g.lineTo(2, 0); g.lineTo(17, 0); g.stroke();
+  g.strokeStyle = '#111'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(15, -9); g.lineTo(15, 9); g.stroke(); // handlebar
+  if (o.bag) { g.fillStyle = '#8a5a2a'; rr(g, -29, -7, 13, 14, 3); g.fill(); g.fillStyle = '#f5c542'; g.font = `700 9px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u20b9', -22.5, 0.5); }
+  if (o.rider !== false) {
+    const lx = Math.cos(pedal) * 5, rx = Math.cos(pedal + Math.PI) * 5;
+    g.strokeStyle = '#1f2937'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(-3, -4); g.lineTo(3 + lx, -4); g.moveTo(-3, 4); g.lineTo(3 + rx, 4); g.stroke(); // legs on the pedals
+    g.fillStyle = '#2b2b33'; rr(g, -8, -7, 14, 14, 5); g.fill(); // back
+    g.strokeStyle = '#2b2b33'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -6); g.lineTo(15, -9); g.moveTo(0, 6); g.lineTo(15, 9); g.stroke(); // arms to the bars
+    g.fillStyle = '#c68642'; g.beginPath(); g.arc(4, 0, 5.2, 0, 7); g.fill(); g.fillStyle = '#1b1b1f'; g.beginPath(); g.arc(3, 0, 4.4, Math.PI * 0.4, Math.PI * 1.6); g.fill();
+  }
+  g.restore();
+}
+
+// The temple ground (maidanam): paved with granite slabs, a lighter processional path through the middle, brass lamp towers.
+function lampTower(g, x, y) {
+  softShadow(g, x + 8, y + 4, 22, 6, 0.3);
+  g.fillStyle = hgrad(g, x - 6, x + 6, '#cfc9ba', '#8f897a'); g.fillRect(x - 5, y - 60, 10, 62);
+  g.fillStyle = '#a8a291'; rr(g, x - 10, y - 4, 20, 8, 2); g.fill();
+  for (let k = 0; k < 5; k++) { g.fillStyle = '#d9a840'; g.beginPath(); g.ellipse(x, y - 56 + k * 11, 14 - k * 1.5, 3, 0, 0, 7); g.fill(); g.fillStyle = '#ffd36b'; for (const o of [-9 + k, 0, 9 - k]) { g.beginPath(); g.arc(x + o, y - 58 + k * 11, 1.6, 0, 7); g.fill(); } }
+}
+function drawTempleGround(g) {
+  const { x, y, w, h } = TEMPLE_GROUND;
+  // a granite path from the temple door down to the ground
+  { const cx = x + w / 2; g.fillStyle = '#8c7556'; g.fillRect(cx - 50, y - 100, 100, 108); g.fillStyle = vgrad(g, y - 100, y, '#e0c9a2', '#cdb48a'); g.fillRect(cx - 44, y - 100, 88, 108); g.strokeStyle = 'rgba(110,80,45,.26)'; g.lineWidth = 1.3; for (let yy = y - 100; yy < y; yy += 36) { g.beginPath(); g.moveTo(cx - 44, yy); g.lineTo(cx + 44, yy); g.stroke(); } }
+  softShadow(g, x + w / 2 + 10, y + h + 6, w * 0.5, 14, 0.18);
+  g.fillStyle = '#8c7556'; rr(g, x - 8, y - 8, w + 16, h + 16, 16); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#e0c9a2', '#c8a97d'); rr(g, x, y, w, h, 12); g.fill();
+  // granite slabs
+  g.save(); rr(g, x, y, w, h, 12); g.clip();
+  g.strokeStyle = 'rgba(110,80,45,.26)'; g.lineWidth = 1.3;
+  for (let r = 0, yy = y; yy < y + h; yy += 36, r++) {
+    g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy); g.stroke();
+    for (let xx = x + (r % 2) * 36; xx < x + w; xx += 72) { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx, yy + 36); g.stroke(); }
+  }
+  g.fillStyle = 'rgba(255,248,225,.3)'; rr(g, x + 20, y + 56, w - 40, 64, 10); g.fill();
+  g.strokeStyle = 'rgba(150,40,30,.4)'; g.lineWidth = 2; g.setLineDash([10, 9]); rr(g, x + 20, y + 56, w - 40, 64, 10); g.stroke(); g.setLineDash([]);
+  g.restore();
+  // stone kerb with a darker edge
+  g.strokeStyle = '#9d8763'; g.lineWidth = 4; rr(g, x + 2, y + 2, w - 4, h - 4, 11); g.stroke();
+  // steps up to the temple's door
+  for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y - 6 + k * 5, y + k * 5 + 4, '#ece6d6', '#b9b09a'); rr(g, x + w / 2 - 60 - k * 8, y - 8 + k * 6, 120 + k * 16, 9, 2); g.fill(); }
+  // lamp towers along the temple side, and a lit sanctum lamp row
+  for (const lx of [x + 50, x + w - 60]) lampTower(g, lx, y + 20);
+}
+// the tall flagstaff (kodimaram) and the gateway at the west entrance, drawn over people
+function drawTempleTop(g) {
+  const { x, y, w } = TEMPLE_GROUND, fx = x + w + 36, fy = y + 50; // beside the ground, clear of the temple front and the cast
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(fx + 8, fy + 4, 20, 6, 0, 0, 7); g.fill();
+  g.fillStyle = '#a8a291'; rr(g, fx - 12, fy - 6, 24, 10, 2); g.fill();
+  g.fillStyle = hgrad(g, fx - 5, fx + 5, '#f3d27a', '#b98a1c'); g.fillRect(fx - 4, fy - 196, 8, 192);
+  for (let k = 0; k < 6; k++) { g.fillStyle = '#8a5a12'; g.fillRect(fx - 5, fy - 150 + k * 26, 10, 3); }
+  g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(fx, fy - 202, 6, 0, 7); g.fill(); g.fillRect(fx - 1, fy - 224, 2, 18);
+  g.fillStyle = '#d92d20'; g.beginPath(); g.moveTo(fx + 4, fy - 188); g.quadraticCurveTo(fx + 24, fy - 182, fx + 40, fy - 188); g.lineTo(fx + 40, fy - 162); g.quadraticCurveTo(fx + 24, fy - 168, fx + 4, fy - 160); g.closePath(); g.fill();
+}
+
+// ---- PWD road works on the bus route: potholes and a trench on the road, barricades, cones, a board, a worker (and a JCB). ----
+// w is a work from roadworkSlot(): its x, y and the road's angle there. fade 0..1 as the crew arrives and packs up.
+export function drawRoadworkGround(g, t, w, fade = 1) {
+  g.save(); g.translate(w.x, w.y); g.rotate(w.ang); g.globalAlpha = fade;
+  if (w.kind === 'dig' || w.kind === 'leak') {
+    g.fillStyle = 'rgba(70,45,25,.35)'; rr(g, -44, -20, 88, 40, 8); g.fill(); // broken road edge
+    g.fillStyle = vgrad(g, -14, 14, '#3a2616', '#241508'); rr(g, -36, -13, 72, 26, 5); g.fill();
+    g.fillStyle = 'rgba(120,180,210,.55)'; g.beginPath(); g.ellipse(-8, 4, 18, 4, 0, 0, 7); g.fill(); // water seeping in
+    if (w.kind === 'leak') { g.fillStyle = 'rgba(110,170,205,.4)'; g.beginPath(); g.ellipse(0, 2, 70, 24, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#8a6a44'; for (const [mx, my] of [[-30, -17], [-6, -19], [20, -17], [30, 17], [-18, 18]]) { g.beginPath(); g.ellipse(mx, my, 9, 4.5, 0, 0, 7); g.fill(); } // heaped soil
+  } else {
+    g.fillStyle = '#1d1d22'; for (const [px, py, pw, ph] of [[-30, -10, 26, 16], [4, 8, 30, 18], [-8, -18, 18, 10]]) { rr(g, px, py, pw, ph, 6); g.fill(); } // fresh tar patches
+  }
+  // potholes round about
+  for (const [px, py, r] of [[-62 + 6, 12, 8], [66, -14, 9], [-44, -26, 6], [50, 22, 7]]) {
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(px, py, r + 2.4, (r + 2.4) * 0.6, 0, 0, 7); g.fill();
+    g.fillStyle = '#2a2622'; g.beginPath(); g.ellipse(px, py, r, r * 0.58, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(150,190,215,.45)'; g.beginPath(); g.ellipse(px - 1, py + 1, r * 0.6, r * 0.28, 0, 0, 7); g.fill();
+  }
+  g.restore();
+}
+export function drawRoadworkProps(g, t, w, fade = 1) {
+  const c = Math.cos(w.ang), sn = Math.sin(w.ang), at = (lx, ly) => [w.x + c * lx - sn * ly, w.y + sn * lx + c * ly];
+  g.save(); g.globalAlpha = fade;
+  const blink = Math.floor(t * 2.5) % 2;
+  // barricades either side, a board by the road, cones leading in
+  for (const lx of [-66, 66]) {
+    const [bx, by] = at(lx, 0);
+    g.save(); g.translate(bx, by); g.rotate(w.ang);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 2, 7, 30, 0, 0, 7); g.fill();
+    g.fillStyle = '#6a6a72'; g.fillRect(-2, -28, 3, 8); g.fillRect(-2, 20, 3, 8);
+    for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? '#fafafa' : '#d92d20'; g.fillRect(-4, -30 + k * 10, 8, 10); }
+    g.restore();
+    g.fillStyle = blink ? '#ffb020' : '#8a5a10'; g.beginPath(); g.arc(bx, by - 16, 3.4, 0, 7); g.fill();
+    if (blink) { g.fillStyle = 'rgba(255,176,32,.28)'; g.beginPath(); g.arc(bx, by - 16, 11, 0, 7); g.fill(); }
+  }
+  for (const [lx, ly] of [[-96, -20], [-96, 0], [-96, 20], [-126, -12], [-126, 12], [96, -20], [96, 0], [96, 20], [126, -12], [126, 12]]) {
+    const [cx, cy] = at(lx, ly);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(cx + 1, cy + 1, 6, 2.4, 0, 0, 7); g.fill();
+    g.fillStyle = '#f2641c'; g.beginPath(); g.moveTo(cx - 5, cy); g.lineTo(cx - 1.8, cy - 15); g.lineTo(cx + 1.8, cy - 15); g.lineTo(cx + 5, cy); g.closePath(); g.fill();
+    g.fillStyle = '#fafafa'; g.fillRect(cx - 3.4, cy - 9, 6.8, 3);
+  }
+  { const [bx, by] = at(0, -58);
+    g.fillStyle = '#6a4a2a'; g.fillRect(bx - 14, by - 4, 3, 18); g.fillRect(bx + 11, by - 4, 3, 18);
+    const leak = w.kind === 'leak'; g.fillStyle = leak ? '#2f6fd0' : '#f7c418'; rr(g, bx - 22, by - 24, 44, 24, 3); g.fill(); g.strokeStyle = leak ? '#ffffff' : '#1a1a1a'; g.lineWidth = 1.5; rr(g, bx - 22, by - 24, 44, 24, 3); g.stroke();
+    g.fillStyle = leak ? '#ffffff' : '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 9px ${FONT}`; g.fillText(leak ? 'KWA' : 'PWD', bx, by - 17); g.font = `700 6.5px ${FONT}`; g.fillText(leak ? 'BURST PIPE' : 'ROAD WORK', bx, by - 8); }
+  // the worker: a vest, a yellow helmet and a shovel that goes up and down
+  { const [wx, wy] = at(w.kind === 'dig' ? -4 : 10, 32), dig = Math.sin(t * 3.2);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(wx, wy + 2, 9, 3, 0, 0, 7); g.fill();
+    g.fillStyle = '#3b3f4a'; g.fillRect(wx - 5, wy - 12, 4, 13); g.fillRect(wx + 1, wy - 12, 4, 13);
+    g.fillStyle = '#f2641c'; rr(g, wx - 7, wy - 28, 14, 18, 4); g.fill(); g.fillStyle = '#e8e4a0'; g.fillRect(wx - 7, wy - 21, 14, 2.4);
+    g.fillStyle = '#c68642'; g.beginPath(); g.arc(wx, wy - 33, 5.6, 0, 7); g.fill();
+    g.fillStyle = '#f7c418'; g.beginPath(); g.arc(wx, wy - 35, 6, Math.PI, 0); g.fill(); g.fillRect(wx - 7.5, wy - 35, 15, 2);
+    g.strokeStyle = '#6a4a2a'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(wx + 6, wy - 22 + dig * 3); g.lineTo(wx + 15, wy - 2 - dig * 5); g.stroke();
+    g.fillStyle = '#9aa0ab'; g.beginPath(); g.ellipse(wx + 16, wy - dig * 5, 4.4, 3, 0.4, 0, 7); g.fill(); }
+  if (w.kind === 'leak') {
+    // the burst pipe: a jet and ripples spreading on the road
+    const [lx, ly] = at(0, 0);
+    g.strokeStyle = 'rgba(200,235,245,.65)'; g.lineWidth = 1.6;
+    for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k / 3) % 1; g.globalAlpha = fade * (1 - q); g.beginPath(); g.ellipse(lx + 6, ly + 14, 14 + q * 70, 5 + q * 20, 0, 0, 7); g.stroke(); }
+    g.globalAlpha = fade; g.lineCap = 'round';
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 10 - 0.5) * 1.5, h = 52 + Math.sin(t * 7 + k * 1.7) * 12, sp = 26 + (k % 3) * 8;
+      g.strokeStyle = `rgba(215,240,250,${0.55 + 0.3 * Math.sin(t * 9 + k)})`; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(lx, ly + 4); g.quadraticCurveTo(lx + Math.sin(a) * sp * 0.6, ly - h, lx + Math.sin(a) * sp, ly + 12); g.stroke();
+    }
+    g.strokeStyle = 'rgba(235,250,255,.9)'; g.lineWidth = 4; g.beginPath(); g.moveTo(lx, ly + 4); g.lineTo(lx, ly - 50 - Math.sin(t * 8) * 6); g.stroke();
+  }
+  if (w.kind === 'dig' || w.kind === 'leak') {
+    const [jx, jy] = at(0, -88);
+    g.save(); g.translate(jx, jy + 20); g.scale(0.72, 0.72); drawJcb(g, t); g.restore();
+  } else {
+    // steam off the fresh tar
+    const [sx, sy] = at(-6, 0);
+    for (let k = 0; k < 4; k++) { const q = (t * 0.5 + k / 4) % 1; g.fillStyle = `rgba(230,230,235,${0.28 * (1 - q)})`; g.beginPath(); g.arc(sx + Math.sin(k * 3 + t) * 8, sy - q * 30, 4 + q * 7, 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+// A parish church seen from the front: whitewashed facade, central bell tower with a spire and cross, red tile roofs, arched door.
+function drawChurch(g, z) {
+  const { x, y, w, h } = z, cx = x + w / 2;
+  softShadow(g, cx + 16, y + h + 4, w * 0.6, 20, 0.3);
+  // steps and a low platform
+  g.fillStyle = vgrad(g, y + h - 14, y + h, '#d9d4c6', '#a9a292'); rr(g, x - 6, y + h - 14, w + 12, 14, 4); g.fill();
+  for (let k = 0; k < 2; k++) { g.fillStyle = vgrad(g, y + h + k * 5, y + h + k * 5 + 6, '#e1dccd', '#aaa493'); rr(g, cx - 34 - k * 8, y + h + k * 5, 68 + k * 16, 6, 2); g.fill(); }
+  // nave walls with the two wings' sloping roofs
+  const wy = y + 70;
+  wallFill(g, x, wy, w, h - 84, '#f6f2e8', '#d8d0bc', 3);
+  g.fillStyle = hgrad(g, x, x + w, 'rgba(255,255,255,.18)', 'rgba(0,0,0,.14)'); g.fillRect(x, wy, w, h - 84);
+  for (const [a0, a1] of [[x - 10, cx - 36], [cx + 36, x + w + 10]]) {
+    roofTiles(g, a0, a1, a0 + (a0 < cx ? 10 : 0), a1 - (a0 < cx ? 0 : 10), wy + 4, wy - 22, '#b3502f', 10, 13);
+  }
+  // arched windows with coloured glass
+  for (const wx of [x + 26, x + w - 44]) {
+    g.fillStyle = '#6b6252'; rr(g, wx - 2, wy + 16, 22, 44, [11, 11, 0, 0]); g.fill();
+    g.fillStyle = vgrad(g, wy + 18, wy + 58, '#7fb6e6', '#d95b6c'); rr(g, wx, wy + 18, 18, 40, [9, 9, 0, 0]); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(wx + 9, wy + 18); g.lineTo(wx + 9, wy + 58); g.moveTo(wx, wy + 38); g.lineTo(wx + 18, wy + 38); g.stroke();
+  }
+  // the bell tower in the middle
+  const tx = cx - 34, tw = 68, ty = y - 4;
+  wallFill(g, tx, ty, tw, h - 6, '#faf6ec', '#d4cbb5', 3);
+  g.fillStyle = hgrad(g, tx, tx + tw, 'rgba(255,255,255,.2)', 'rgba(0,0,0,.16)'); g.fillRect(tx, ty, tw, h - 6);
+  g.fillStyle = '#e4dcc8'; g.fillRect(tx - 3, ty + 40, tw + 6, 5); g.fillRect(tx - 3, ty + 4, tw + 6, 5);
+  // belfry arch with a bell
+  g.fillStyle = '#2b2620'; rr(g, cx - 13, ty + 12, 26, 28, [13, 13, 0, 0]); g.fill();
+  g.fillStyle = '#c99a3a'; g.beginPath(); g.moveTo(cx - 8, ty + 36); g.quadraticCurveTo(cx - 9, ty + 22, cx, ty + 20); g.quadraticCurveTo(cx + 9, ty + 22, cx + 8, ty + 36); g.closePath(); g.fill();
+  // spire and cross
+  g.fillStyle = vgrad(g, ty - 46, ty + 4, '#c25a36', '#8e3a22'); g.beginPath(); g.moveTo(tx - 6, ty + 4); g.lineTo(cx, ty - 50); g.lineTo(tx + tw + 6, ty + 4); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.moveTo(cx, ty - 50); g.lineTo(tx + tw + 6, ty + 4); g.lineTo(cx, ty + 4); g.closePath(); g.fill();
+  g.fillStyle = '#f2efe6'; g.fillRect(cx - 1.6, ty - 80, 3.2, 32); g.fillRect(cx - 9, ty - 70, 18, 3.2);
+  // door and the round window above it
+  g.fillStyle = '#4a3322'; rr(g, cx - 17, wy + 40, 34, h - 84 - 40 + 0, [17, 17, 0, 0]); g.fill();
+  g.fillStyle = vgrad(g, wy + 44, y + h - 14, '#9a6b3e', '#6e4727'); rr(g, cx - 13, wy + 44, 26, h - 84 - 44, [13, 13, 0, 0]); g.fill();
+  g.strokeStyle = '#3b2616'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx, wy + 44); g.lineTo(cx, y + h - 14); g.stroke();
+  g.fillStyle = '#6b6252'; g.beginPath(); g.arc(cx, wy + 20, 12, 0, 7); g.fill();
+  g.fillStyle = '#7fb6e6'; g.beginPath(); g.arc(cx, wy + 20, 9, 0, 7); g.fill();
+  for (let k = 0; k < 4; k++) { g.fillStyle = ['#d95b6c', '#f2c14e', '#7fb6e6', '#8fd19e'][k]; g.beginPath(); g.moveTo(cx, wy + 20); g.arc(cx, wy + 20, 9, k * Math.PI / 2, (k + 1) * Math.PI / 2); g.fill(); }
+  // a lantern each side of the door
+  for (const lx of [cx - 30, cx + 30]) { g.fillStyle = '#3b3b44'; g.fillRect(lx - 1, wy + 36, 2, 10); g.fillStyle = '#ffd36b'; g.beginPath(); g.arc(lx, wy + 50, 3.4, 0, 7); g.fill(); }
+}
+
+// The churchyard: a low whitewashed wall with a gate toward the road, grass, a gravel path and the graves.
+function drawGraveyard(g) {
+  const { x, y, w, h } = GRAVEYARD, gx = x + w / 2;
+  softShadow(g, x + w / 2 + 8, y + h + 6, w * 0.52, 10, 0.2);
+  g.fillStyle = '#586b44'; rr(g, x - 4, y - 4, w + 8, h + 8, 8); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#6f8553', '#5b7045'); rr(g, x, y, w, h, 6); g.fill();
+  for (let k = 0; k < 90; k++) { const q = hash01(k, 21), r = hash01(k, 22); g.fillStyle = r > 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.07)'; g.fillRect(x + 6 + q * (w - 12), y + 6 + r * (h - 12), 3, 2); }
+  // gravel path from the gate
+  g.fillStyle = '#b8ab8c'; g.fillRect(gx - 20, y + 30, 40, h - 30); g.fillStyle = 'rgba(255,255,255,.18)'; for (let k = 0; k < 24; k++) g.fillRect(gx - 18 + hash01(k, 23) * 36, y + 34 + hash01(k, 24) * (h - 40), 2, 2);
+  // the graves
+  for (const gr of GRAVES) {
+    g.save(); g.translate(gr.x, gr.y); g.rotate(gr.lean);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(2, 3, 11, 3.6, 0, 0, 7); g.fill();
+    g.fillStyle = '#7d8a5c'; rr(g, -9, -1, 18, 9, 3); g.fill(); // the mound
+    if (gr.kind === 0) { g.fillStyle = vgrad(g, -26, 0, '#efece2', '#b9b4a4'); g.fillRect(-2, -26, 4, 26); g.fillRect(-8, -20, 16, 4); }
+    else if (gr.kind === 1) { g.fillStyle = vgrad(g, -22, 0, '#d7d3c6', '#a09b8b'); rr(g, -7, -22, 14, 22, [7, 7, 1, 1]); g.fill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-3, -15, 6, 1.4); g.fillRect(-3, -11, 6, 1.4); }
+    else { g.fillStyle = vgrad(g, -8, 0, '#cfcabb', '#97927f'); rr(g, -11, -8, 22, 8, 2); g.fill(); g.fillStyle = '#efece2'; g.fillRect(-1, -14, 2, 6); g.fillRect(-4, -12, 8, 2); }
+    g.restore();
+  }
+  // the wall, with the gate gap on the road side and pillars either side of it
+  g.fillStyle = '#e9e3d2'; g.strokeStyle = '#a69f8a'; g.lineWidth = 1.4;
+  for (const [rx, ry, rw, rh] of [[x - 4, y - 4, w + 8, 7], [x - 4, y - 4, 7, h + 8], [x + w - 3, y - 4, 7, h + 8], [x - 4, y + h - 3, gx - 30 - x + 4, 7], [gx + 30, y + h - 3, x + w - gx - 30 + 4, 7]]) { rr(g, rx, ry, rw, rh, 2); g.fill(); g.stroke(); }
+  for (const px of [gx - 34, gx + 34]) { g.fillStyle = vgrad(g, y + h - 30, y + h + 4, '#f2eddd', '#bdb6a1'); rr(g, px - 6, y + h - 30, 12, 36, 2); g.fill(); g.fillStyle = '#c0b9a3'; rr(g, px - 8, y + h - 34, 16, 6, 2); g.fill(); }
+}
+
+// Football on the beach: a marked patch of sand with two goals.
+function drawPitch(g) {
+  const { x, y, w, h } = PITCH;
+  g.fillStyle = 'rgba(150,120,70,.25)'; rr(g, x - 6, y - 6, w + 12, h + 12, 14); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#f3e5b8', '#e6d29c'); rr(g, x, y, w, h, 10); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  g.strokeRect(x + 8, y + 8, w - 16, h - 16);
+  g.beginPath(); g.moveTo(x + w / 2, y + 8); g.lineTo(x + w / 2, y + h - 8); g.stroke();
+  g.beginPath(); g.arc(x + w / 2, y + h / 2, 26, 0, 7); g.stroke();
+  for (const side of [0, 1]) {
+    const gx = side ? x + w - 8 : x + 8, dir = side ? 1 : -1;
+    g.strokeRect(side ? x + w - 46 : x + 8, y + h / 2 - 34, 38, 68);
+    g.strokeStyle = '#f4f4f0'; g.lineWidth = 4; g.beginPath(); g.moveTo(gx, y + h / 2 - 22); g.lineTo(gx + dir * 14, y + h / 2 - 22); g.moveTo(gx, y + h / 2 + 22); g.lineTo(gx + dir * 14, y + h / 2 + 22); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; for (let k = -20; k <= 20; k += 6) { g.beginPath(); g.moveTo(gx, y + h / 2 + k); g.lineTo(gx + dir * 14, y + h / 2 + k); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  }
 }
 
 // ---- Mananchira Tank, the temple compound's neighbour and the old piers ------------
@@ -677,7 +1085,6 @@ function drawArch(g, a) {
   }
 }
 
-const STALL_NAMES = ['Halwa', 'Bakery', 'Cloth', 'Spices', 'Halwa', 'Banana chips', 'Pathiri', 'Fruit', 'Biryani', 'Halwa', 'Sulaimani', 'Cloth', 'Sweets', 'Bakery', 'Halwa', 'Chips'];
 
 // One rickshaw drawn the same for stands and for rides. Faces right, origin on the ground line.
 export function rickshawBody(g, t, passenger) {
@@ -701,23 +1108,18 @@ export function rickshawBody(g, t, passenger) {
   g.fillStyle = 'rgba(186,230,253,.55)'; rr(g, 24, -24, 7, 17, 2); g.fill();
 }
 
-// The rickshaw seen from the front (coming toward you) or the back (going away).
-export function rickshawEnd(g, t, front, passenger) {
-  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(0, 19, 26, 6, 0, 0, 7); g.fill();
-  g.fillStyle = '#14161c';
-  if (front) rr(g, -4, 4, 8, 16, 3); else { rr(g, -22, 2, 7, 17, 3); rr(g, 15, 2, 7, 17, 3); }
-  g.fill();
-  if (passenger) passenger();
-  g.fillStyle = vgrad(g, -12, 14, '#ffd43b', '#e0a300'); rr(g, -19, -10, 38, 24, 8); g.fill();
-  g.fillStyle = '#111827'; g.fillRect(-19, 8, 38, 3);
-  g.fillStyle = '#111827'; g.fillRect(-20, -34, 3, 26); g.fillRect(17, -34, 3, 26);
-  g.fillStyle = vgrad(g, -44, -28, '#2c3748', '#111827'); rr(g, -24, -44, 48, 12, 6); g.fill();
-  if (front) {
-    g.fillStyle = 'rgba(186,230,253,.6)'; rr(g, -15, -32, 30, 20, 3); g.fill();
-    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(0, -2, 4, 0, 7); g.fill();
-  } else {
-    g.fillStyle = '#ef4444'; rr(g, -15, 2, 6, 4, 1); g.fill(); rr(g, 9, 2, 6, 4, 1); g.fill();
-  }
+// The rickshaw seen from above, rotated to the road's direction (ang), for roads that run up or down the screen.
+export function rickshawTop(g, t, ang, withPassenger) {
+  g.save(); g.rotate(ang || 0);
+  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, -34, -15, 76, 36, 14); g.fill();
+  g.fillStyle = '#14161c'; rr(g, -30, -21, 14, 6, 2); g.fill(); rr(g, -30, 15, 14, 6, 2); g.fill(); rr(g, 24, -3, 12, 6, 2); g.fill();
+  g.fillStyle = vgrad(g, -18, 18, '#ffd43b', '#e0a300'); rr(g, -34, -18, 66, 36, [10, 14, 14, 10]); g.fill();
+  g.fillStyle = vgrad(g, -16, 16, '#2c3748', '#111827'); rr(g, -30, -15, 44, 30, 8); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, -28, -13, 30, 8, 4); g.fill();
+  if (withPassenger) { g.fillStyle = '#e0ac85'; g.beginPath(); g.arc(-10, 0, 5.5, 0, 7); g.fill(); g.fillStyle = '#2a1b12'; g.beginPath(); g.arc(-10, 0, 5.5, Math.PI * 0.9, Math.PI * 2.1); g.fill(); }
+  g.fillStyle = 'rgba(186,230,253,.6)'; rr(g, 16, -12, 10, 24, 3); g.fill();
+  g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(31, 0, 3, 0, 7); g.fill();
+  g.restore();
 }
 
 // Auto-rickshaw stand: a parked rickshaw and a small sign.
@@ -904,6 +1306,7 @@ function getDecor() {
   for (let i = 0; i < 16000 && (out.bushes.length < 170 || out.rocks.length < 90 || out.flowers.length < 110); i++) {
     const x = 70 + rng() * (WORLD.w - 140), y = 90 + rng() * (WORLD.h - 180), pick = rng(), v = Math.floor(rng() * 4), sz = 0.8 + rng() * 0.6;
     if (blocked(x, y, 26)) continue;
+    if (inRect(x, y, PITCH, 40)) continue;
     if (roadD(x, y) < 60) continue;
     if (PADDY.some((p) => inRect(x, y, p, 24))) continue;
     if (waterDist(x, y) < 44) continue;
@@ -926,15 +1329,30 @@ function getDecor() {
       const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
       for (let d = 30; d < len; d += 90) {
         for (const side of [-1, 1]) {
-          const off = rv.w / 2 + 8 + rng() * 10, x = x1 + ux * d - uy * off * side, y = y1 + uy * d + ux * off * side;
+          const off = riverWidth(rv, x1 + ux * d) / 2 + 8 + rng() * 10, x = x1 + ux * d - uy * off * side, y = y1 + uy * d + ux * off * side;
           if (BRIDGES.some((b) => inRect(x, y, b, 60)) || roadD(x, y) < 50 || blocked(x, y, 6)) continue;
           if (rng() < 0.55) out.reeds.push({ x, y, v: Math.floor(rng() * 3) });
         }
         if (rv.id !== 'korapuzha' && rng() < 0.5) {
-          const cx = x1 + ux * d, cy = y1 + uy * d, off = (rng() - 0.5) * rv.w * 0.5;
+          const cx = x1 + ux * d, cy = y1 + uy * d, off = (rng() - 0.5) * riverWidth(rv, cx) * 0.5;
           const px = cx - uy * off, py = cy + ux * off;
           if (!BRIDGES.some((b) => inRect(px, py, b, 70))) out.pads.push({ x: px, y: py, flower: rng() < 0.35, v: Math.floor(rng() * 4) });
         }
+      }
+    }
+  }
+  // mangroves along both banks where each river opens into the sea
+  out.mangroves = [];
+  for (const rv of RIVERS) {
+    const sm = riverSamples(rv);
+    for (let k = 1; k < sm.length; k++) {
+      const [x, y, w] = sm[k], [px, py] = sm[k - 1];
+      if (x > 1500 || k % 3) continue;
+      const dx = x - px, dy = y - py, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      for (const side of [-1, 1]) {
+        const off = w / 2 + 16 + rng() * 26, mx = x + nx * off * side, my = y + ny * off * side;
+        if (BRIDGES.some((b) => inRect(mx, my, b, 80)) || roadD(mx, my) < 60 || coastX(my) > mx - 30) continue;
+        if (rng() < 0.8) out.mangroves.push({ x: mx, y: my, v: Math.floor(rng() * 3) });
       }
     }
   }
@@ -947,11 +1365,11 @@ function getDecor() {
       const x = sg[0] + ux * d - uy * 54 * side, y = sg[1] + uy * d + ux * 54 * side;
       if (blocked(x, y, 10) || waterDist(x, y) < 20 || BRIDGES.some((b) => inRect(x, y, b, 20)) || Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 40) continue;
       // keep lamps off the buildings, stalls, stands, shelters and direction boards (the blueprint test checks this)
-      if (ZONES.some((z) => inRect(x, y, z, 60)) || STALLS.some((st) => inRect(x, y, st, 50)) || SIGNS.some((sg) => Math.abs(sg.x - x) < 100 && y > sg.y - 100 && y < sg.y + 80) || ARCHES.some((a) => Math.hypot(a.x - x, a.y - y) < 110)) continue;
+      if (inRect(x, y, TEMPLE_GROUND, 50) || ZONES.some((z) => inRect(x, y, z, 60)) || STALLS.some((st) => inRect(x, y, st, 50)) || SIGNS.some((sg) => Math.abs(sg.x - x) < 100 && y > sg.y - 100 && y < sg.y + 80) || ARCHES.some((a) => Math.hypot(a.x - x, a.y - y) < 110)) continue;
       out.lamps.push({ x, y });
     }
   }
-  for (const [x, y] of [[1150, 1930], [1190, 2060], [1130, 2300], [1210, 2400]]) if (onSand(x, y)) out.parasols.push({ x, y });
+  for (const [x, y] of [[1150, 1930], [1190, 2060], [1130, 2300], [1210, 2400]]) if (onSand(x, y) && !inRect(x, y, PITCH, 70)) out.parasols.push({ x, y });
   DECOR = out;
   return out;
 }
@@ -1156,17 +1574,54 @@ function paintSea(g, t) {
   g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < coast.length; i++) { const x = coast[i][0] - 24 + 4 * Math.sin(coast[i][1] / 30); if (i) g.lineTo(x, coast[i][1]); else g.moveTo(x, coast[i][1]); } g.stroke();
 }
 
+const RIVER_SAMPLES = new Map();
+// The river's smooth centre line, sampled, with its width at each point.
+function riverSamples(rv) {
+  if (RIVER_SAMPLES.has(rv.id)) return RIVER_SAMPLES.get(rv.id);
+  const pts = rv.pts, out = [];
+  const push = (x, y) => out.push([x, y, riverWidth(rv, x)]);
+  let cx = pts[0][0], cy = pts[0][1];
+  push(cx, cy);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    for (let k = 1; k <= 10; k++) {
+      const q = k / 10;
+      push((1 - q) * (1 - q) * cx + 2 * (1 - q) * q * pts[i][0] + q * q * mx, (1 - q) * (1 - q) * cy + 2 * (1 - q) * q * pts[i][1] + q * q * my);
+    }
+    cx = mx; cy = my;
+  }
+  push(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  RIVER_SAMPLES.set(rv.id, out);
+  return out;
+}
+
+function strokeRiver(g, rv, grow, scale, style) {
+  const sm = riverSamples(rv);
+  g.strokeStyle = style; g.lineCap = 'round';
+  for (let k = 1; k < sm.length; k++) {
+    g.lineWidth = (sm[k][2] + sm[k - 1][2]) / 2 * scale + grow;
+    g.beginPath(); g.moveTo(sm[k - 1][0], sm[k - 1][1]); g.lineTo(sm[k][0], sm[k][1]); g.stroke();
+  }
+}
+
+function drawMangrove(g, m) {
+  softShadow(g, m.x + 12, m.y + 8, 30, 8, 0.28);
+  g.strokeStyle = '#5a4026'; g.lineWidth = 2; g.lineCap = 'round';
+  for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(m.x + k * 4, m.y - 6); g.quadraticCurveTo(m.x + k * 6, m.y + 6, m.x + k * 8, m.y + 12); g.stroke(); }
+  const cols = ['#2f6b3a', '#38783f', '#285f34'];
+  for (const [dx, dy, r] of [[-10, -12, 13], [10, -10, 12], [0, -20, 14]]) blob(g, m.x + dx, m.y + dy, r, cols[m.v], 0.16, -0.2);
+}
+
 function paintRivers(g, t, layer) {
   for (const rv of RIVERS) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [x, y] of rv.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     if (!hit(x0 - 100, y0 - 100, x1 - x0 + 200, y1 - y0 + 200, t)) continue;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    if (layer === 'bank') { g.strokeStyle = 'rgba(70,55,30,.22)'; g.lineWidth = rv.w + 48; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#d6bf8a'; g.lineWidth = rv.w + 34; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#ead8a6'; g.lineWidth = rv.w + 20; smoothPath(g, rv.pts); g.stroke(); continue; }
-    g.strokeStyle = '#2a7686'; g.lineWidth = rv.w; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = '#36909d'; g.lineWidth = rv.w * 0.72; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = 'rgba(150,228,232,.32)'; g.lineWidth = rv.w * 0.34; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([26, 40]); smoothPath(g, rv.pts); g.stroke(); g.setLineDash([]);
+    if (layer === 'bank') { strokeRiver(g, rv, 48, 1, 'rgba(70,55,30,.2)'); strokeRiver(g, rv, 34, 1, '#d2bb86'); strokeRiver(g, rv, 20, 1, '#e8d6a4'); strokeRiver(g, rv, 6, 1, '#7da560'); continue; }
+    // deeper in the middle, paler and shallow towards the banks
+    strokeRiver(g, rv, 6, 1, '#4f9fa5'); strokeRiver(g, rv, 0, 1, '#2a7686'); strokeRiver(g, rv, 0, 0.72, '#36909d'); strokeRiver(g, rv, 0, 0.36, '#58aeb3');
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.setLineDash([26, 40]); smoothPath(g, rv.pts); g.stroke(); g.setLineDash([]);
   }
 }
 
@@ -1215,6 +1670,9 @@ function paintBottom(g, t, rng) {
   road(78, 'rgba(60,45,20,.2)'); road(72, '#b99a62'); road(64, '#d6c08c'); road(52, '#e7d5a8');
   for (let i = 0; i < 110; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.fillStyle = rng() < 0.5 ? 'rgba(150,120,70,.22)' : 'rgba(255,245,210,.3)'; g.fillRect(x, y, 2 + rng() * 2, 2); }
   for (const b of BRIDGES) if (hit(b.x - 14, b.y - 14, b.w + 28, b.h + 28, t)) drawBridge(g, b);
+  if (hit(PITCH.x - 10, PITCH.y - 10, PITCH.w + 20, PITCH.h + 20, t)) drawPitch(g);
+  if (hit(GRAVEYARD.x - 20, GRAVEYARD.y - 20, GRAVEYARD.w + 40, GRAVEYARD.h + 50, t)) drawGraveyard(g);
+  if (hit(TEMPLE_GROUND.x - 20, TEMPLE_GROUND.y - 110, TEMPLE_GROUND.w + 40, TEMPLE_GROUND.h + 130, t)) drawTempleGround(g);
 
   // plaza
   if (hit(SPAWN.x - PLAZA_R - 10, SPAWN.y - PLAZA_R - 10, PLAZA_R * 2 + 20, PLAZA_R * 2 + 20, t)) {
@@ -1238,6 +1696,7 @@ function paintBottom(g, t, rng) {
   for (const f of D.flowers) if (hit(f.x - 24, f.y - 16, 48, 32, t)) drawFlowers(g, f);
   for (const s of D.shells) if (hit(s.x - 6, s.y - 6, 12, 12, t)) drawShell(g, s);
   for (const r of D.reeds) if (hit(r.x - 16, r.y - 50, 32, 56, t)) drawReeds(g, r);
+  for (const m of D.mangroves) if (hit(m.x - 40, m.y - 50, 80, 70, t)) drawMangrove(g, m);
   for (const r of D.rocks) if (hit(r.x - 28, r.y - 20, 56, 34, t)) drawRock(g, r);
   for (const s of STALLS) if (hit(s.x, s.y, s.w, s.h, t, 24)) drawStallRow(g, s);
   for (const b of BOATS) if (hit(b.x - 90, b.y - 60, 180, 100, t)) drawBoat(g, b);
@@ -1263,6 +1722,7 @@ function paintTop(g, t) {
   const D = getDecor();
   for (const l of D.lamps) if (hit(l.x - 30, l.y - 80, 60, 40, t)) drawLampHead(g, l);
   for (const a of ARCHES) if (hit(a.x - 60, a.y - 200, 120, 360, t)) drawArch(g, a);
+  if (hit(TEMPLE_GROUND.x - 40, TEMPLE_GROUND.y - 260, TEMPLE_GROUND.w + 170, 340, t)) drawTempleTop(g);
   for (const tr of TREES) if (hit(tr.x - 80, tr.y - 140, 160, 150, t)) treeTop(g, tr);
 }
 

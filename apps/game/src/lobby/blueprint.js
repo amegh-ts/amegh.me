@@ -7,7 +7,7 @@
 //
 // Keep the boxes in step with the drawing code in world-paint.js. If you move or add something, run the test.
 
-import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, zoneBox, signBox } from './room-core.js';
+import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
 import { lampPositions } from './world-paint.js';
 
 const ROAD_HALF = 36;
@@ -18,6 +18,9 @@ export function blueprint() {
 
   for (const z of ZONES) { const b = zoneBox(z); add(z.id, z.small ? 'board' : z.kind, b.x, b.y, b.w, b.h); }
   SIGNS.forEach((s, i) => { const b = signBox(s); add('sign-' + (i + 1) + ' ' + s.lines[0], 'sign', b.x, b.y, b.w, b.h); });
+  add('pitch', 'pitch', PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  add('graveyard', 'ground', GRAVEYARD.x - 8, GRAVEYARD.y - 8, GRAVEYARD.w + 16, GRAVEYARD.h + 16);
+  add('temple-ground', 'ground', TEMPLE_GROUND.x, TEMPLE_GROUND.y, TEMPLE_GROUND.w, TEMPLE_GROUND.h);
   STALLS.forEach((s, i) => add('stall-' + i, 'stall', s.x - 5, s.y - 2, s.w + 10, s.h + 12));
   ARCHES.forEach((a, i) => {
     add('arch-' + i + '-north', 'arch', a.x - 12, a.y - 70 - 100, 24, 106);
@@ -47,7 +50,7 @@ export function blueprint() {
     return ox * oy;
   };
   // A road under a road, the plaza under the road and the rickshaw stand at the plaza's edge are all meant.
-  const ALLOWED = new Set(['road|road', 'plaza|road', 'lamp|road', 'plaza|stand', 'plaza|lamp', 'plaza|sign', 'lamp|tree', 'road|tree', 'plaza|tree']);
+  const ALLOWED = new Set(['ground|road', 'ground|plaza', 'ground|tree', 'works|works', 'road|works', 'road|pitch', 'plaza|pitch', 'road|road', 'plaza|road', 'lamp|road', 'plaza|stand', 'plaza|lamp', 'plaza|sign', 'lamp|tree', 'road|tree', 'plaza|tree']);
   const overlaps = [];
   const pairKey = (a, b) => [a.kind, b.kind].sort().join('|');
   for (let i = 0; i < items.length; i++) {
@@ -60,7 +63,7 @@ export function blueprint() {
     // roads: everything solid should sit beside them, not on them (stalls, boards, buildings, shelters, stands, arches)
     for (const r of roads) {
       const a = items[i];
-      if (['plaza', 'lamp', 'water', 'tree'].includes(a.kind)) continue;
+      if (['plaza', 'lamp', 'water', 'tree', 'works', 'ground', 'pitch'].includes(a.kind)) continue; // the works and the temple ground are on the road on purpose
       if (['arch'].includes(a.kind)) continue; // pillars are tall: only their footings sit beside the road
       if (r.short && ['project', 'landmark', 'guestbook', 'about', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
       const area = overlap(a, r);
@@ -70,10 +73,15 @@ export function blueprint() {
   return { items, roads, overlaps };
 }
 
-// Does the box cross the lane of this road? (the strip within ROAD_HALF of its centre line, with the box's whole extent)
+// Does the box touch the lane of this road (the strip within ROAD_HALF of its centre line)? Roads can bend and slope.
 function roadLane(a, [x1, y1, x2, y2]) {
-  if (x1 === x2) { const lx = x1 - ROAD_HALF; return a.x < x1 + ROAD_HALF - 2 && a.x + a.w > lx + 2 && a.y < Math.max(y1, y2) + ROAD_HALF - 2 && a.y + a.h > Math.min(y1, y2) - ROAD_HALF + 2; }
-  return a.y < y1 + ROAD_HALF - 2 && a.y + a.h > y1 - ROAD_HALF + 2 && a.x < Math.max(x1, x2) + ROAD_HALF - 2 && a.x + a.w > Math.min(x1, x2) - ROAD_HALF + 2;
+  const len = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.ceil(len / 20));
+  for (let k = 0; k <= steps; k++) {
+    const px = x1 + ((x2 - x1) * k) / steps, py = y1 + ((y2 - y1) * k) / steps;
+    const dx = Math.max(a.x - px, 0, px - (a.x + a.w)), dy = Math.max(a.y - py, 0, py - (a.y + a.h));
+    if (Math.hypot(dx, dy) < ROAD_HALF - 2) return true;
+  }
+  return false;
 }
 
 export function describe(o) {
