@@ -1,6 +1,6 @@
 # amegh.me game: Live Lobby (`apps/game`)
 
-A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and colour, walk around a large Kerala-themed map (6000 x 4000, eight districts), see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
+A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and a look (outfit colour, skin, hair style and colour), walk around a large map of Kozhikode, Amegh's home city (6000 x 4000, eight districts), see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
 
 One Worker does everything: it serves the game page (static assets from `dist/`) and runs the multiplayer server on `/lobby/*` (one Durable Object holds the whole room).
 
@@ -57,13 +57,16 @@ WASD / arrows to move, or click / tap to walk there · **E** or **Enter** uses w
 
 ## The map
 
-Eight districts: Town square (spawn), Work street, Tea hills, Project lane, Paddy fields, Market, Backwaters and Beach. Signposts mark the junctions. Each district has an auto-rickshaw stand: press **E** at one to ride to any other (2.5 s cooldown, checked by the server).
+Eight districts: Mananchira Square (spawn), Work street, Eastern hills, Project lane, Paddy fields, SM Street, Beypore and Kozhikode Beach. Landmarks (Mananchira Tank, SM Street gateway, Thali Temple, Mishkal Mosque, the lighthouse, Kappad and the Beypore uru yard) open short fact panels; the facts are in `LANDMARK_INFO` in `src/lobby/lobby-client.js` and must stay limited to what sources state. Signposts mark the junctions. Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/lobby/room-core.js`.
 
 ## Editing content
 
 - Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
 - Map layout (buildings, roads, water, bridges, paddy, stalls, districts): `ZONES`, `PATHS`, `WATER`, `BRIDGES`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
+- Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/lobby/room-core.js`; the character is drawn by `drawCharacter` in `src/lobby/lobby-client.js` (shared by the world and the join-screen preview).
+- Scenery props (bushes, rocks, flower patches, reeds, lily pads, lamp posts, parasols) are scattered from a fixed seed in `getDecor()` in `src/lobby/world-paint.js`. They are decoration only, never solid. Light comes from the top left, so shadows fall to the bottom right.
 - Building art: one drawing function per project in `src/lobby/world-paint.js` (`BUILDERS`).
+- Adding a landmark: add a zone with `kind: 'landmark'` in `src/lobby/room-core.js` (`small: true` for a plain info plaque), a drawing function in `LANDMARKS` in `src/lobby/world-paint.js` and an entry in `LANDMARK_INFO`.
 - Adding a project: add a zone with `kind: 'project'`, a builder in `BUILDERS` and a matching `DEFAULT_INFO` entry.
 
 ## Safety built in

@@ -1,4 +1,4 @@
-import { zoneAt, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -92,4 +92,25 @@ const op = ZONES.find((z) => z.id === 'oppam');
 assert.equal(zoneAt(op.x - 40, op.y + 100)?.id, 'oppam', 'beside the wall');
 assert.equal(zoneAt(op.x + op.w / 2, op.y + op.h + 40)?.id, 'oppam', 'in front');
 assert.equal(zoneAt(op.x - 200, op.y + 100), null, 'too far');
+// avatar look: valid indexes kept, junk falls back to defaults
+{
+  const li = [];
+  const l = core.connect({ send: (m) => li.push(m), close() {} });
+  core.handle(l, { t: 'hello', name: 'Look', color: 1, skin: 4, hair: 2, hc: 3 });
+  assert.deepEqual(li.find((m) => m.t === 'welcome').you.k, [4, 2, 3]);
+  const l2 = core.connect({ send: (m) => li.push(m), close() {} });
+  core.handle(l2, { t: 'hello', name: 'Bad', color: 1, skin: 99, hair: -1, hc: 'x' });
+  assert.deepEqual(core.pub(core.players.get(l2)).k, [1, 0, 0]);
+}
+// rides follow roads: every stand pair gets a route whose road part is walkable
+for (const f of STANDS) for (const g of STANDS) {
+  if (f === g) continue;
+  const path = routeBetween(f.door, g.door);
+  assert.deepEqual(path[0], f.door.map(Math.round)); assert.deepEqual(path.at(-1), g.door.map(Math.round));
+  for (let i = 1; i < path.length - 2; i++) {
+    const [x1, y1] = path[i], [x2, y2] = path[i + 1], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 25);
+    for (let k = 0; k <= n; k++) assert(!blocked(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, 10), `route ${f.id}->${g.id} blocked near ${x1},${y1}`);
+  }
+  const d = rideSeconds(path); assert(d >= 1.8 && d <= 6);
+}
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');
