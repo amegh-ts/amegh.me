@@ -5,10 +5,12 @@
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
 
 import {
-  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, WATER, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
-  moveWithCollision, randomWalkable, zoneAt, districtAt, RoomCore,
+  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
+  moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, RoomCore,
 } from './room-core.js';
-import { createWorldPainter, rr, rickshawBody } from './world-paint.js';
+import { createWorldPainter, rr, rickshawBody, rickshawEnd, drawBus, lampPositions } from './world-paint.js';
+import { blueprint, drawBlueprint } from './blueprint.js';
+import { istHour, partOfDay, weatherLabel, skyAt, darkness, drawTint, createNightFx, createFireflies, createWeatherFx } from './sky.js';
 
 const DEFAULT_INFO = {
   oppam: {
@@ -40,7 +42,6 @@ const LANDMARK_INFO = {
   thali: { tag: 'Thali Temple', text: 'A 14th-century temple dedicated to Lord Shiva, in the middle of the city.' },
   mishkal: { tag: 'Kuttichira', text: 'Mishkal Mosque is also called the Kuttichira Mosque. It has a square tank, similar to those found at temples.' },
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
-  kappad: { tag: 'Kappad Beach', text: 'This is where Vasco da Gama first set foot in India.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
 };
 
@@ -190,6 +191,10 @@ function demoTransport() {
         }
         myId = core.connect({ send: (m) => queueMicrotask(() => !stopped && h.message(structuredClone(m))), close() {} });
         for (let i = 0; i < 4; i++) addBot();
+        const SIM = [{ kind: 'clear', rain: 0, cloud: 10, temp: 30 }, { kind: 'cloudy', rain: 0, cloud: 85, temp: 28 }, { kind: 'rain', rain: 2, cloud: 95, temp: 26 }, { kind: 'clear', rain: 0, cloud: 20, temp: 31 }, { kind: 'fog', rain: 0, cloud: 60, temp: 25 }, { kind: 'storm', rain: 3, cloud: 100, temp: 24 }];
+        let simAt = Math.floor(Date.now() / 90000) % SIM.length;
+        core.setWeather(SIM[simAt]);
+        timers.push(setInterval(() => { simAt = (simAt + 1) % SIM.length; core.setWeather(SIM[simAt]); }, 90000));
         timers.push(setInterval(() => core.tick(), 100));
         timers.push(setInterval(step, 100));
         later(churn, 9000);
@@ -228,7 +233,7 @@ const CSS = `
 .lb-btn svg,.lb-ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .lb-coin{color:var(--accent)}
 .lb-chat{position:absolute;left:16px;bottom:16px;width:min(360px,calc(100% - 32px));z-index:3;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-.lb-log{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:hidden;justify-content:flex-end;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.lb-log{display:flex;flex-direction:column;gap:4px;max-height:112px;overflow:hidden;justify-content:flex-end;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 .lb-log div{padding:0;font-size:13px;animation:lb-in .2s ease;transition:opacity 1s}
 .lb-log div.old{opacity:.35}
 .lb-log .sys{color:var(--text2)}
@@ -238,9 +243,19 @@ const CSS = `
 .lb-chatform input:focus{border-color:var(--accent)}
 .lb-emotes{position:absolute;right:16px;bottom:16px;display:flex;gap:4px;padding:4px;z-index:3}
 .lb-emotes button{width:40px;height:40px;border:0;border-radius:8px;background:transparent;font-size:20px;cursor:pointer;position:relative;transition:background-color .12s,transform .1s}
+.lb-emote-list{display:none;gap:4px}
+.lb-emotes.open .lb-emote-list{display:flex}
+.lb-emotes button[data-emote-toggle]{color:#fff;display:grid;place-items:center}
 .lb-emotes button:hover{background:rgba(255,255,255,.1)}
 .lb-emotes button:active{transform:scale(.92)}
 .lb-emotes button span{position:absolute;right:4px;bottom:0;font-size:10px;color:var(--text3);font-family:ui-monospace,monospace}
+.lb-gear{position:absolute;right:16px;bottom:72px;display:flex;gap:4px;padding:4px;z-index:3}
+.lb-gear button{position:relative;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;transition:background-color .12s}
+.lb-gear button:hover{background:rgba(255,255,255,.1)}
+.lb-gear button[aria-pressed=true]{background:rgba(240,176,74,.22);color:var(--accent)}
+.lb-gear button span{position:absolute;right:4px;bottom:0;font-size:10px;color:var(--text3);font-family:ui-monospace,monospace}
+.lb-bus{display:flex;flex-direction:column;gap:8px;margin:8px 0 16px}
+.lb-bus .lb-row{background:rgba(255,255,255,.05);border-radius:8px;padding:8px 12px}
 .lb-prompt{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);z-index:3;padding:8px 12px;display:flex;gap:8px;align-items:center;cursor:pointer;animation:lb-in .2s}
 .lb-key{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 8px;border-radius:4px;background:#f2f2f0;color:#111;font:600 12px ui-monospace,monospace}
 .lb-overlay{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.5)}
@@ -285,6 +300,8 @@ const CSS = `
  .lb-emotes{bottom:64px;right:8px;flex-direction:column;padding:4px}
  .lb-emotes button{width:36px;height:36px;font-size:18px}
  .lb-emotes button span{display:none}
+ .lb-gear{bottom:112px;right:8px;flex-direction:column}
+ .lb-gear button{width:36px;height:36px}
  .lb-chat{left:8px;bottom:8px;width:calc(100% - 16px)}
  .lb-log{max-height:112px}
  .lb-prompt{bottom:120px}
@@ -310,16 +327,18 @@ function shade(hex, amt) {
 
 // One character, drawn the same for the world and the join-screen preview.
 // look = [skin, hairStyle, hairColour]; col = shirt colour; d = facing angle.
-function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
+function drawCharacter(g, x, y, look, col0, d, moving, t, phase, blinking, fx) {
   const [sk, hs, hc] = look || [1, 0, 0];
-  const skin = SKINS[sk] || SKINS[1], hair = HAIR_COLORS[hc] || HAIR_COLORS[0], style = HAIR_STYLES[hs] || 'short';
-  const bob = moving ? Math.abs(Math.sin(t * 12 + phase)) * -3 : Math.sin(t * 2 + phase) * 0.7;
+  const gear = fx?.gear || 0, wet = !!fx?.wet, coat = '#f2c230';
+  const col = gear === 2 ? coat : wet ? shade(col0, -0.2) : col0;
+  const skin = SKINS[sk] || SKINS[1], hair = wet ? shade(HAIR_COLORS[hc] || HAIR_COLORS[0], -0.1) : HAIR_COLORS[hc] || HAIR_COLORS[0], style = HAIR_STYLES[hs] || 'short';
+  const bob = moving ? Math.abs(Math.sin(t * (wet ? 15 : 12) + phase)) * -3 : Math.sin(t * 2 + phase) * 0.7;
   const swing = moving ? Math.sin(t * 12 + phase) * 4 : 0;
   const by = y - 2 + bob;
   const back = Math.sin(d) < -0.45;
   const ex = Math.cos(d) * 3.5, ey = Math.max(0, Math.sin(d)) * 1.5;
-  g.fillStyle = 'rgba(0,0,0,.22)';
-  g.beginPath(); g.ellipse(x, y + 13, 13, 4.5, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.34)';
+  g.beginPath(); g.ellipse(x, y + 13, 14, 5, 0, 0, 7); g.fill();
   // legs
   g.fillStyle = '#2b2b33';
   rr(g, x - 7, by + 6, 5, 9 + swing * 0.5, 2); g.fill();
@@ -334,13 +353,13 @@ function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
   g.beginPath(); g.arc(x - 10.5, by + 6 + swing * 0.4, 2.6, 0, 7); g.arc(x + 10.5, by + 6 - swing * 0.4, 2.6, 0, 7); g.fill();
   // body
   g.fillStyle = col; rr(g, x - 9, by - 10, 18, 19, 6); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = 'rgba(10,15,10,.6)'; g.lineWidth = 1.6; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, x - 9, by - 10, 18, 6, [6, 6, 0, 0]); g.fill();
   // head
-  const hy = by - 17;
+  const hy = by - 17 + (wet ? 3 : 0); // hunched against the rain
   if (style === 'bun') { g.fillStyle = hair; g.beginPath(); g.arc(x, hy - 11, 5, 0, 7); g.fill(); }
   g.fillStyle = skin; g.beginPath(); g.arc(x, hy, 10.5, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = 'rgba(10,15,10,.55)'; g.lineWidth = 1.6; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(x - 3.5, hy - 4, 4, 0, 7); g.fill();
   // hair over the head
   g.fillStyle = hair;
@@ -353,6 +372,11 @@ function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
     g.beginPath(); g.arc(x, hy, 10.8, Math.PI * 1.04, Math.PI * 1.96); g.closePath(); g.fill();
     if (style === 'curly') for (let k = 0; k < 6; k++) { const a = Math.PI * (1.05 + k * 0.18); g.beginPath(); g.arc(x + Math.cos(a) * 9.5, hy + Math.sin(a) * 9.5, 3.6, 0, 7); g.fill(); }
     if (style === 'short' || style === 'bun') { g.fillRect(x - 10.8, hy - 2, 2.4, 4); g.fillRect(x + 8.4, hy - 2, 2.4, 4); }
+  }
+  if (gear === 2) {
+    g.fillStyle = shade(coat, -0.08);
+    if (back) { g.beginPath(); g.arc(x, hy, 11.8, 0, 7); g.fill(); }
+    else { g.beginPath(); g.arc(x, hy, 11.8, Math.PI * 0.92, Math.PI * 2.08); g.closePath(); g.fill(); g.strokeStyle = 'rgba(120,80,0,.45)'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, hy, 11.8, Math.PI * 0.92, Math.PI * 2.08); g.stroke(); }
   }
   if (!back) {
     g.fillStyle = '#1b1b1f';
@@ -375,13 +399,26 @@ function drawRickshaw(g, p, t, col) {
   const r = p.ride, bump = Math.sin(t * 34) * 0.8;
   g.save();
   g.translate(p.rx, p.ry + bump);
-  g.scale(r.dir, 1);
-  rickshawBody(g, t, () => {
-    g.save(); g.translate(-6, -3); g.scale(0.72, 0.72);
-    drawCharacter(g, 0, 0, p.k, col, 0, false, t, p.phase || 0, false);
-    g.restore();
-  });
+  const passenger = (face) => () => { g.save(); g.translate(face === 'side' ? -6 : 0, -3); g.scale(0.72, 0.72); drawCharacter(g, 0, 0, p.k, col, face === 'back' ? -Math.PI / 2 : face === 'front' ? Math.PI / 2 : 0, false, t, p.phase || 0, false); g.restore(); };
+  // side view on a horizontal road; front view coming toward you and rear view going away on a vertical road
+  if (r.view === 'front' || r.view === 'back') rickshawEnd(g, t, r.view === 'front', passenger(r.view));
+  else { g.scale(r.dir, 1); rickshawBody(g, t, passenger('side')); }
   g.restore();
+}
+
+// An umbrella held over the head.
+function drawUmbrella(g, x, y, t, col, moving) {
+  const sway = moving ? Math.sin(t * 6) * 1.5 : 0, cx = x + 3 + sway, cy = y - 50;
+  g.strokeStyle = '#3a3a44'; g.lineWidth = 2; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x + 11, y + 2); g.lineTo(cx, cy + 2); g.stroke();
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(cx + 3, cy + 12, 28, 6, 0, 0, 7); g.fill();
+  const gr = g.createLinearGradient(0, cy - 20, 0, cy + 6); gr.addColorStop(0, shade(col, 0.18)); gr.addColorStop(1, shade(col, -0.22));
+  g.fillStyle = gr; g.beginPath(); g.moveTo(cx - 29, cy + 4); g.quadraticCurveTo(cx - 24, cy - 24, cx, cy - 24); g.quadraticCurveTo(cx + 24, cy - 24, cx + 29, cy + 4);
+  for (let k = 4; k >= 0; k--) g.quadraticCurveTo(cx - 29 + (k + 0.5) * 11.6 + 5.8, cy + 9, cx - 29 + k * 11.6, cy + 4);
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1;
+  for (let k = 1; k < 5; k++) { g.beginPath(); g.moveTo(cx, cy - 24); g.lineTo(cx - 29 + k * 11.6, cy + 4); g.stroke(); }
+  g.fillStyle = '#2a2a33'; g.beginPath(); g.arc(cx, cy - 25, 2, 0, 7); g.fill();
 }
 
 // Fog of war: 100px cells, remembered between visits.
@@ -411,8 +448,7 @@ export function mountLobby(root, opts = {}) {
     <canvas class="lb-canvas" aria-label="Live multiplayer lobby"></canvas>
     <div class="lb-top">
       <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>amegh.me</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
-      <div class="lb-pill lb-glass"><span class="lb-live" data-live></span><span data-online>–</span><span class="lb-muted">online</span></div>
-      <div class="lb-pill lb-glass lb-hide-sm"><span class="lb-muted">Now in</span><b data-district>Town square</b></div>
+      <div class="lb-pill lb-glass" title="Where you are, Kozhikode time and weather"><span class="lb-live" data-live></span><span><span data-online>–</span> online</span><span class="lb-muted lb-hide-sm">·</span><b class="lb-hide-sm" data-district>Mananchira Square</b><span class="lb-muted lb-hide-sm">·</span><span class="lb-hide-sm" data-sky>–</span></div>
     </div>
     <div class="lb-right">
       <div class="lb-mini lb-glass" title="Click to travel"><canvas width="400" height="266"></canvas></div>
@@ -425,7 +461,8 @@ export function mountLobby(root, opts = {}) {
       <div class="lb-log" aria-live="polite"></div>
       <form class="lb-chatform"><input maxlength="140" placeholder="Press Enter to chat" enterkeyhint="send" autocomplete="off"></form>
     </div>
-    <div class="lb-emotes lb-glass lb-hidden">${EMOTES.map((e, i) => `<button data-emote="${i}" title="Emote ${i + 1}">${e}<span>${i + 1}</span></button>`).join('')}</div>
+    <div class="lb-emotes lb-glass lb-hidden"><button data-emote-toggle title="Emotes (keys 1 to 6)" aria-expanded="false"><svg viewBox="0 0 24 24" class="lb-ico"><circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button><div class="lb-emote-list">${EMOTES.map((e, i) => `<button data-emote="${i}" title="Emote ${i + 1}">${e}<span>${i + 1}</span></button>`).join('')}</div></div>
+    <div class="lb-gear lb-glass lb-hidden"><button data-gear="1" title="Umbrella (U)" aria-pressed="false"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 0 4 0"/></svg><span>U</span></button><button data-gear="2" title="Raincoat (R)" aria-pressed="false"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M8 4 4 8v12h16V8l-4-4-2 3h-4z"/><path d="M12 7v13"/></svg><span>R</span></button></div>
     <div class="lb-prompt lb-glass lb-hidden"></div>
     <div class="lb-overlay lb-hidden" data-panel></div>
     <div class="lb-overlay" data-join></div>
@@ -448,10 +485,36 @@ export function mountLobby(root, opts = {}) {
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
-    profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
+    skew: 0, rainHinted: false, profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
     pointerDown: false, district: null, zoomMul: 1, explored: loadExplored(), exploredDirty: false, exploredSaved: 0, flash: 0,
   };
   let raf = 0, last = performance.now(), destroyed = false, toastTimer = 0;
+
+  // ---------- time of day and weather ----------
+  // Kerala time. ?time=21.5 and ?weather=rain&intensity=3 force a look, for testing.
+  const qs = new URLSearchParams(location.search);
+  const forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
+  const forcedWeather = qs.has('weather') ? { kind: qs.get('weather'), rain: Number(qs.get('intensity')) || 2, cloud: 80, temp: 27 } : null;
+  S.weather = forcedWeather || { kind: 'clear', rain: 0, cloud: 0, temp: null };
+  const bp = qs.has('blueprint') ? blueprint() : null; // ?blueprint draws the map plan over the world
+  const weatherFx = createWeatherFx();
+  const nightFx = createNightFx();
+  const fireflies = createFireflies();
+  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
+  const lights = [
+    { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
+    ...lampPositions().map((l) => ({ x: l.x, y: l.y - 58, r: 290, a: 0.6 })),
+    ...ZONES.filter((z) => z.kind !== 'stand').map((z) => ({ x: z.door[0], y: z.door[1] - 24, r: 190, a: 0.5 })),
+    ...ZONES.filter((z) => z.id === 'lighthouse').map((z) => ({ x: z.x + z.w / 2, y: z.y - 152, r: 220, a: 0.7, beam: true })),
+  ];
+  let skyHudAt = 0, lastRender = 0;
+  function updateSkyHud(now) {
+    if (now - skyHudAt < 3000) return;
+    skyHudAt = now;
+    const w = S.weather, h = hourNow();
+    if (S.joined) syncGear();
+    $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}`;
+  }
 
   // ---------- join screen ----------
   let saved = null;
@@ -506,7 +569,7 @@ export function mountLobby(root, opts = {}) {
   joinEl.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
-    S.profile = { name, ...pick };
+    S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
     if (S.connected) transport.send({ t: 'hello', ...S.profile });
     else toast('Connecting');
@@ -523,8 +586,9 @@ export function mountLobby(root, opts = {}) {
     if (sys) d.className = 'sys';
     d.innerHTML = html;
     logEl.appendChild(d);
-    while (logEl.children.length > 30) logEl.firstChild.remove();
-    setTimeout(() => d.classList.add('old'), 12000);
+    while (logEl.children.length > 14) logEl.firstChild.remove();
+    setTimeout(() => d.classList.add('old'), 7000);
+    setTimeout(() => d.remove(), 24000);
   }
   function updateOnline() {
     $('[data-online]').textContent = S.joined ? S.players.size + 1 : S.players.size;
@@ -564,12 +628,16 @@ export function mountLobby(root, opts = {}) {
         S.players.clear(); m.players.forEach(addPlayer);
         S.coins.clear(); m.coins.forEach((c) => S.coins.set(c.id, { ...c, born: performance.now() }));
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
+        if (m.weather && !forcedWeather) { S.weather = m.weather; skyHudAt = 0; }
+        if (m.now) S.skew = m.now - Date.now();
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
         reveal(S.me.x, S.me.y);
         joinEl.classList.add('lb-hidden');
         $('.lb-chat').classList.remove('lb-hidden');
         $('.lb-emotes').classList.remove('lb-hidden');
+        syncGear();
+        rainHint();
         $('[data-score]').textContent = S.me.score;
         updateOnline();
         if (!rejoin) {
@@ -633,15 +701,66 @@ export function mountLobby(root, opts = {}) {
       case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores'); break;
       case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook'); break;
       case 'unsign': S.guestbook = S.guestbook.filter((e) => e.id !== m.id); break;
+      case 'weather': if (!forcedWeather) { S.weather = m.w; skyHudAt = 0; rainHint(); syncGear(); } break;
+      case 'gear': { const p = playerById(m.id); if (p) p.g = m.g; break; }
+      case 'bus': {
+        if (!S.me) break;
+        const st = BUS_STOPS.find((b) => b.id === m.to);
+        S.me.x = m.x; S.me.y = m.y; S.sentX = m.x; S.sentY = m.y; S.target = null;
+        S.me.busRide = { bus: m.bus, arriveAt: m.arriveAt, label: st ? st.name : 'your stop' };
+        closePanel();
+        toast('Riding the bus to ' + (st ? st.name : 'your stop'), 3000);
+        break;
+      }
+      case 'busboard': { const p = S.players.get(m.id); if (p) p.onBus = { bus: m.bus, arriveAt: m.arriveAt }; break; }
       case 'sys': addLog(esc(m.text), true); break;
       case 'err': toast(m.text); break;
     }
   }
 
   // ---------- panels ----------
-  function closePanel() { S.panel = null; panelEl.classList.add('lb-hidden'); panelEl.innerHTML = ''; canvas.focus?.(); }
+  // ---------- rain gear ----------
+  function syncGear() {
+    const g = S.me?.g ?? 0;
+    root.querySelectorAll('[data-gear]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.gear === g)));
+    // the buttons are only there when they are useful: in rain, or while you are wearing something (U and R always work)
+    $('.lb-gear').classList.toggle('lb-hidden', !(S.joined && (isRaining() || g !== 0)));
+  }
+  function toggleGear(g) {
+    if (!S.me) return;
+    const next = S.me.g === g ? 0 : g;
+    S.me.g = next;
+    transport.send({ t: 'gear', g: next });
+    if (S.profile) { S.profile.gear = next; try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {} }
+    syncGear();
+    toast(next === 1 ? 'You open your umbrella' : next === 2 ? 'You put on a raincoat' : 'You put it away');
+  }
+  const isRaining = () => S.weather.kind === 'rain' || S.weather.kind === 'storm';
+  function rainHint() {
+    if (!S.joined || !S.me) return;
+    if (isRaining() && (S.me.g ?? 0) === 0 && !S.rainHinted) { S.rainHinted = true; toast('It is raining. Press U for an umbrella or R for a raincoat', 4200); }
+    if (!isRaining()) S.rainHinted = false;
+  }
+  root.querySelectorAll('[data-gear]').forEach((b) => b.addEventListener('click', () => S.joined && toggleGear(+b.dataset.gear)));
+
+  // ---------- public bus ----------
+  const busNow = () => Date.now() + S.skew;
+  const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  let busTimer = 0;
+  // The changing part of a bus stop panel. key changes only when the set of rows or boarding options changes.
+  function busBody(idx) {
+    const now = busNow(), sch = busSchedule(now, idx), etas = [];
+    let waiting = -1;
+    for (let b = 0; b < BUS.count; b++) { const st = busState(now, b); if (st.state === 'dwell' && st.stop === idx) waiting = b; }
+    const dests = waiting >= 0 ? BUS_STOPS.map((st, i) => ({ st, at: busArrival(now, waiting, i) })).filter((d) => d.at) : [];
+    const rows = sch.map((x) => { etas.push(x.dwelling ? 'At the stop now' : 'in ' + mmss(x.inMs)); return `<div class="lb-row"><span>Towards ${esc(x.towards)}</span><b data-eta>${esc(etas[etas.length - 1])}</b></div>`; }).join('');
+    const boards = dests.map((d) => { etas.push(mmss(d.at - now)); return `<button class="lb-btn" data-board="${esc(d.st.id)}"><span>${esc(d.st.name)}</span><small data-eta>${esc(etas[etas.length - 1])}</small></button>`; }).join('');
+    const html = `<div class="lb-bus">${rows}</div>${dests.length ? `<span class="lb-label">Board and ride to</span><div class="lb-travel">${boards}</div>` : '<p>No bus is waiting right now. This page updates as it arrives.</p>'}`;
+    return { key: sch.map((x) => x.bus + (x.dwelling ? 'd' : 'w') + x.towards).join('|') + '#' + dests.map((d) => d.st.id).join(','), html, etas };
+  }
+  function closePanel() { S.panel = null; clearInterval(busTimer); panelEl.classList.add('lb-hidden'); panelEl.innerHTML = ''; canvas.focus?.(); }
   function openPanel(kind, zone) {
-    S.panel = kind;
+    S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
     let html = '';
     if (kind === 'project') {
@@ -667,6 +786,21 @@ export function mountLobby(root, opts = {}) {
         <h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(zone.label)}</h2>
         <p>${esc(L.text || '')}</p>${L.more ? `<p>${esc(L.more)}</p>` : ''}
         <div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
+    } else if (kind === 'busstop') {
+      const idx = BUS_STOPS.findIndex((x) => x.id === zone.id), body = busBody(idx);
+      S.busKey = body.key;
+      html = `<span class="lb-tag">Bus stop</span><h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(BUS_STOPS[idx].name)}</h2>
+        <p style="margin-bottom:8px">A city bus runs along Beach Road, Mananchira Square, SM Street and Work street, stopping at each for a short while.</p>
+        <div data-bus-body>${body.html}</div>`;
+      clearInterval(busTimer);
+      // Only the countdown numbers change each second. The panel is rebuilt only when a bus arrives or leaves.
+      busTimer = setInterval(() => {
+        const host = panelEl.querySelector('[data-bus-body]');
+        if (S.panel !== 'busstop' || !host) { clearInterval(busTimer); return; }
+        const nb = busBody(idx);
+        if (nb.key !== S.busKey) { S.busKey = nb.key; host.innerHTML = nb.html; return; }
+        host.querySelectorAll('[data-eta]').forEach((el, i) => { if (el.textContent !== nb.etas[i]) el.textContent = nb.etas[i]; });
+      }, 1000);
     } else if (kind === 'about') {
       const a = o.about;
       html = `<span class="lb-tag">Sulaimani Kada · ${esc(a.place)}</span>
@@ -700,9 +834,10 @@ export function mountLobby(root, opts = {}) {
     });
   }
   panelEl.addEventListener('pointerdown', (e) => { if (e.target === panelEl) closePanel(); });
+  panelEl.addEventListener('click', (e) => { const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board }); });
   function interact() {
     const z = S.nearZone;
-    if (!z || S.me?.ride) return;
+    if (!z || S.me?.ride || S.me?.busRide) return;
     openPanel(z.kind, z);
   }
 
@@ -717,6 +852,8 @@ export function mountLobby(root, opts = {}) {
     if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
+    if (e.key === 'u' || e.key === 'U') { toggleGear(1); return; }
+    if (e.key === 'r' || e.key === 'R') { toggleGear(2); return; }
     if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
       S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.key === '-' || e.key === '_' ? 0.9 : 1.1)));
       resize(); return;
@@ -738,7 +875,10 @@ export function mountLobby(root, opts = {}) {
     chatInput.blur();
   });
   chatInput.addEventListener('keydown', (e) => e.stopPropagation());
-  root.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'emote', e: +b.dataset.emote })));
+  const emotesEl = $('.lb-emotes');
+  let emoteTimer = 0;
+  root.querySelector('[data-emote-toggle]').addEventListener('click', () => { emotesEl.classList.toggle('open'); clearTimeout(emoteTimer); if (emotesEl.classList.contains('open')) emoteTimer = setTimeout(() => emotesEl.classList.remove('open'), 6000); });
+  root.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => { transport.send({ t: 'emote', e: +b.dataset.emote }); emotesEl.classList.remove('open'); }));
   root.querySelector('[data-act=scores]').addEventListener('click', () => S.joined && openPanel('scores'));
   promptEl.addEventListener('click', interact);
 
@@ -836,6 +976,7 @@ export function mountLobby(root, opts = {}) {
     p.rx = ax + (bx - ax) * f; p.ry = ay + (by - ay) * f;
     p.moving = false;
     if (Math.abs(bx - ax) > 0.5) r.dir = bx > ax ? 1 : -1;
+    r.view = Math.abs(by - ay) > Math.abs(bx - ax) * 1.2 ? (by > ay ? 'front' : 'back') : 'side';
     if (q < 1 && now - r.dust > 60) { r.dust = now; S.fx.push({ kind: 'dust', x: p.rx - r.dir * 40, y: p.ry + 16, t0: now, dur: 650 }); }
     if (q >= 1) { p.rideLabel = r.label; p.ride = null; return true; }
     return false;
@@ -843,7 +984,14 @@ export function mountLobby(root, opts = {}) {
 
   function update(dt, now) {
     const me = S.me;
-    if (me && me.ride) {
+    if (me && me.busRide) {
+      S.keys.clear(); S.target = null;
+      const br = me.busRide, st = busState(busNow(), br.bus);
+      me.rx = st.x; me.ry = st.y;
+      reveal(me.rx, me.ry);
+      S.cam.x = me.rx; S.cam.y = me.ry;
+      if (busNow() >= br.arriveAt) { me.busRide = null; me.rx = me.x; me.ry = me.y; toast('Arrived at ' + br.label); }
+    } else if (me && me.ride) {
       S.keys.clear(); S.target = null;
       if (stepRide(me, now)) { me.rx = me.x; me.ry = me.y; toast('Arrived at ' + (me.rideLabel || 'your stop')); }
       reveal(me.rx, me.ry);
@@ -863,7 +1011,7 @@ export function mountLobby(root, opts = {}) {
       me.moving = false;
       if (len > 0 && !S.panel) {
         vx /= len; vy /= len;
-        const step = SPEED * dt;
+        const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y));
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
         if (nx !== me.x || ny !== me.y) me.moving = true;
         else if (S.target && !S.pointerDown) S.target = null;
@@ -884,7 +1032,7 @@ export function mountLobby(root, opts = {}) {
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
@@ -905,6 +1053,7 @@ export function mountLobby(root, opts = {}) {
 
     const k = 1 - Math.exp(-dt * 12);
     for (const p of S.players.values()) {
+      if (p.onBus) { const st = busState(busNow(), p.onBus.bus); p.rx = st.x; p.ry = st.y; if (busNow() >= p.onBus.arriveAt) { p.onBus = null; p.rx = p.tx; p.ry = p.ty; } continue; }
       if (p.ride) { if (stepRide(p, now)) { p.rx = p.tx; p.ry = p.ty; } continue; }
       const dx = p.tx - p.rx, dy = p.ty - p.ry;
       if (Math.hypot(dx, dy) > 300) { p.rx = p.tx; p.ry = p.ty; }
@@ -915,25 +1064,50 @@ export function mountLobby(root, opts = {}) {
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
+  const busDir = [1, 1];
+  function drawBusEntity(e, t) {
+    let riders = 0;
+    for (const p of S.players.values()) if (p.onBus && p.onBus.bus === e.bus) riders++;
+    if (S.me?.busRide?.bus === e.bus) riders++;
+    // side view on a horizontal road, front view coming toward you, rear view going away
+    const dx = Math.cos(e.st.ang), dy = Math.sin(e.st.ang);
+    const view = Math.abs(dy) > Math.abs(dx) * 1.2 ? (dy > 0 ? 'front' : 'back') : 'side';
+    ctx.save(); ctx.translate(e.st.x, e.st.y + 6);
+    if (view === 'side') ctx.scale(busDir[e.bus], 1);
+    drawBus(ctx, t, { moving: e.st.state === 'move', riders: Math.min(5, riders), view });
+    ctx.restore();
+  }
+
   function drawAvatar(p, t, isMe) {
     const col = COLORS[p.color] || '#fff';
+    if (p.onBus || p.busRide) return; // inside the bus
     if (p.ride) { drawRickshaw(ctx, p, t, col); return; }
     if (isMe) {
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p.rx, p.ry + 13, 19, 7, 0, 0, 7); ctx.stroke();
     }
     const blink = Math.floor(t * 0.6 + p.phase) % 7 === 0 && (t * 0.6 + p.phase) % 1 < 0.08;
-    drawCharacter(ctx, p.rx, p.ry, p.k, col, p.d ?? 1.57, p.moving, t, p.phase, blink);
+    const raining = S.weather.kind === 'rain' || S.weather.kind === 'storm', gear = p.g || 0;
+    drawCharacter(ctx, p.rx, p.ry, p.k, col, p.d ?? 1.57, p.moving, t, p.phase, blink, { gear, wet: raining && gear === 0 });
+    if (gear === 1) drawUmbrella(ctx, p.rx, p.ry, t, col, p.moving);
+    else if (raining && gear === 0) {
+      // rain drips off a soaked character
+      ctx.fillStyle = 'rgba(190,220,245,.8)';
+      for (let k = 0; k < 2; k++) { const q = ((t * 1.6 + k * 0.5 + p.phase) % 1); ctx.beginPath(); ctx.arc(p.rx - 4 + k * 8, p.ry - 24 + q * 22, 1.3, 0, 7); ctx.fill(); }
+    }
   }
 
   function drawLabel(p, t, isMe) {
-    const x = p.rx, y = p.ry - 48;
-    ctx.font = '600 12px ui-sans-serif,system-ui,sans-serif';
+    const x = p.rx, y = p.ry - 46;
+    ctx.font = '600 11px ui-sans-serif,system-ui,sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const label = p.name + (isMe ? ' (you)' : '');
-    const w = ctx.measureText(label).width + 14;
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(ctx, x - w / 2, y - 9, w, 18, 9); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y + 0.5);
+    const talking = p.bubble && performance.now() < p.bubble.until;
+    // names only for you and for people within about half a screen; everyone else is just a character
+    if (isMe || talking || Math.hypot(p.rx - S.cam.x, p.ry - S.cam.y) < 420) {
+      const label = isMe ? 'You' : p.name, w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; rr(ctx, x - w / 2, y - 8, w, 16, 8); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x, y + 0.5);
+    }
     if (p.bubble && performance.now() < p.bubble.until) {
       const left = p.bubble.until - performance.now();
       ctx.globalAlpha = Math.min(1, left / 400);
@@ -962,49 +1136,72 @@ export function mountLobby(root, opts = {}) {
   }
 
   function drawDynamic(t, view) {
-    // water shimmer (only what is on screen)
-    for (const w of WATER) {
-      if (w.id === 'mishkal' || w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+    // sea swell, running toward the shore
+    if (view.x0 < 1250) {
+      const y0 = Math.max(0, view.y0 - 40), y1 = Math.min(WORLD.h, view.y1 + 40);
       ctx.save();
-      ctx.beginPath(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
-      const n = Math.round(w.w / 150);
-      for (let i = 0; i < n; i++) {
-        const wx = w.x + ((i * 137 + t * 18) % w.w), wy = w.y + 30 + ((i * 59) % (w.h - 60));
-        if (wx < view.x0 - 30 || wx > view.x1 || wy < view.y0 || wy > view.y1) continue;
-        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
-      }
-      if (w.id === 'lake') {
-        const hx = w.x + w.w / 2 + Math.sin(t * 0.08) * (w.w / 2 - 300), hy = w.y + w.h / 2 + Math.sin(t * 1.3) * 2;
-        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#5a3416';
-        ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
-        ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c9a25e';
-        ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
-        for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
-      } else if (w.id === 'tank') {
-        const fx = w.x + w.w / 2, fy = w.y + w.h / 2;
-        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
-        for (let k = 0; k < 3; k++) { const q = ((t * 0.6 + k / 3) % 1); ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(fx, fy, 30 + q * 90, 14 + q * 42, 0, 0, 7); ctx.stroke(); }
-        ctx.globalAlpha = 1;
-        ctx.restore(); ctx.save();
-        ctx.strokeStyle = 'rgba(235,252,255,.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        for (let k = 0; k < 9; k++) {
-          const a = (k / 9) * Math.PI * 2, hgt = 34 + Math.sin(t * 3 + k) * 6, sp = 22;
-          ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.quadraticCurveTo(fx + Math.cos(a) * sp * 0.5, fy - 14 - hgt, fx + Math.cos(a) * sp, fy - 6 + Math.sin(a) * 6); ctx.stroke();
-        }
-        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx, fy - 40 - Math.sin(t * 4) * 4); ctx.stroke();
-      } else {
-        // sea: slow swell lines
-        ctx.strokeStyle = 'rgba(255,255,255,.22)';
-        for (let i = 0; i < 24; i++) {
-          const wx = w.x + ((i * 251 + t * 10) % w.w), wy = w.y + 40 + ((i * 83) % (w.h - 80));
-          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
-        }
+      ctx.beginPath(); ctx.moveTo(-300, y0);
+      for (let y = y0; y <= y1; y += 40) ctx.lineTo(coastX(y) - 14, y);
+      ctx.lineTo(-300, y1); ctx.closePath(); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.24)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (let i = 0; i < 70; i++) {
+        const wy = y0 + ((i * 83) % Math.max(1, y1 - y0)), reach = coastX(wy) + 100;
+        const wx = ((i * 251 + t * 16) % reach) - 100;
+        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
       }
       ctx.restore();
+    }
+    // river glints drifting downstream
+    ctx.save(); ctx.strokeStyle = 'rgba(235,252,255,.38)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (const rv of RIVERS) {
+      for (let i = 1; i < rv.pts.length; i++) {
+        const [x1, y1] = rv.pts[i - 1], [x2, y2] = rv.pts[i];
+        if (Math.max(x1, x2) < view.x0 || Math.min(x1, x2) > view.x1 || Math.max(y1, y2) < view.y0 - 100 || Math.min(y1, y2) > view.y1 + 100) continue;
+        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        for (let d = 0; d < len; d += 120) {
+          const pos = (d + t * 20) % len, lat = (((d * 7 + i * 13) % 9) - 4) / 9 * rv.w * 0.5;
+          const px = x1 + ux * pos - uy * lat, py = y1 + uy * pos + ux * lat;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ux * 18, py + uy * 18); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    // Mananchira Tank: ripples and the fountain
+    for (const w of WATER) {
+      if (w.id !== 'tank' || w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+      const fx = w.x + w.w / 2, fy = w.y + w.h / 2;
+      ctx.save(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) { const q = ((t * 0.6 + k / 3) % 1); ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(fx, fy, 30 + q * 90, 14 + q * 42, 0, 0, 7); ctx.stroke(); }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(235,252,255,.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2, hgt = 34 + Math.sin(t * 3 + k) * 6, sp = 22;
+        ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.quadraticCurveTo(fx + Math.cos(a) * sp * 0.5, fy - 14 - hgt, fx + Math.cos(a) * sp, fy - 6 + Math.sin(a) * 6); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx, fy - 40 - Math.sin(t * 4) * 4); ctx.stroke();
+    }
+    // houseboat drifting along the Chaliyar
+    {
+      const rv = RIVERS.find((r) => r.id === 'chaliyar'), pts = rv.pts;
+      let total = 0; const segs = [];
+      for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
+      const span = total * 0.5, ph = (Math.sin(t * 0.045) * 0.5 + 0.5) * span + total * 0.2;
+      let d = ph, i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+      const f = d / segs[i], hx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, hy = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + Math.sin(t * 1.3) * 2;
+      if (hx > view.x0 - 160 && hx < view.x1 + 160 && hy > view.y0 - 120 && hy < view.y1 + 120) {
+        const dir = Math.cos(t * 0.045) > 0 ? -1 : 1; // moving east (upstream) when the phase rises
+        ctx.save(); ctx.translate(hx, hy); ctx.scale(dir, 1);
+        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(6, 24, 118, 14, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#5a3416';
+        ctx.beginPath(); ctx.moveTo(-120, 2); ctx.quadraticCurveTo(-130, -16, -136, -22);
+        ctx.lineTo(-100, 22); ctx.lineTo(100, 22); ctx.lineTo(136, -22); ctx.quadraticCurveTo(130, -16, 120, 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c9a25e';
+        ctx.beginPath(); ctx.moveTo(-84, 4); ctx.quadraticCurveTo(0, -52, 84, 4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
+        for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(k * 22, 3); ctx.lineTo(k * 18, -26 + Math.abs(k) * 4); ctx.stroke(); }
+        ctx.restore();
+      }
     }
 
     // lamp flame
@@ -1085,12 +1282,31 @@ export function mountLobby(root, opts = {}) {
     world.bottom(ctx, view);
     drawDynamic(t, view);
 
+    const sky = skyAt(hourNow(), S.weather);
+    S.dark = darkness(sky);
     const all = [...S.players.values()];
     if (S.me) all.push(S.me);
+    // the two city buses are drawn in the same depth order as the people
+    const nowBus = busNow();
+    for (let i = 0; i < BUS.count; i++) {
+      const st = busState(nowBus, i);
+      const dirx = Math.cos(st.ang);
+      if (Math.abs(dirx) > 0.3) busDir[i] = dirx > 0 ? 1 : -1;
+      all.push({ isBus: true, bus: i, st, rx: st.x, ry: st.y + 6 });
+    }
     all.sort((a, b) => a.ry - b.ry);
-    for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawAvatar(p, t, p === S.me);
+    for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else drawAvatar(p, t, p === S.me); }
     world.top(ctx, view);
-    for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
+    // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
+    const dark = S.dark;
+    drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
+    nightFx(ctx, dark, t, view, lights);
+    fireflies(ctx, t, dark, view, TREES, S.weather);
+    if (bp) drawBlueprint(ctx, view, bp);
+    weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);
+    lastRender = t;
+    updateSkyHud(performance.now());
+    for (const p of all) if (!p.isBus && !p.onBus && !p.busRide && p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
 
     const now = performance.now();
     for (const f of S.fx) {
@@ -1126,13 +1342,28 @@ export function mountLobby(root, opts = {}) {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const sx = W / WORLD.w, sy = H / WORLD.h;
-    g.fillStyle = '#4f8a3a'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#e8d6a4'; rr(g, 2950 * sx, 3230 * sy, 3150 * sx, 900 * sy, 14); g.fill();
+    // land coloured by elevation, with a little hillshade
+    const img = g.createImageData(W, H), d = img.data;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const wx = (i + 0.5) / sx, wy = (j + 0.5) / sy, e = elevation(wx, wy);
+      const lit = (elevation(wx - 40, wy - 40) - elevation(wx + 40, wy + 40)) * 3;
+      let r, gg, b;
+      if (wx < coastX(wy)) { r = 24; gg = 92; b = 140; }
+      else if (e < 0.1) { r = 96; gg = 150; b = 70; }
+      else if (e < 0.5) { const q = (e - 0.1) / 0.4; r = 96 - q * 52; gg = 150 - q * 62; b = 70 - q * 24; }
+      else { const q = Math.min(1, (e - 0.5) / 0.4); r = 44 + q * 100; gg = 88 + q * 52; b = 46 + q * 80; }
+      const o = (j * W + i) * 4;
+      d[o] = Math.max(0, Math.min(255, r + lit * 60)); d[o + 1] = Math.max(0, Math.min(255, gg + lit * 60)); d[o + 2] = Math.max(0, Math.min(255, b + lit * 60)); d[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
     g.fillStyle = '#6aa844';
     for (const p of PADDY) g.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy);
-    g.strokeStyle = '#d8c08b'; g.lineWidth = 4; g.lineCap = 'round';
+    g.strokeStyle = '#2b7f8e'; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const rv of RIVERS) { g.lineWidth = Math.max(2, rv.w * sx * 1.6); g.beginPath(); rv.pts.forEach(([x, y], i) => (i ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy))); g.stroke(); }
+    g.strokeStyle = '#d8c08b'; g.lineWidth = 3;
     for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1 * sx, y1 * sy); g.lineTo(x2 * sx, y2 * sy); g.stroke(); }
-    for (const w of WATER) { g.fillStyle = w.id === 'sea' ? '#2f8fb0' : '#2b8a9a'; rr(g, w.x * sx, w.y * sy, w.w * sx, w.h * sy, 12); g.fill(); }
+    g.fillStyle = '#2b8a9a';
+    for (const w of WATER) rr(g, w.x * sx, w.y * sy, Math.max(4, w.w * sx), Math.max(3, w.h * sy), 2), g.fill();
     g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); g.fill();
     for (const z of ZONES) {
       g.fillStyle = z.kind === 'stand' ? '#facc15' : z.accent;
@@ -1157,6 +1388,7 @@ export function mountLobby(root, opts = {}) {
     for (const p of S.players.values()) {
       mctx.fillStyle = COLORS[p.color]; mctx.beginPath(); mctx.arc(p.rx * sx, p.ry * sy, 4, 0, 7); mctx.fill();
     }
+    for (let i = 0; i < BUS.count; i++) { const st = busState(busNow(), i); mctx.fillStyle = '#38bdf8'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.rect(st.x * sx - 4, st.y * sy - 3, 8, 6); mctx.fill(); mctx.stroke(); }
     if (S.me) {
       mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 2;
       mctx.beginPath(); mctx.arc(S.me.x * sx, S.me.y * sy, 5.5, 0, 7); mctx.fill(); mctx.stroke();

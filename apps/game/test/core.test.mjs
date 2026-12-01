@@ -1,4 +1,5 @@
-import { zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { blueprint, describe } from '../src/lobby/blueprint.js';
+import { BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -46,15 +47,43 @@ for (const z of ZONES) assert(!blocked(z.door[0], z.door[1]), 'door blocked: ' +
 assert.equal(STANDS.length, DISTRICTS.length);
 for (const d of DISTRICTS) assert(STANDS.some((z) => z.district === d.id), 'no stand in ' + d.id);
 for (const z of STANDS) assert.equal(districtAt(z.door[0], z.door[1])?.id, z.district, 'stand door outside its district: ' + z.id);
-assert(blocked(1000, 3300), 'lake should block');
-assert(!blocked(1600, 3300), 'bridge should be walkable');
-assert(blocked(4000, 3900), 'sea should block');
-assert(!blocked(4500, 3800), 'pier should be walkable');
+// real geography: sea to the west, rivers run to the sea, bridges cross them, the Ghats are not walkable
+assert(blocked(400, 2000), 'the Arabian Sea is to the west');
+assert(!blocked(1200, 2000), 'Kozhikode Beach sand is walkable');
+assert(coastX(2000) > 900 && coastX(2000) < 1100, 'coast sits at the western edge');
+assert(blocked(2600, 1062), 'Korapuzha blocks');
+assert(blocked(2300, 3280), 'Kallai blocks');
+assert(blocked(3000, 3740), 'Chaliyar blocks');
+const crossing = (x, y0, y1) => { let ok = true; for (let y = y0; y <= y1; y += 8) if (blocked(x, y, 14)) ok = false; return ok; };
+assert(crossing(1450, 500, 3800), 'Beach Road crosses all three rivers on bridges');
+assert(crossing(3600, 400, 3400), 'the highway crosses the Korapuzha and the Kallai on bridges');
+assert(BRIDGES.length >= 5, 'bridges where roads meet rivers: ' + BRIDGES.length);
+{ let peaks = 0, walk = 0; for (let x = 5000; x < 5990; x += 40) for (let y = 40; y < 3960; y += 40) { if (blocked(x, y, 10)) peaks++; else walk++; } assert(peaks > 40 && walk > 300, `hills have blocked peaks and walkable slopes (${peaks}/${walk})`); }
+assert(elevation(1100, 2000) < 0.1 && elevation(4000, 2000) < elevation(5200, 2000) && elevation(5200, 2000) < PEAK, 'elevation rises east, roads stay below the peaks');
+for (const s of STANDS) assert(elevation(s.door[0], s.door[1]) < 0.7, 'stand not on a peak: ' + s.id);
+// every auto stand sits beside a road (not out in a field)
+{
+  const segDist = (px, py, [x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l)); return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); };
+  for (const s of STANDS) {
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2, d = Math.min(...PATHS.map((p) => segDist(cx, cy, p)));
+    assert(d >= 50 && d <= 100, `stand ${s.id} is ${Math.round(d)} px from the nearest road, expected 50 to 100`);
+    assert(Math.min(...PATHS.map((p) => segDist(s.door[0], s.door[1], p))) <= 95, `stand ${s.id} door is not near a road`);
+  }
+}
+assert(elevation(5200, 1950) < PEAK && !blocked(5200, 1950), 'the hill road end is walkable');
+assert(onSand(1150, 2000) && !onSand(2200, 2000), 'sand is a strip along the coast');
 for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked(x, y, 30)); }
-// walking along the roads never snags: main road north-south and east-west road
-let [rx, ry] = [3000, 400];
-for (let i = 0; i < 400; i++) [rx, ry] = moveWithCollision(rx, ry, 0, 6);
-assert(ry > 2300, 'main road is blocked at y=' + ry);
+// landmarks sit in the right order: beach west of Mananchira, Kuttichira south of it, Thali south-east, Beypore south
+{
+  const at = (id) => ZONES.find((z) => z.id === id);
+  assert(at('lighthouse').x < at('mananchira').x, 'beach is west of Mananchira');
+  assert(at('mishkal').y > at('mananchira').y && at('thali').y > at('mananchira').y && at('thali').x > at('mananchira').x, 'Kuttichira is south, Thali south-east');
+  assert(at('lighthouse').y < at('beypore').y, 'the beach is north of Beypore');
+}
+// walking south along the beach road reaches Beypore without snagging
+let [rx, ry] = [1450, 640];
+for (let i = 0; i < 700; i++) [rx, ry] = moveWithCollision(rx, ry, 0, 6);
+assert(ry > 3500, 'Beach Road is blocked at y=' + ry);
 // travel: stand to stand, cooldown, must be at a stand
 {
   now += 10000;
@@ -62,6 +91,7 @@ assert(ry > 2300, 'main road is blocked at y=' + ry);
   const t = core.connect({ send: (m) => inboxT.push(m), close() {} });
   core.handle(t, { t: 'hello', name: 'Tess', color: 1 });
   const pt = core.players.get(t);
+  pt.x = 3000; pt.y = 1400; // an open field, away from every stand (the random spawn can land beside one)
   core.handle(t, { t: 'travel', to: 'stand-beach' });
   assert(!inboxT.some((m) => m.t === 'tp'), 'travel must need a stand');
   const sq = STANDS.find((z) => z.id === 'stand-square');
@@ -112,5 +142,89 @@ for (const f of STANDS) for (const g of STANDS) {
     for (let k = 0; k <= n; k++) assert(!blocked(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, 10), `route ${f.id}->${g.id} blocked near ${x1},${y1}`);
   }
   const d = rideSeconds(path); assert(d >= 1.8 && d <= 6);
+}
+// weather mapping and broadcast
+assert.deepEqual(weatherFromOpenMeteo({ weather_code: 0, precipitation: 0, cloud_cover: 10, temperature_2m: 29.6 }), { kind: 'clear', rain: 0, cloud: 10, temp: 30 });
+assert.equal(weatherFromOpenMeteo({ weather_code: 3, cloud_cover: 90 }).kind, 'cloudy');
+assert.equal(weatherFromOpenMeteo({ weather_code: 45 }).kind, 'fog');
+assert.deepEqual([weatherFromOpenMeteo({ weather_code: 61, precipitation: 0.2 }).rain, weatherFromOpenMeteo({ weather_code: 63, precipitation: 1 }).rain, weatherFromOpenMeteo({ weather_code: 65, precipitation: 5 }).rain], [1, 2, 3]);
+assert.equal(weatherFromOpenMeteo({ weather_code: 95, precipitation: 3 }).kind, 'storm');
+assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, cloud: 0, temp: null });
+{
+  const wi = [];
+  const wc = core.connect({ send: (m) => wi.push(m), close() {} });
+  core.handle(wc, { t: 'hello', name: 'Wet', color: 0 });
+  assert.deepEqual(wi.find((m) => m.t === 'welcome').weather, DEFAULT_WEATHER);
+  core.setWeather({ kind: 'rain', rain: 2, cloud: 80, temp: 26 });
+  assert.deepEqual(wi.find((m) => m.t === 'weather').w, { kind: 'rain', rain: 2, cloud: 80, temp: 26 });
+  const before = wi.length; core.setWeather({ kind: 'rain', rain: 2, cloud: 80, temp: 26 });
+  assert.equal(wi.length, before, 'no broadcast when unchanged');
+  core.setWeather({ kind: 'bogus', rain: 99, cloud: 500, temp: 'hot' });
+  assert.deepEqual(core.weather, { kind: 'clear', rain: 0, cloud: 100, temp: null });
+}
+// rain gear: stored, validated, shared
+{
+  const gi = [];
+  const g1 = core.connect({ send: (m) => gi.push(m), close() {} });
+  core.handle(g1, { t: 'hello', name: 'Coat', color: 0, gear: 2 });
+  assert.equal(gi.find((m) => m.t === 'welcome').you.g, 2);
+  const g2 = core.connect({ send: (m) => gi.push(m), close() {} });
+  core.handle(g2, { t: 'hello', name: 'Nogear', color: 0, gear: 9 });
+  assert.equal(core.players.get(g2).gear, 0, 'bad gear falls back to none');
+  gi.length = 0;
+  core.handle(g2, { t: 'gear', g: 1 });
+  assert(gi.some((m) => m.t === 'gear' && m.g === 1), 'gear change is shared');
+  gi.length = 0; core.handle(g2, { t: 'gear', g: 7 }); core.handle(g2, { t: 'gear', g: 1 });
+  assert(!gi.some((m) => m.t === 'gear'), 'bad or repeated gear is ignored');
+}
+// bus: stays on the roads, pauses at every stop, runs at an interval, boarding is checked
+{
+  const onRoad = (x, y) => Math.min(...PATHS.map((q) => { const dx = q[2] - q[0], dy = q[3] - q[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / l)); return Math.hypot(x - (q[0] + t * dx), y - (q[1] + t * dy)); })) < 3;
+  const seen = new Set();
+  for (let b = 0; b < BUS.count; b++) for (let t = 0; t < BUS_CYCLE; t += 1) {
+    const st = busState(t * 1000, b);
+    assert(onRoad(st.x, st.y), `bus ${b} left the road at ${t}s: ${Math.round(st.x)},${Math.round(st.y)}`);
+    if (st.state === 'dwell') seen.add(st.stop);
+  }
+  assert.equal(seen.size, BUS_STOPS.length, 'every stop gets a bus');
+  for (let i = 0; i < BUS_STOPS.length; i++) {
+    const sch = busSchedule(0, i);
+    assert.equal(sch.length, BUS.count, 'a bus per bus is due at each stop');
+    assert(sch[0].inMs >= 0 && sch[1].inMs <= BUS_CYCLE * 1000, 'schedule is within one cycle');
+  }
+  let bnow = 0;
+  const bcore = new RoomCore(null, { now: () => bnow });
+  const bi = [];
+  const bp = bcore.connect({ send: (m) => bi.push(m), close() {} });
+  bcore.handle(bp, { t: 'hello', name: 'Rider', color: 0 });
+  const stopZone = (i) => ZONES.find((z) => z.id === BUS_STOPS[i].id);
+  const place = (i) => { const q = bcore.players.get(bp); q.x = stopZone(i).door[0]; q.y = stopZone(i).door[1]; };
+  // find a moment when a bus waits at stop 1 heading towards higher stops
+  let found = null;
+  for (let ms = 0; ms < BUS_CYCLE * 1000 && !found; ms += 500) for (let b = 0; b < BUS.count; b++) { const st = busState(ms, b); if (st.state === 'dwell' && st.stop === 1 && st.fwd) { found = { ms, b }; break; } }
+  assert(found, 'a forward bus waits at stop 1');
+  bnow = found.ms; place(1);
+  bcore.handle(bp, { t: 'board', to: BUS_STOPS[0].id });
+  assert(bi.some((m) => m.t === 'err' && /does not go that way/.test(m.text)), 'cannot ride backwards on a forward bus');
+  bi.length = 0; bcore.handle(bp, { t: 'board', to: BUS_STOPS[3].id });
+  const ride = bi.find((m) => m.t === 'bus');
+  assert(ride && ride.arriveAt > found.ms && ride.bus === found.b, 'boarded');
+  const arr = busState(ride.arriveAt, found.b);
+  assert(arr.state === 'dwell' && arr.stop === 3, 'the bus is at the destination stop when you arrive');
+  assert.deepEqual([bcore.players.get(bp).x, bcore.players.get(bp).y], stopZone(3).door, 'you end up at the destination stop');
+  bi.length = 0; bcore.handle(bp, { t: 'board', to: BUS_STOPS[4].id });
+  assert(bi.some((m) => m.t === 'err'), 'cannot board again mid ride');
+  // no bus waiting: pick a time when nobody is at stop 5
+  let empty = null;
+  for (let ms = 0; ms < BUS_CYCLE * 1000 && empty === null; ms += 500) if (![0, 1].some((b) => { const st = busState(ms, b); return st.state === 'dwell' && st.stop === 5; })) empty = ms;
+  bnow = ride.arriveAt + 600000 + 0; bnow = Math.floor((bnow) / 1000) * 1000; // well past the first ride
+  while (busState(bnow, 0).state === 'dwell' && busState(bnow, 0).stop === 5 || busState(bnow, 1).state === 'dwell' && busState(bnow, 1).stop === 5) bnow += 500;
+  place(5); bi.length = 0; bcore.handle(bp, { t: 'board', to: BUS_STOPS[4].id });
+  assert(bi.some((m) => m.t === 'err' && /No bus/.test(m.text)), 'no bus at the stop');
+}
+// the blueprint: nothing that is placed on the map may overlap anything else, or sit on a road
+{
+  const bp = blueprint();
+  assert.equal(bp.overlaps.length, 0, 'map overlaps:\n' + bp.overlaps.map(describe).join('\n'));
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');

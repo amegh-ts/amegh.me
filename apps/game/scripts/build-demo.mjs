@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const strip = (src) => src.replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '').replace(/^export\s+(?=(const|function|class|let|async))/gm, '');
 const core = strip(readFileSync('src/lobby/room-core.js', 'utf8'));
 const paint = strip(readFileSync('src/lobby/world-paint.js', 'utf8'));
+const blueprint = strip(readFileSync('src/lobby/blueprint.js', 'utf8'));
+const sky = strip(readFileSync('src/lobby/sky.js', 'utf8'));
 const client = strip(readFileSync('src/lobby/lobby-client.js', 'utf8'));
 
 const html = `<!DOCTYPE html>
@@ -20,6 +22,8 @@ const html = `<!DOCTYPE html>
 (() => {
 ${core}
 ${paint}
+${blueprint}
+${sky}
 ${client}
 mountLobby(document.getElementById('app'), { demo: true, siteUrl: 'https://amegh.me', exitHref: 'https://amegh.me' });
 })();

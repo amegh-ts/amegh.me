@@ -16,7 +16,7 @@
 // and the authoritative room logic (players, chat, coins, guestbook, scores).
 
 const WORLD = { w: 6000, h: 4000 };
-const SPAWN = { x: 3000, y: 1900 };
+const SPAWN = { x: 2150, y: 1950 };
 const PLAYER_R = 16;
 const COIN_R = 11;
 const SPEED = 230; // px per second
@@ -30,111 +30,184 @@ const EMOTES = ['👋', '😂', '🔥', '❤️', '👏', '🤯'];
 // Area of interest: players further than this (half width / half height) get position updates once a second.
 const AOI = { x: 2000, y: 1300 };
 
+// Real orientation: the Arabian Sea is to the west (left), Beypore is south, the Western Ghats rise to the east.
+// Distances are compressed but the order of places is right.
+
 // Named areas. The first one that contains a point wins.
 const DISTRICTS = [
-  { id: 'square', name: 'Mananchira Square', blurb: 'The tank, the temple and the mosque', x: 2300, y: 1400, w: 1400, h: 1300 },
-  { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 0, y: 0, w: 2300, h: 1400 },
-  { id: 'tea', name: 'Eastern hills', blurb: 'Quiet rows and a view over the city', x: 2300, y: 0, w: 1400, h: 1400 },
-  { id: 'projects', name: 'Project lane', blurb: 'Things built after hours', x: 3700, y: 0, w: 2300, h: 1400 },
-  { id: 'paddy', name: 'Paddy fields', blurb: 'Green plots on both sides of the road', x: 0, y: 1400, w: 2300, h: 1300 },
-  { id: 'market', name: 'SM Street', blurb: 'Halwa, bakeries and cloth shops', x: 3700, y: 1400, w: 2300, h: 1300 },
-  { id: 'backwaters', name: 'Beypore', blurb: 'The port, the uru yard and a long bridge', x: 0, y: 2700, w: 3000, h: 1300 },
-  { id: 'beach', name: 'Kozhikode Beach', blurb: 'Lighthouse, old piers and sunsets', x: 3000, y: 2700, w: 3000, h: 1300 },
+  { id: 'projects', name: 'Project lane', blurb: 'Things built after hours', x: 3200, y: 0, w: 1700, h: 1500 },
+  { id: 'paddy', name: 'Korapuzha paddy fields', blurb: 'Green plots along the river', x: 0, y: 0, w: 3200, h: 1500 },
+  { id: 'beach', name: 'Kozhikode Beach', blurb: 'Lighthouse, old piers and sunsets', x: 0, y: 1500, w: 1800, h: 1200 },
+  { id: 'square', name: 'Mananchira Square', blurb: 'The tank, the temple and the guestbook', x: 1800, y: 1500, w: 1400, h: 1250 },
+  { id: 'market', name: 'SM Street', blurb: 'Halwa, bakeries and cloth shops', x: 3200, y: 1500, w: 1500, h: 800 },
+  { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 3200, y: 2300, w: 1500, h: 1000 },
+  { id: 'kuttichira', name: 'Kuttichira', blurb: 'The Mishkal Mosque and its tank', x: 1800, y: 2750, w: 1400, h: 550 },
+  { id: 'beypore', name: 'Beypore', blurb: 'The Chaliyar river and the uru yard', x: 0, y: 3300, w: 4700, h: 700 },
+  { id: 'hills', name: 'Western Ghats', blurb: 'Forested hills rising to the east', x: 4700, y: 0, w: 1300, h: 4000 },
 ];
 
 const project = (id, label, accent, x, y) => ({ id, kind: 'project', label, accent, x, y, w: 340, h: 220, door: [x + 170, y + 250] });
-// Auto-rickshaw stand: x/y is the centre of the rickshaw, the door is just below it.
+// Auto-rickshaw stand: x/y is the centre of the rickshaw, the door is just below it. Keep stands beside a road (about 72 px from its centre line).
 const stand = (district, x, y) => ({
   id: 'stand-' + district, kind: 'stand', district, label: DISTRICTS.find((d) => d.id === district).name,
   accent: '#facc15', x: x - 36, y: y - 22, w: 72, h: 44, door: [x, y + 58],
 });
 
+// Bus stops sit on the route; the shelter is beside the road. side: w = west, n = north, e = east of the road.
+const BUS_STOPS_DEF = [
+  { id: 'bus-beypore', name: 'Beypore', x: 1450, y: 3440, side: 'w' },
+  { id: 'bus-beach', name: 'Kozhikode Beach', x: 1450, y: 2400, side: 'w' },
+  { id: 'bus-square', name: 'Mananchira Square', x: 1900, y: 1950, side: 'n' },
+  { id: 'bus-sm', name: 'SM Street', x: 3100, y: 1950, side: 'n' },
+  { id: 'bus-highway', name: 'Highway', x: 3600, y: 2400, side: 'e' },
+  { id: 'bus-work', name: 'Work street', x: 4300, y: 2900, side: 'n' },
+];
+function busShelter(b) {
+  const w = 54, h = 34;
+  const base = { id: b.id, kind: 'busstop', side: b.side, label: b.name + ' bus stop', accent: '#38bdf8', w, h };
+  if (b.side === 'w') return { ...base, x: b.x - 100, y: b.y - 34, door: [b.x - 50, b.y + 30] };
+  if (b.side === 'e') return { ...base, x: b.x + 46, y: b.y - 34, door: [b.x + 50, b.y + 30] };
+  return { ...base, x: b.x - 27, y: b.y - 100, door: [b.x, b.y - 44] };
+}
+
 // Interactive places. x/y/w/h is the solid footprint, door is where you stand to interact.
 const ZONES = [
-  project('oppam', 'Oppam', '#8b5cf6', 700, 500),
-  project('club-travalet', 'Club Travalet', '#0ea5e9', 1600, 500),
-  project('finance-app', 'Finance App', '#22c55e', 4000, 500),
-  project('unitide', 'UniTide', '#f59e0b', 4900, 500),
-  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 2400, y: 1560, w: 480, h: 74, door: [2640, 1680] },
-  { id: 'chai', kind: 'about', label: 'Sulaimani Kada', accent: '#f97316', x: 3420, y: 1720, w: 140, h: 80, door: [3490, 1840] },
-  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 2480, y: 2040, w: 120, h: 80, door: [2540, 2160] },
+  project('oppam', 'Oppam', '#8b5cf6', 3750, 2480),
+  project('club-travalet', 'Club Travalet', '#0ea5e9', 4350, 2480),
+  project('finance-app', 'Finance App', '#22c55e', 3700, 400),
+  project('unitide', 'UniTide', '#f59e0b', 4280, 400),
+  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 2450, y: 1480, w: 480, h: 74, door: [2690, 1600] },
+  { id: 'chai', kind: 'about', label: 'Sulaimani Kada', accent: '#f97316', x: 2340, y: 1820, w: 140, h: 80, door: [2410, 1940] },
+  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 1980, y: 2150, w: 120, h: 80, door: [2040, 2270] },
   // Kozhikode landmarks. Small boards are info plaques; the others are buildings you can read about.
-  { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 3170, y: 1672, w: 70, h: 34, door: [3205, 1734] },
-  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 3770, y: 1952, w: 70, h: 34, door: [3805, 2014] },
-  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 3360, y: 2200, w: 300, h: 200, door: [3510, 2440] },
-  { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 2330, y: 2300, w: 300, h: 150, door: [2480, 2486] },
-  { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 5520, y: 3080, w: 110, h: 110, door: [5575, 3232] },
-  { id: 'kappad', kind: 'landmark', label: 'Kappad', accent: '#a8a29e', x: 3320, y: 3290, w: 100, h: 80, door: [3370, 3404] },
-  { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 200, y: 3200, w: 240, h: 160, door: [320, 3424] },
-  stand('square', 3260, 2010),
-  stand('work', 1320, 960),
-  stand('tea', 3140, 960),
-  stand('projects', 4600, 960),
-  stand('paddy', 1100, 2010),
-  stand('market', 5500, 2010),
-  stand('backwaters', 1760, 2830),
-  stand('beach', 4700, 3330),
+  { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 1800, y: 1560, w: 70, h: 34, door: [1835, 1622] },
+  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2480, y: 2062, w: 70, h: 34, door: [2515, 2124] },
+  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2580, y: 2440, w: 300, h: 200, door: [2730, 2680] },
+  { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 1890, y: 2860, w: 300, h: 150, door: [2040, 3046] },
+  { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 1240, y: 1700, w: 110, h: 110, door: [1295, 1852] },
+  { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
+  ...BUS_STOPS_DEF.map((b) => busShelter(b)),
+  stand('projects', 4780, 628),
+  stand('paddy', 2300, 1180),
+  stand('beach', 1366, 2200),
+  stand('square', 2270, 1878),
+  stand('market', 3780, 1878),
+  stand('kuttichira', 1834, 2730),
+  stand('beypore', 1834, 3440),
+  stand('work', 4050, 2828),
+  stand('hills', 4950, 1878),
 ];
 const STANDS = ZONES.filter((z) => z.kind === 'stand');
 const ZONE_RADIUS = 70;
 const TRAVEL_COOLDOWN = 2500;
 
 const PLAZA_R = 170;
-const VIEWPOINT = { x: 3000, y: 300, r: 110 };
+const VIEWPOINT = { x: 4950, y: 380, r: 110 };
 
-// Water is solid except where a bridge or pier crosses it.
+// ---- terrain ------------------------------------------------------------------
+const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerpTable = (tbl, y) => {
+  if (y <= tbl[0][0]) return tbl[0][1];
+  for (let i = 1; i < tbl.length; i++) if (y <= tbl[i][0]) { const f = (y - tbl[i - 1][0]) / (tbl[i][0] - tbl[i - 1][0] || 1); return tbl[i - 1][1] + (tbl[i][1] - tbl[i - 1][1]) * f; }
+  return tbl[tbl.length - 1][1];
+};
+
+// 0 at the coast, about 15 m inland, then the Western Ghats climb in the east. Peaks are not walkable.
+const HILLS = [[5450, 650, 420, 0.5], [5700, 1250, 360, 0.46], [5400, 1900, 400, 0.44], [5750, 2450, 380, 0.46], [5450, 3000, 420, 0.5], [5700, 3550, 380, 0.42], [4750, 520, 320, 0.16]];
+const PEAK = 0.82;
+function elevation(x, y) {
+  const base = smooth(3800, 5700, x);
+  let e = base * 0.46 + Math.max(0, Math.min(1, (x - 1000) / 5000)) * 0.05;
+  for (const [hx, hy, r, a] of HILLS) { const d = Math.hypot(x - hx, y - hy) / r; if (d < 2.2) e += a * Math.exp(-d * d); }
+  e += base * (0.07 * Math.sin(y / 330 + x / 800) + 0.05 * Math.sin(y / 140 + 1.7 + x / 500));
+  return Math.max(0, Math.min(1, e));
+}
+
+// Coastline as [y, x] pairs: everything left of it is the Arabian Sea.
+const COAST = [[0, 1060], [300, 1020], [600, 1050], [900, 1000], [1100, 980], [1400, 1040], [1700, 1000], [2000, 970], [2300, 1000], [2600, 960], [2900, 990], [3200, 950], [3500, 1000], [3800, 980], [4000, 1010]];
+const coastX = (y) => lerpTable(COAST, y);
+// How wide the beach is at each latitude: broad at Kozhikode Beach, a thin strip elsewhere.
+const SAND_W = [[0, 70], [800, 80], [1000, 80], [1500, 100], [1650, 300], [2000, 340], [2450, 320], [2650, 110], [3000, 90], [3500, 90], [4000, 70]];
+const sandWidth = (y) => lerpTable(SAND_W, y);
+const onSand = (x, y) => x > coastX(y) - 4 && x < coastX(y) + sandWidth(y);
+
+// Rivers flow west into the sea. pts are [x, y], w is the water width.
+const RIVERS = [
+  { id: 'korapuzha', w: 90, pts: [[5000, 830], [4600, 900], [4200, 880], [3800, 1000], [3400, 1060], [3000, 960], [2600, 1060], [2200, 1120], [1800, 1020], [1400, 1090], [960, 1040]] },
+  { id: 'kallai', w: 80, pts: [[4800, 3000], [4300, 3150], [3800, 3100], [3300, 3250], [2800, 3180], [2300, 3280], [1900, 3230], [1450, 3270], [960, 3240]] },
+  { id: 'chaliyar', w: 170, pts: [[5300, 3490], [4800, 3690], [4200, 3640], [3600, 3800], [3000, 3740], [2400, 3830], [1800, 3760], [1300, 3820], [960, 3780]] },
+];
+
+// Pools with stone edges (solid): Mananchira Tank and the square tank at Mishkal Mosque.
 const WATER = [
-  { id: 'lake', x: 500, y: 2950, w: 2200, h: 750, r: 110 },
-  { id: 'sea', x: 3100, y: 3650, w: 3000, h: 500, r: 200 },
-  { id: 'tank', x: 3150, y: 1420, w: 400, h: 220, r: 60 }, // Mananchira Tank
-  { id: 'mishkal', x: 2400, y: 2520, w: 160, h: 100, r: 14 }, // the square tank at Mishkal Mosque
+  { id: 'tank', x: 1950, y: 1480, w: 400, h: 220, r: 60 },
+  { id: 'mishkal', x: 1960, y: 3080, w: 160, h: 100, r: 14 },
 ];
-const NATURAL_WATER = ['lake', 'sea'];
 // SM Street gateway: two pillars either side of the east-west road.
-const ARCHES = [{ x: 3740, y: 1900 }];
-const BRIDGES = [
-  { x: 1570, y: 2900, w: 60, h: 860 },
-  { x: 4470, y: 3600, w: 60, h: 300 },
-];
-const SAND = { x: 2950, y: 3230, w: 3150, h: 900, r: 220 };
+const ARCHES = [{ x: 2540, y: 1950 }];
 
 // Road segments [x1, y1, x2, y2]
 const PATHS = [
-  [870, 850, 5070, 850], // north road
-  [870, 740, 870, 850], [1770, 740, 1770, 850], [4170, 740, 4170, 850], [5070, 740, 5070, 850],
-  [3000, 300, 3000, 2750], // main north-south road
-  [400, 1900, 5700, 1900], // east-west road
-  [130, 2750, 5400, 2750], // south road
-  [130, 2750, 130, 3424], [130, 3424, 320, 3424], // road to the Beypore uru yard
-  [1600, 2750, 1600, 3880], // bridge over the lake
-  [4500, 2750, 4500, 3900], // pier
+  [1450, 600, 1450, 3900], // Beach Road, north to south along the coast
+  [1450, 1950, 5200, 1950], // Mananchira, SM Street and on east into the hills
+  [1750, 1950, 1750, 3600], // Kuttichira and Beypore road
+  [1750, 3600, 2040, 3600], // to the uru yard
+  [3600, 300, 3600, 3500], // highway
+  [1450, 1250, 3600, 1250], // paddy road beside the Korapuzha
+  [3600, 700, 4800, 700], // Project lane
+  [3870, 650, 3870, 700], [4450, 650, 4450, 700], // connectors to the project doors
+  [3600, 2900, 4800, 2900], // Work street
+  [3920, 2730, 3920, 2900], [4520, 2730, 4520, 2900], // connectors to the work doors
 ];
 
-// Paddy plots (walkable, no trees).
+function segInter(a, b, c, d) {
+  const dx1 = b[0] - a[0], dy1 = b[1] - a[1], dx2 = d[0] - c[0], dy2 = d[1] - c[1];
+  const den = dx1 * dy2 - dy1 * dx2;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c[0] - a[0]) * dy2 - (c[1] - a[1]) * dx2) / den, u = ((c[0] - a[0]) * dy1 - (c[1] - a[1]) * dx1) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + dx1 * t, a[1] + dy1 * t] : null;
+}
+// A bridge wherever a road crosses a river.
+const BRIDGES = (() => {
+  const out = [];
+  for (const [x1, y1, x2, y2] of PATHS) {
+    for (const rv of RIVERS) {
+      for (let i = 1; i < rv.pts.length; i++) {
+        const p = segInter([x1, y1], [x2, y2], rv.pts[i - 1], rv.pts[i]);
+        if (!p) continue;
+        const half = rv.w / 2 + 40;
+        if (x1 === x2) out.push({ x: Math.round(p[0] - 34), y: Math.round(p[1] - half), w: 68, h: Math.round(half * 2) });
+        else out.push({ x: Math.round(p[0] - half), y: Math.round(p[1] - 34), w: Math.round(half * 2), h: 68 });
+      }
+    }
+  }
+  return out;
+})();
+
+// Paddy plots (walkable, no trees), either side of the Korapuzha.
 const PADDY = (() => {
   const out = [];
-  for (const y of [1460, 1660, 2090, 2290, 2490]) {
-    for (let i = 0; i < 7; i++) out.push({ x: 160 + i * 300, y, w: 250, h: 170 });
-  }
+  for (let i = 0; i < 6; i++) { out.push({ x: 1620 + i * 290, y: 1330, w: 250, h: 150 }); out.push({ x: 1700 + i * 290, y: 690, w: 250, h: 150 }); }
   return out;
 })();
 
-// Market stalls (solid), two rows along the east road.
+// Market stalls (solid), two rows along SM Street.
 const STALLS = (() => {
   const out = [];
-  for (let i = 0; i < 8; i++) {
-    out.push({ x: 3900 + i * 180, y: 1740, w: 110, h: 60, i });
-    out.push({ x: 3900 + i * 180, y: 2000, w: 110, h: 60, i: i + 8 });
+  for (let i = 0; i < 6; i++) {
+    out.push({ x: 2620 + i * 160, y: 1740, w: 110, h: 60, i });
+    out.push({ x: 2620 + i * 160, y: 2000, w: 110, h: 60, i: i + 6 });
   }
   return out;
 })();
 
-// Decoration only (not solid).
-const BOATS = [{ x: 3560, y: 3470, a: -0.25 }, { x: 5160, y: 3520, a: 0.18 }, { x: 5700, y: 3430, a: -0.1 }];
+// Decoration only (not solid): fishing boats at sea and a uru on the Chaliyar.
+const BOATS = [{ x: 640, y: 900, a: 0.15 }, { x: 560, y: 1800, a: -0.1 }, { x: 700, y: 2500, a: 0.2 }, { x: 600, y: 3100, a: -0.15 }, { x: 3250, y: 3745, a: 0.06 }];
 const SIGNS = [
-  { x: 3080, y: 780, lines: ['↑ Viewpoint', '← Work street', '→ Project lane'] },
-  { x: 3110, y: 1800, lines: ['↑ Tea hills', '← Paddy fields', '→ Market'] },
-  { x: 3080, y: 2690, lines: ['← Backwaters', '→ Beach', '↑ Town square'] },
+  // Direction boards stand in a quadrant of each junction, clear of the road lanes (about 36 px either side of a road centre line).
+  { x: 1546, y: 1900, lines: ['↑ North', '→ Mananchira', '↓ Beypore'] },
+  { x: 1654, y: 1900, lines: ['→ SM Street', '↓ Kuttichira', '← Beach'] },
+  { x: 3504, y: 1900, lines: ['↑ Project lane', '↓ Work street', '→ Western Ghats'] },
 ];
 
 function mulberry32(a) {
@@ -161,8 +234,43 @@ function districtAt(x, y) {
   return DISTRICTS.find((d) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) || null;
 }
 
+// Signed distance to the nearest water (negative inside): sea, rivers and the stone pools.
+function waterDist(x, y) {
+  let d = x - coastX(y);
+  for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) d = Math.min(d, distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) - rv.w / 2);
+  for (const w of WATER) { const dx = Math.max(w.x - x, 0, x - (w.x + w.w)), dy = Math.max(w.y - y, 0, y - (w.y + w.h)); d = Math.min(d, Math.hypot(dx, dy) - (dx === 0 && dy === 0 ? 1 : 0)); }
+  return d;
+}
+
+// What each placed thing really looks like (not just its solid footprint), so trees keep clear of signs and labels.
+// [left, up, right, down] margins around the footprint. blueprint.js checks these against the drawing code.
+const ZONE_REACH = {
+  oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
+  guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
+  thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
+};
+function zoneBox(z) {
+  if (z.kind === 'stand') { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; return { x: cx - 46, y: cy - 40, w: 92, h: 62 }; }
+  // the sign post of a shelter west of its road stands on the far side from the road
+  if (z.kind === 'busstop') return z.side === 'w' ? { x: z.x - 24, y: z.y - 30, w: z.w + 28, h: z.h + 36 } : { x: z.x - 4, y: z.y - 30, w: z.w + 38, h: z.h + 36 };
+  if (z.kind === 'landmark' && z.small) return { x: z.x, y: z.y, w: z.w, h: z.h + 12 };
+  const r = ZONE_REACH[z.id] || [0, 0, 0, 0];
+  return { x: z.x - r[0], y: z.y - r[1], w: z.w + r[0] + r[2], h: z.h + r[1] + r[3] };
+}
+// A direction board: the plank is wider than its longest line, and the post runs down from it to the ground.
+function signBox(s) {
+  const w = Math.max(...s.lines.map((l) => l.length)) * 6 + 18;
+  return { x: s.x - w / 2, y: s.y - 78, w, h: 82 };
+}
+const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
+const TREE_AVOID = [
+  ...ZONES.map(zoneBox), ...SIGNS.map(signBox),
+  ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
+  ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
+];
+
 // Trees, generated the same way on client and server. Kind depends on the district.
-const TREE_DENSITY = { square: 0.2, work: 0.6, tea: 0.05, projects: 0.6, paddy: 0.22, market: 0.45, backwaters: 1, beach: 0.18 };
+const TREE_DENSITY = { projects: 0.55, paddy: 0.35, beach: 0.22, square: 0.22, market: 0.3, work: 0.5, kuttichira: 0.45, beypore: 0.55, hills: 0.8 };
 const TREE_FOOT = { palm: [18, 14], banana: [16, 12], mango: [22, 16] };
 const TREES = (() => {
   const rng = mulberry32(20261201);
@@ -176,15 +284,19 @@ const TREES = (() => {
     }
     return false;
   };
-  for (let i = 0; i < 30000 && out.length < 480; i++) {
+  for (let i = 0; i < 40000 && out.length < 520; i++) {
     const x = 50 + rng() * (WORLD.w - 100);
     const y = 90 + rng() * (WORLD.h - 130);
     const roll = rng(), kindRoll = rng(), v = Math.floor(rng() * 4);
     const d = districtAt(x, y)?.id;
-    if (roll > (TREE_DENSITY[d] ?? 0.4)) continue;
+    if (roll > (TREE_DENSITY[d] ?? 0.35)) continue;
+    if (waterDist(x, y) < 50 || elevation(x, y) > 0.7) continue;
     if (PATHS.some((s) => distToSeg(x, y, s) < 70)) continue;
     if (ZONES.some((z) => nearRect(x, y, z, 70))) continue;
-    if (WATER.some((w) => nearRect(x, y, w, 30))) continue;
+    // the whole tree (trunk and tall crown) must clear every building, sign and label
+    const crown = { x: x - 48, y: y - 112, w: 96, h: 122 };
+    if (TREE_AVOID.some((b) => boxHit(crown, b, 6))) continue;
+    if (WATER.some((w) => nearRect(x, y, w, 90))) continue;
     if (BRIDGES.some((b) => nearRect(x, y, b, 40))) continue;
     if (STALLS.some((s) => nearRect(x, y, s, 50))) continue;
     if (PADDY.some((p) => nearRect(x, y, p, 12))) continue;
@@ -194,8 +306,8 @@ const TREES = (() => {
     if (Math.hypot(x - VIEWPOINT.x, y - VIEWPOINT.y) < VIEWPOINT.r + 50) continue;
     if (tooClose(x, y)) continue;
     let kind;
-    if (d === 'backwaters' || d === 'beach' || d === 'paddy') kind = kindRoll < 0.85 ? 'palm' : 'banana';
-    else if (d === 'tea') kind = 'mango';
+    if (d === 'beach' || d === 'beypore' || onSand(x, y)) kind = kindRoll < 0.85 ? 'palm' : 'banana';
+    else if (d === 'hills' || d === 'projects') kind = kindRoll < 0.7 ? 'mango' : 'banana';
     else kind = kindRoll < 0.4 ? 'mango' : kindRoll < 0.65 ? 'banana' : 'palm';
     const t = { x: Math.round(x), y: Math.round(y), kind, v };
     out.push(t);
@@ -207,9 +319,9 @@ const TREES = (() => {
 })();
 
 const SOLIDS = [
-  ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h })),
-  ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h })),
-  ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22 }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22 }]),
+  ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
+  ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
+  ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22, big: true }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22, big: true }]),
   ...TREES.map((t) => {
     const [w, h] = TREE_FOOT[t.kind];
     return { x: t.x - w / 2, y: t.y - h / 2, w, h };
@@ -235,7 +347,14 @@ const onBridge = (x, y) => BRIDGES.some((b) => x > b.x && x < b.x + b.w && y > b
 
 function blocked(x, y, r = PLAYER_R) {
   if (x < r + 10 || y < r + 10 || x > WORLD.w - r - 10 || y > WORLD.h - r - 10) return true;
-  for (const w of WATER_SOLID) if (overlaps(x, y, r, w) && !onBridge(x, y)) return true;
+  if (elevation(x, y) > PEAK) return true;
+  for (const w of WATER_SOLID) if (overlaps(x, y, r, w)) return true;
+  if (!onBridge(x, y)) {
+    if (x < coastX(y) - 12 + r) return true;
+    for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) {
+      if (distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) < rv.w / 2 - 12 + r) return true;
+    }
+  }
   for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
     for (let cy = Math.floor((y - r) / CELL); cy <= Math.floor((y + r) / CELL); cy++) {
       const list = GRID.get(cx + cy * 1000);
@@ -261,6 +380,87 @@ function randomWalkable(rng = Math.random, margin = 30, around = null) {
     if (!blocked(x, y, margin)) return [x, y];
   }
   return around ? randomWalkable(rng, margin) : [SPAWN.x, SPAWN.y];
+}
+
+// ---- public bus ---------------------------------------------------------------------
+// Two buses run a line along the roads, back and forth, pausing at every stop. Their position is a pure function
+// of the clock, so the server and every client agree without sending positions.
+const BUS_STOPS = BUS_STOPS_DEF.map((b) => ({ ...b }));
+const BUS_ROUTE = [[1450, 3440], [1450, 1950], [3600, 1950], [3600, 2900], [4300, 2900]];
+const BUS = { count: 2, speed: 240, dwell: 12 }; // px per second, seconds at each stop
+
+const ROUTE_SEGS = BUS_ROUTE.slice(1).map((p, i) => Math.hypot(p[0] - BUS_ROUTE[i][0], p[1] - BUS_ROUTE[i][1]));
+const ROUTE_LEN = ROUTE_SEGS.reduce((a, b) => a + b, 0);
+// distance of each stop along the route
+const STOP_S = BUS_STOPS.map((st) => {
+  let best = 0, bd = 1e9, acc = 0;
+  BUS_ROUTE.slice(1).forEach((p, i) => {
+    const q = BUS_ROUTE[i], seg = ROUTE_SEGS[i], t = Math.max(0, Math.min(1, ((st.x - q[0]) * (p[0] - q[0]) + (st.y - q[1]) * (p[1] - q[1])) / (seg * seg)));
+    const d = Math.hypot(st.x - (q[0] + (p[0] - q[0]) * t), st.y - (q[1] + (p[1] - q[1]) * t));
+    if (d < bd) { bd = d; best = acc + t * seg; }
+    acc += seg;
+  });
+  return best;
+});
+function routePoint(dist) {
+  let d = Math.max(0, Math.min(ROUTE_LEN, dist));
+  for (let i = 0; i < ROUTE_SEGS.length; i++) {
+    if (d <= ROUTE_SEGS[i] || i === ROUTE_SEGS.length - 1) {
+      const a = BUS_ROUTE[i], b = BUS_ROUTE[i + 1], f = d / ROUTE_SEGS[i];
+      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    }
+    d -= ROUTE_SEGS[i];
+  }
+}
+const ONE_WAY = BUS_STOPS.length * BUS.dwell + (STOP_S[STOP_S.length - 1] - STOP_S[0]) / BUS.speed;
+const BUS_CYCLE = ONE_WAY * 2;
+
+// Where bus i is at a time (ms): { x, y, ang, state: 'dwell' | 'move', stop (index, while dwelling), fwd, next }.
+function busState(nowMs, i) {
+  const n = BUS_STOPS.length, t0 = ((nowMs / 1000 + (i * BUS_CYCLE) / BUS.count) % BUS_CYCLE + BUS_CYCLE) % BUS_CYCLE;
+  const fwd = t0 < ONE_WAY;
+  let t = fwd ? t0 : t0 - ONE_WAY;
+  const order = fwd ? [...BUS_STOPS.keys()] : [...BUS_STOPS.keys()].reverse();
+  for (let k = 0; k < n; k++) {
+    const idx = order[k];
+    if (t < BUS.dwell) { const p = routePoint(STOP_S[idx]); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: idx, fwd, next: order[k + 1] ?? idx }; }
+    t -= BUS.dwell;
+    if (k < n - 1) {
+      const nx = order[k + 1], dist = Math.abs(STOP_S[nx] - STOP_S[idx]), time = dist / BUS.speed;
+      if (t < time) { const s = STOP_S[idx] + Math.sign(STOP_S[nx] - STOP_S[idx]) * t * BUS.speed, p = routePoint(s); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'move', stop: -1, fwd, next: nx }; }
+      t -= time;
+    }
+  }
+  const p = routePoint(STOP_S[order[n - 1]]);
+  return { x: p.x, y: p.y, ang: p.ang, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
+}
+
+// Upcoming buses at a stop, soonest first: [{ bus, inMs, dwelling, towards }].
+function busSchedule(nowMs, stopIdx) {
+  const out = [];
+  for (let b = 0; b < BUS.count; b++) {
+    for (let dt = 0; dt <= BUS_CYCLE * 1000; dt += 500) {
+      const st = busState(nowMs + dt, b);
+      if (st.state === 'dwell' && st.stop === stopIdx) {
+        const end = st.fwd ? BUS_STOPS.length - 1 : 0;
+        out.push({ bus: b, inMs: dt, dwelling: dt === 0, towards: stopIdx === end ? BUS_STOPS[st.fwd ? 0 : BUS_STOPS.length - 1].name : BUS_STOPS[end].name, fwd: st.fwd });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => a.inMs - b.inMs);
+}
+
+// When bus b, boarded at nowMs, next stands at stop dest (ms), or null if it is not ahead of it.
+function busArrival(nowMs, b, dest) {
+  const here = busState(nowMs, b);
+  if (here.state !== 'dwell') return null;
+  if (here.fwd ? dest <= here.stop : dest >= here.stop) return null;
+  for (let dt = 500; dt <= ONE_WAY * 1000; dt += 250) {
+    const st = busState(nowMs + dt, b);
+    if (st.state === 'dwell' && st.stop === dest && st.fwd === here.fwd) return nowMs + dt;
+  }
+  return null;
 }
 
 // ---- road routing (auto-rickshaw rides follow the roads) -------------------
@@ -357,6 +557,31 @@ function near(p, x, y) {
   return Math.abs(p.x - x) < AOI.x && Math.abs(p.y - y) < AOI.y;
 }
 
+// ---- weather -------------------------------------------------------------------
+const WEATHER_KINDS = ['clear', 'cloudy', 'rain', 'storm', 'fog'];
+const DEFAULT_WEATHER = { kind: 'clear', rain: 0, cloud: 0, temp: null };
+
+// Maps an Open-Meteo "current" block (WMO weather_code, precipitation in mm, cloud_cover %) to our small set.
+function weatherFromOpenMeteo(cur) {
+  const code = Number(cur?.weather_code), mm = Number(cur?.precipitation) || 0, cloud = Number(cur?.cloud_cover) || 0;
+  const temp = Number.isFinite(Number(cur?.temperature_2m)) ? Math.round(Number(cur.temperature_2m)) : null;
+  const level = mm >= 2 ? 3 : mm >= 0.5 ? 2 : 1;
+  let kind = 'clear', rain = 0;
+  if ([95, 96, 99].includes(code)) { kind = 'storm'; rain = 3; }
+  else if ([45, 48].includes(code)) kind = 'fog';
+  else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || mm > 0.1) { kind = 'rain'; rain = level; }
+  else if (code === 3 || cloud >= 70) kind = 'cloudy';
+  return { kind, rain, cloud: Math.max(0, Math.min(100, Math.round(cloud))), temp };
+}
+
+function cleanWeather(w) {
+  const kind = WEATHER_KINDS.includes(w?.kind) ? w.kind : 'clear';
+  const rain = kind === 'rain' ? Math.max(1, Math.min(3, Math.round(Number(w.rain) || 1))) : kind === 'storm' ? 3 : 0;
+  const cloud = Math.max(0, Math.min(100, Math.round(Number(w?.cloud) || 0)));
+  const temp = Number.isFinite(Number(w?.temp)) && w?.temp !== null ? Math.round(Number(w.temp)) : null;
+  return { kind, rain, cloud, temp };
+}
+
 function cleanText(s, max) {
   return String(s ?? '')
     .replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '')
@@ -388,6 +613,14 @@ class RoomCore {
     this.lbDirty = false;
     this.lbSavedAt = 0;
     this.tickN = 0;
+    this.weather = { ...DEFAULT_WEATHER };
+  }
+
+  setWeather(w) {
+    const n = cleanWeather(w);
+    if (JSON.stringify(n) === JSON.stringify(this.weather)) return;
+    this.weather = n;
+    this.broadcast({ t: 'weather', w: n });
   }
 
   async load() {
@@ -404,7 +637,7 @@ class RoomCore {
   connect(conn) {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
-      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, score: 0,
+      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0,
       budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0,
       bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
@@ -422,7 +655,7 @@ class RoomCore {
   }
 
   pub(p) {
-    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
+    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], g: p.gear, x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
   }
 
   broadcast(msg, exceptId) {
@@ -456,6 +689,8 @@ class RoomCore {
       case 'grab': return this.grab(p, msg);
       case 'sign': return this.sign(p, msg, now);
       case 'travel': return this.travel(p, msg, now);
+      case 'gear': return this.setGear(p, msg);
+      case 'board': return this.board(p, msg, now);
       case 'ping': return p.conn.send({ t: 'pong', ts: msg.ts });
     }
   }
@@ -468,6 +703,7 @@ class RoomCore {
     p.skin = pick(msg.skin, SKINS.length, 1);
     p.hair = pick(msg.hair, HAIR_STYLES.length, 0);
     p.hc = pick(msg.hc, HAIR_COLORS.length, 0);
+    p.gear = pick(msg.gear, 3, 0); // 0 none, 1 umbrella, 2 raincoat
     for (let i = 0; i < 30; i++) {
       const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 90;
       const x = SPAWN.x + Math.cos(a) * r, y = SPAWN.y + Math.sin(a) * r;
@@ -478,7 +714,7 @@ class RoomCore {
     const others = [...this.players.values()].filter((o) => o.joined && o.id !== p.id).map((o) => this.pub(o));
     p.conn.send({
       t: 'welcome', id: p.id, you: this.pub(p), players: others,
-      coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
+      weather: this.weather, now, coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
     });
     this.broadcast({ t: 'join', p: this.pub(p) }, p.id);
     this.broadcast({ t: 'sys', text: `${p.name} joined the lobby` }, p.id);
@@ -516,6 +752,34 @@ class RoomCore {
     if (!Number.isInteger(e) || e < 0 || e >= EMOTES.length) return;
     p.lastEmote = now;
     this.broadcastNear({ t: 'emote', id: p.id, e }, p.x, p.y);
+  }
+
+  setGear(p, msg) {
+    const g = Number(msg.g);
+    if (!Number.isInteger(g) || g < 0 || g > 2 || g === p.gear) return;
+    p.gear = g;
+    this.broadcast({ t: 'gear', id: p.id, g });
+  }
+
+  // Public bus: board the bus waiting at the stop you are at, ride to a stop ahead of it.
+  board(p, msg, now) {
+    if (now < p.travelUntil) return p.conn.send({ t: 'err', text: 'You are already on your way' });
+    const zone = zoneAt(p.x, p.y);
+    const from = zone && zone.kind === 'busstop' ? BUS_STOPS.findIndex((b) => b.id === zone.id) : -1;
+    if (from < 0) return;
+    const to = BUS_STOPS.findIndex((b) => b.id === msg.to);
+    if (to < 0 || to === from) return;
+    let bus = -1;
+    for (let b = 0; b < BUS.count; b++) { const st = busState(now, b); if (st.state === 'dwell' && st.stop === from) { bus = b; break; } }
+    if (bus < 0) return p.conn.send({ t: 'err', text: 'No bus at the stop right now' });
+    const arriveAt = busArrival(now, bus, to);
+    if (!arriveAt) return p.conn.send({ t: 'err', text: 'This bus does not go that way' });
+    const dz = ZONES.find((z) => z.id === BUS_STOPS[to].id);
+    p.travelUntil = arriveAt + 500;
+    p.x = dz.door[0]; p.y = dz.door[1]; p.d = Math.PI / 2;
+    p.budget = 120; p.lastMoveAt = now; p.dirty = true;
+    p.conn.send({ t: 'bus', bus, to: BUS_STOPS[to].id, boardAt: now, arriveAt, x: Math.round(p.x), y: Math.round(p.y) });
+    this.broadcast({ t: 'busboard', id: p.id, bus, arriveAt }, p.id);
   }
 
   // Auto-rickshaw: from the stand you are standing at to any other stand.
@@ -966,7 +1230,7 @@ function drawOffice(g, z) {
   g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w + 22, y + h + 6); g.lineTo(x + w + 34, y + h - 6); g.lineTo(x + w + 46, y + h + 6); g.stroke();
 }
 
-const LANDMARKS = { thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), kappad: (g, z) => drawKappad(g, z), beypore: (g, z) => drawUruYard(g, z) };
+const LANDMARKS = { thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
 const BUILDERS = { oppam: drawOppam, 'club-travalet': drawTravalet, 'finance-app': drawBank, unitide: drawOffice };
 
 function drawWall(g, z) {
@@ -1128,18 +1392,6 @@ function drawLighthouse(g, z) {
   signPlate(g, z, y - 232);
 }
 
-// Kappad: stone landing marker on the sand.
-function drawKappad(g, z) {
-  const { x, y, w, h } = z, cx = x + w / 2;
-  softShadow(g, cx + 14, y + h + 4, 56, 12, 0.3);
-  for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y + h - 18 + k * 6, y + h - 8 + k * 6, '#c4c0b6', '#8c887c'); rr(g, x + k * 4 - 2, y + h - 20 + k * 6, w - k * 8 + 4, 12, 2); g.fill(); }
-  g.fillStyle = hgrad(g, cx - 14, cx + 14, '#e4e0d6', '#8f8b80'); g.beginPath(); g.moveTo(cx - 14, y + h - 22); g.lineTo(cx - 9, y - 30); g.lineTo(cx + 9, y - 30); g.lineTo(cx + 14, y + h - 22); g.closePath(); g.fill();
-  g.fillStyle = '#6f6b60'; g.beginPath(); g.moveTo(cx - 9, y - 30); g.lineTo(cx, y - 42); g.lineTo(cx + 9, y - 30); g.closePath(); g.fill();
-  g.fillStyle = vgrad(g, y + 6, y + 36, '#7d6a3a', '#4f4220'); rr(g, cx - 10, y + 6, 20, 30, 2); g.fill();
-  g.strokeStyle = '#d9c27a'; g.lineWidth = 1; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(cx - 7, y + 12 + k * 6); g.lineTo(cx + 7, y + 12 + k * 6); g.stroke(); }
-  signPlate(g, z, y - 82);
-}
-
 // Beypore: uru yard with a hull under construction, logs and halwa crates.
 function drawUruYard(g, z) {
   const { x, y, w, h } = z;
@@ -1169,6 +1421,76 @@ function drawUruYard(g, z) {
   // logs and halwa crates
   for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y + h - 20, y + h, '#a8743c', '#6a4422'); rr(g, x + w - 70, y + h - 6 - k * 8, 60, 8, 4); g.fill(); }
   signPlate(g, z, y - 36);
+}
+
+// Bus stop: a small shelter with a bench and a sign post.
+function drawBusShelter(g, z) {
+  const { x, y, w, h } = z;
+  softShadow(g, x + w / 2 + 10, y + h + 6, 44, 9, 0.28);
+  g.fillStyle = vgrad(g, y + 8, y + h, '#cfd8e3', '#9aa6b6'); rr(g, x + 2, y + 8, w - 4, h - 8, 3); g.fill();
+  g.fillStyle = 'rgba(125,200,235,.55)'; rr(g, x + 6, y + 12, w - 12, h - 18, 2); g.fill();
+  g.fillStyle = '#6a4422'; rr(g, x + 10, y + h - 12, w - 20, 5, 2); g.fill();
+  g.fillStyle = '#2b3a4f'; g.fillRect(x, y + 6, 4, h - 4); g.fillRect(x + w - 4, y + 6, 4, h - 4);
+  g.fillStyle = vgrad(g, y - 4, y + 10, '#2d7fd0', '#1a4f8f'); rr(g, x - 4, y - 4, w + 8, 12, 4); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x - 2, y - 3, w + 4, 2);
+  // sign post
+  const sx = z.side === 'w' ? x - 10 : x + w + 10; // the sign post goes on the side away from the road
+  g.fillStyle = '#3a4150'; g.fillRect(sx - 1.5, y - 22, 3, h + 22);
+  g.fillStyle = '#1f6fd0'; rr(g, sx - 12, y - 30, 24, 16, 3); g.fill();
+  g.fillStyle = '#fff'; g.font = `700 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUS', sx, y - 22);
+}
+
+// A city bus seen from the front (coming toward you) or the back (going away), origin on the ground line.
+function drawBusEnd(g, t, o) {
+  const front = o.view === 'front', moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
+  g.save(); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 40, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#14161c'; rr(g, -36, -16, 9, 18, 3); g.fill(); rr(g, 27, -16, 9, 18, 3); g.fill();
+  g.fillStyle = vgrad(g, -60, -6, '#f8fafc', '#d3dbe6'); rr(g, -32, -60, 64, 54, 9); g.fill();
+  g.fillStyle = vgrad(g, -20, -6, '#2d7fd0', '#1a4f8f'); rr(g, -32, -20, 64, 14, [0, 0, 9, 9]); g.fill();
+  g.fillStyle = '#f2c230'; g.fillRect(-32, -21, 64, 3);
+  g.fillStyle = '#c3ccd8'; rr(g, -14, -66, 28, 8, 3); g.fill();
+  if (front) {
+    g.fillStyle = vgrad(g, -52, -26, '#cdeeff', '#6fb4de'); rr(g, -27, -52, 54, 28, 4); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(-25, -50); g.lineTo(-4, -50); g.lineTo(-25, -30); g.closePath(); g.fill();
+    g.fillStyle = '#16202e'; rr(g, -14, -58, 28, 7, 2); g.fill(); g.fillStyle = '#ffd36b'; g.font = `700 6px ${FONT}`; g.textAlign = 'center'; g.fillText('CITY', 0, -52.5);
+    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(-22, -13, 4, 0, 7); g.arc(22, -13, 4, 0, 7); g.fill();
+    g.fillStyle = '#3a4150'; rr(g, -10, -14, 20, 8, 2); g.fill();
+  } else {
+    g.fillStyle = vgrad(g, -52, -26, '#9fc7e0', '#5f93b8'); rr(g, -26, -52, 52, 22, 4); g.fill();
+    for (let k = 0; k < riders; k++) { g.fillStyle = ['#e0ac85', '#c68642', '#f2d1b3', '#a16a3f', '#7a4a2a'][k]; g.beginPath(); g.arc(-18 + k * 9, -36, 4, 0, 7); g.fill(); }
+    g.fillStyle = '#ef4444'; rr(g, -29, -26, 8, 5, 2); g.fill(); rr(g, 21, -26, 8, 5, 2); g.fill();
+    g.fillStyle = '#f8fafc'; rr(g, -10, -14, 20, 8, 2); g.fill(); g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.strokeRect(-9.5, -13.5, 19, 7);
+  }
+  g.restore();
+}
+
+// A city bus, side view, facing right, origin on the ground line. o.view: 'side' (default), 'front' or 'back'.
+function drawBus(g, t, o = {}) {
+  if (o.view === 'front' || o.view === 'back') return drawBusEnd(g, t, o);
+  const moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
+  g.save(); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 84, 9, 0, 0, 7); g.fill();
+  g.fillStyle = vgrad(g, -56, -8, '#f8fafc', '#d3dbe6'); rr(g, -76, -56, 152, 48, 9); g.fill();
+  g.fillStyle = vgrad(g, -22, -8, '#2d7fd0', '#1a4f8f'); rr(g, -76, -22, 152, 14, [0, 0, 9, 9]); g.fill();
+  g.fillStyle = '#f2c230'; g.fillRect(-76, -23, 152, 3);
+  g.fillStyle = 'rgba(255,255,255,.4)'; rr(g, -72, -54, 144, 5, 3); g.fill();
+  g.fillStyle = '#c3ccd8'; rr(g, -34, -62, 40, 8, 3); g.fill();
+  for (let k = 0; k < 5; k++) {
+    const wx = -66 + k * 22;
+    g.fillStyle = vgrad(g, -46, -28, '#cdeeff', '#6fb4de'); rr(g, wx, -46, 18, 18, 3); g.fill();
+    if (k < riders) { g.fillStyle = ['#e0ac85', '#c68642', '#f2d1b3', '#a16a3f', '#7a4a2a'][k]; g.beginPath(); g.arc(wx + 9, -34, 5, 0, 7); g.fill(); g.fillStyle = ['#3b2416', '#1b1512', '#6b3f1f', '#1b1512', '#3b2416'][k]; g.beginPath(); g.arc(wx + 9, -37, 5, Math.PI, 2 * Math.PI); g.fill(); }
+  }
+  g.fillStyle = vgrad(g, -46, -10, '#cdeeff', '#6fb4de'); rr(g, 46, -46, 26, 36, [3, 8, 0, 0]); g.fill();
+  g.fillStyle = '#243247'; g.fillRect(36, -46, 3, 38);
+  g.fillStyle = '#16202e'; rr(g, 56, -62 + 3, 18, 8, 2); g.fill(); g.fillStyle = '#ffd36b'; g.font = `700 6px ${FONT}`; g.textAlign = 'center'; g.fillText('CITY', 65, -55);
+  g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(74, -14, 3.4, 0, 7); g.fill(); g.fillStyle = '#ef4444'; g.beginPath(); g.arc(-75, -14, 2.8, 0, 7); g.fill();
+  for (const wx of [-48, 40]) {
+    g.fillStyle = '#14161c'; g.beginPath(); g.arc(wx, -6, 10, 0, 7); g.fill();
+    g.fillStyle = '#9aa3af'; g.beginPath(); g.arc(wx, -6, 5, 0, 7); g.fill();
+    g.strokeStyle = '#4a4f58'; g.lineWidth = 1.4; for (let k = 0; k < 3; k++) { const a = (moving ? t * 12 : 0) + k * 1.047; g.beginPath(); g.moveTo(wx - Math.cos(a) * 5, -6 - Math.sin(a) * 5); g.lineTo(wx + Math.cos(a) * 5, -6 + Math.sin(a) * 5); g.stroke(); }
+  }
+  g.restore();
 }
 
 // ---- Mananchira Tank, the temple compound's neighbour and the old piers ------------
@@ -1213,16 +1535,17 @@ function drawMishkalPool(g, w) {
   g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(w.x + 14, w.y + 30); g.quadraticCurveTo(w.x + 40, w.y + 24, w.x + 66, w.y + 30); g.stroke();
 }
 
-const OLD_PIERS = [{ x: 3800, y: 3636, n: 6 }, { x: 5100, y: 3636, n: 5 }];
+const OLD_PIERS = [{ x: 690, y: 1980, n: 9 }, { x: 700, y: 2150, n: 8 }];
 function drawOldPier(g, p) {
-  for (let k = 0; k < p.n; k++) for (const dx of [0, 46]) {
-    const px = p.x + dx, py = p.y + k * 34;
+  for (let k = 0; k < p.n; k++) for (const dy of [0, 46]) {
+    const px = p.x + k * 34, py = p.y + dy;
     g.fillStyle = 'rgba(0,30,50,.25)'; g.beginPath(); g.ellipse(px + 4, py + 6, 12, 5, 0, 0, 7); g.fill();
     g.fillStyle = hgrad(g, px - 8, px + 8, '#8c8576', '#4e4a40'); g.fillRect(px - 8, py - 22, 16, 28);
     g.fillStyle = '#a9a291'; g.beginPath(); g.ellipse(px, py - 22, 8, 4, 0, 0, 7); g.fill();
     g.fillStyle = 'rgba(90,150,70,.5)'; g.fillRect(px - 8, py - 4, 16, 8);
   }
-  g.fillStyle = '#6a4422'; for (let k = 0; k < p.n - 1; k += 2) { g.save(); g.translate(p.x + 23, p.y + k * 34 - 22); g.rotate(0.1 * (k % 3 - 1)); g.fillRect(-26, 0, 52, 6); g.restore(); }
+  g.fillStyle = '#6a4422';
+  for (let k = 0; k < p.n - 1; k += 2) { g.save(); g.translate(p.x + k * 34 + 17, p.y + 23 - 20); g.rotate(0.1 * (k % 3 - 1)); g.fillRect(-4, -28, 8, 56); g.restore(); }
 }
 
 // SM Street gateway: two painted pillars with pennants strung between them.
@@ -1243,8 +1566,6 @@ function drawArch(g, a) {
     const q = k / 13, py = (1 - q) * (1 - q) * y0 + 2 * (1 - q) * q * ((y0 + y1) / 2 + 26) + q * q * y1;
     g.fillStyle = cols[k % 5]; g.beginPath(); g.moveTo(a.x - 6, py - 1); g.lineTo(a.x + 6, py - 1); g.lineTo(a.x, py + 12); g.closePath(); g.fill();
   }
-  g.fillStyle = vgrad(g, y0 + 6, y0 + 26, '#1d1d22', '#0e0e12'); rr(g, a.x - 36, y0 - 34, 72, 24, 5); g.fill();
-  g.fillStyle = '#fde68a'; g.font = `600 11px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SM Street', a.x, y0 - 22);
 }
 
 const STALL_NAMES = ['Halwa', 'Bakery', 'Cloth', 'Spices', 'Halwa', 'Banana chips', 'Pathiri', 'Fruit', 'Biryani', 'Halwa', 'Sulaimani', 'Cloth', 'Sweets', 'Bakery', 'Halwa', 'Chips'];
@@ -1269,6 +1590,25 @@ function rickshawBody(g, t, passenger) {
   g.beginPath(); g.moveTo(-40, -26); g.quadraticCurveTo(-4, -44, 30, -26); g.lineTo(30, -23); g.lineTo(-40, -23); g.closePath(); g.fill();
   g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.moveTo(-34, -29); g.quadraticCurveTo(-6, -40, 16, -32); g.lineTo(-34, -27); g.closePath(); g.fill();
   g.fillStyle = 'rgba(186,230,253,.55)'; rr(g, 24, -24, 7, 17, 2); g.fill();
+}
+
+// The rickshaw seen from the front (coming toward you) or the back (going away).
+function rickshawEnd(g, t, front, passenger) {
+  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(0, 19, 26, 6, 0, 0, 7); g.fill();
+  g.fillStyle = '#14161c';
+  if (front) rr(g, -4, 4, 8, 16, 3); else { rr(g, -22, 2, 7, 17, 3); rr(g, 15, 2, 7, 17, 3); }
+  g.fill();
+  if (passenger) passenger();
+  g.fillStyle = vgrad(g, -12, 14, '#ffd43b', '#e0a300'); rr(g, -19, -10, 38, 24, 8); g.fill();
+  g.fillStyle = '#111827'; g.fillRect(-19, 8, 38, 3);
+  g.fillStyle = '#111827'; g.fillRect(-20, -34, 3, 26); g.fillRect(17, -34, 3, 26);
+  g.fillStyle = vgrad(g, -44, -28, '#2c3748', '#111827'); rr(g, -24, -44, 48, 12, 6); g.fill();
+  if (front) {
+    g.fillStyle = 'rgba(186,230,253,.6)'; rr(g, -15, -32, 30, 20, 3); g.fill();
+    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(0, -2, 4, 0, 7); g.fill();
+  } else {
+    g.fillStyle = '#ef4444'; rr(g, -15, 2, 6, 4, 1); g.fill(); rr(g, 9, 2, 6, 4, 1); g.fill();
+  }
 }
 
 // Auto-rickshaw stand: a parked rickshaw and a small sign.
@@ -1451,51 +1791,58 @@ function getDecor() {
   if (DECOR) return DECOR;
   const rng = mulberry(555);
   const out = { bushes: [], rocks: [], flowers: [], reeds: [], lamps: [], pads: [], shells: [], parasols: [] };
-  const roadD = (x, y) => { let m = 1e9; for (const s of PATHS) m = Math.min(m, distSeg(x, y, s)); return m; };
-  for (let i = 0; i < 14000 && (out.bushes.length < 320 || out.rocks.length < 150 || out.flowers.length < 260); i++) {
+  const roadD = (x, y) => { let m = 1e9; for (const sg of PATHS) m = Math.min(m, distSeg(x, y, sg)); return m; };
+  for (let i = 0; i < 16000 && (out.bushes.length < 170 || out.rocks.length < 90 || out.flowers.length < 110); i++) {
     const x = 70 + rng() * (WORLD.w - 140), y = 90 + rng() * (WORLD.h - 180), pick = rng(), v = Math.floor(rng() * 4), sz = 0.8 + rng() * 0.6;
     if (blocked(x, y, 26)) continue;
     if (roadD(x, y) < 60) continue;
     if (PADDY.some((p) => inRect(x, y, p, 24))) continue;
-    if (WATER.some((w) => inRect(x, y, w, 44))) continue;
+    if (waterDist(x, y) < 44) continue;
     if (BRIDGES.some((b) => inRect(x, y, b, 40))) continue;
     if (Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 50) continue;
     if (Math.hypot(x - VIEWPOINT.x, y - VIEWPOINT.y) < VIEWPOINT.r + 40) continue;
-    if (STALLS.some((s) => inRect(x, y, s, 50)) || SIGNS.some((s) => Math.hypot(s.x - x, s.y - y) < 60)) continue;
-    const onSand = inRect(x, y, SAND, 0);
-    if (onSand) { if (pick < 0.55 && out.rocks.length < 150) out.rocks.push({ x, y, v, s: sz }); else out.shells.push({ x, y, v }); continue; }
-    if (pick < 0.4 && out.bushes.length < 320) out.bushes.push({ x, y, v, s: sz });
-    else if (pick < 0.6 && out.rocks.length < 150) out.rocks.push({ x, y, v, s: sz });
-    else if (out.flowers.length < 260) out.flowers.push({ x, y, v });
+    if (STALLS.some((s) => inRect(x, y, s, 50)) || SIGNS.some((s) => Math.abs(s.x - x) < 90 && y > s.y - 110 && y < s.y + 50)) continue;
+    if (WATER.some((w) => inRect(x, y, w, 110))) continue;
+    const high = elevation(x, y) > 0.5;
+    if (onSand(x, y)) { if (pick < 0.55 && out.rocks.length < 90) out.rocks.push({ x, y, v, s: sz }); else if (out.shells.length < 60) out.shells.push({ x, y, v }); continue; }
+    if (high) { if (out.rocks.length < 90 && pick < 0.7) out.rocks.push({ x, y, v, s: sz * 1.3 }); continue; }
+    if (pick < 0.4 && out.bushes.length < 170) out.bushes.push({ x, y, v, s: sz });
+    else if (pick < 0.6 && out.rocks.length < 90) out.rocks.push({ x, y, v, s: sz });
+    else if (out.flowers.length < 110) out.flowers.push({ x, y, v });
   }
-  // reeds along the water edges
-  for (const w of WATER.filter((q) => NATURAL_WATER.includes(q.id))) {
-    for (let k = 0; k < 90; k++) {
-      const side = Math.floor(rng() * 4), f = rng();
-      const x = side < 2 ? w.x + 60 + f * (w.w - 120) : (side === 2 ? w.x - 8 : w.x + w.w + 8), y = side < 2 ? (side === 0 ? w.y - 6 : w.y + w.h + 6) : w.y + 60 + f * (w.h - 120);
-      if (BRIDGES.some((b) => inRect(x, y, b, 50)) || roadD(x, y) < 50 || inRect(x, y, SAND, 0)) continue;
-      out.reeds.push({ x, y, v: Math.floor(rng() * 3) });
+  // reeds and lily pads along the rivers
+  for (const rv of RIVERS) {
+    for (let i = 1; i < rv.pts.length; i++) {
+      const [x1, y1] = rv.pts[i - 1], [x2, y2] = rv.pts[i], len = Math.hypot(x2 - x1, y2 - y1);
+      const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+      for (let d = 30; d < len; d += 90) {
+        for (const side of [-1, 1]) {
+          const off = rv.w / 2 + 8 + rng() * 10, x = x1 + ux * d - uy * off * side, y = y1 + uy * d + ux * off * side;
+          if (BRIDGES.some((b) => inRect(x, y, b, 60)) || roadD(x, y) < 50 || blocked(x, y, 6)) continue;
+          if (rng() < 0.55) out.reeds.push({ x, y, v: Math.floor(rng() * 3) });
+        }
+        if (rv.id !== 'korapuzha' && rng() < 0.5) {
+          const cx = x1 + ux * d, cy = y1 + uy * d, off = (rng() - 0.5) * rv.w * 0.5;
+          const px = cx - uy * off, py = cy + ux * off;
+          if (!BRIDGES.some((b) => inRect(px, py, b, 70))) out.pads.push({ x: px, y: py, flower: rng() < 0.35, v: Math.floor(rng() * 4) });
+        }
+      }
     }
   }
   // lamp posts along the long roads
-  for (const s of PATHS) {
-    const len = Math.hypot(s[2] - s[0], s[3] - s[1]);
+  for (const sg of PATHS) {
+    const len = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]);
     if (len < 700) continue;
-    const ux = (s[2] - s[0]) / len, uy = (s[3] - s[1]) / len;
-    for (let d = 200, side = 1; d < len - 150; d += 360, side *= -1) {
-      const x = s[0] + ux * d - uy * 54 * side, y = s[1] + uy * d + ux * 54 * side;
-      if (blocked(x, y, 10) || WATER.some((w) => inRect(x, y, w, 20)) || Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 40) continue;
+    const ux = (sg[2] - sg[0]) / len, uy = (sg[3] - sg[1]) / len;
+    for (let d = 300, side = 1; d < len - 200; d += 720, side *= -1) {
+      const x = sg[0] + ux * d - uy * 54 * side, y = sg[1] + uy * d + ux * 54 * side;
+      if (blocked(x, y, 10) || waterDist(x, y) < 20 || BRIDGES.some((b) => inRect(x, y, b, 20)) || Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 40) continue;
+      // keep lamps off the buildings, stalls, stands, shelters and direction boards (the blueprint test checks this)
+      if (ZONES.some((z) => inRect(x, y, z, 60)) || STALLS.some((st) => inRect(x, y, st, 50)) || SIGNS.some((sg) => Math.abs(sg.x - x) < 100 && y > sg.y - 100 && y < sg.y + 80) || ARCHES.some((a) => Math.hypot(a.x - x, a.y - y) < 110)) continue;
       out.lamps.push({ x, y });
     }
   }
-  // lily pads on the lake
-  const lake = WATER[0];
-  for (let k = 0; k < 46; k++) {
-    const x = lake.x + 120 + rng() * (lake.w - 240), y = lake.y + 80 + rng() * (lake.h - 160);
-    if (BRIDGES.some((b) => inRect(x, y, b, 60))) continue;
-    out.pads.push({ x, y, flower: rng() < 0.35, v: Math.floor(rng() * 4) });
-  }
-  for (const [x, y] of [[3560, 3380], [3880, 3500], [5240, 3400], [5520, 3320], [5820, 3470]]) out.parasols.push({ x, y });
+  for (const [x, y] of [[1150, 1930], [1190, 2060], [1130, 2300], [1210, 2400]]) if (onSand(x, y)) out.parasols.push({ x, y });
   DECOR = out;
   return out;
 }
@@ -1579,7 +1926,7 @@ function drawLampHead(g, l) {
 
 function grass(g, t, rng) {
   // Everything here is computed from world coordinates, so tile edges never show.
-  g.fillStyle = '#5f9e46';
+  g.fillStyle = '#6a9b55';
   g.fillRect(t.x0, t.y0, T, T);
   const CS = 600;
   for (let cx = Math.floor((t.x0 - 400) / CS); cx <= Math.floor((t.x1 + 400) / CS); cx++) {
@@ -1587,63 +1934,162 @@ function grass(g, t, rng) {
       const r = mulberry((cx * 73856093) ^ (cy * 19349663) ^ 911);
       const x = cx * CS + r() * CS, y = cy * CS + r() * CS, rad = 240 + r() * 220, light = r() < 0.5;
       const bg = g.createRadialGradient(x, y, 0, x, y, rad);
-      bg.addColorStop(0, light ? 'rgba(170,215,110,.18)' : 'rgba(30,80,30,.18)');
+      bg.addColorStop(0, light ? 'rgba(170,215,110,.08)' : 'rgba(30,80,30,.08)');
       bg.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = bg; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
   }
   const vg = g.createRadialGradient(SPAWN.x, SPAWN.y, 900, SPAWN.x, SPAWN.y, 3800);
-  vg.addColorStop(0, 'rgba(20,60,15,0)'); vg.addColorStop(1, 'rgba(20,60,15,.32)');
+  vg.addColorStop(0, 'rgba(20,60,15,0)'); vg.addColorStop(1, 'rgba(20,60,15,.18)');
   g.fillStyle = vg; g.fillRect(t.x0, t.y0, T, T);
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 300; i++) {
     const x = t.x0 + rng() * T, y = t.y0 + rng() * T;
-    g.strokeStyle = rng() < 0.5 ? 'rgba(40,90,30,.35)' : 'rgba(160,210,110,.3)';
+    g.strokeStyle = rng() < 0.5 ? 'rgba(40,90,30,.2)' : 'rgba(160,210,110,.18)';
     g.lineWidth = 1.4;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 3, y - 4 - rng() * 4); g.stroke();
   }
   // grass tufts
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 10; i++) {
     const x = t.x0 + rng() * T, y = t.y0 + rng() * T;
-    g.strokeStyle = 'rgba(30,80,25,.45)'; g.lineWidth = 1.6;
+    g.strokeStyle = 'rgba(30,80,25,.28)'; g.lineWidth = 1.6;
     for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 3, y); g.lineTo(x + k * 5, y - 7 - rng() * 3); g.stroke(); }
   }
   const flowers = ['#fde047', '#f472b6', '#fff', '#fb923c'];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 8; i++) {
     g.fillStyle = flowers[Math.floor(rng() * 4)];
     g.beginPath(); g.arc(t.x0 + rng() * T, t.y0 + rng() * T, 1.8 + rng() * 1.4, 0, 7); g.fill();
   }
 }
 
+// ---- terrain painting -------------------------------------------------------
+
+const coastDraw = (y) => coastX(y) + 8 * Math.sin(y / 70) + 5 * Math.sin(y / 23);
+const sandDraw = (y) => coastDraw(y) + sandWidth(y) + 10 * Math.sin(y / 53 + 1) + 6 * Math.sin(y / 19);
+
+function bandPoints(t, f) {
+  const pts = [];
+  for (let y = t.y0 - 80; y <= t.y1 + 80; y += 40) pts.push([f(y), y]);
+  return pts;
+}
+
+// Contours, hillshade and colour for the foothills and the Western Ghats.
+function paintElevation(g, t, rng) {
+  if (t.x1 < 3500) return;
+  const N = 128, S = T / N;
+  const el = new Float32Array((N + 2) * (N + 2));
+  let top = 0;
+  for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) { const e = elevation(t.x0 + i * S + S / 2, t.y0 + j * S + S / 2); el[(j + 1) * (N + 2) + i + 1] = e; if (e > top) top = e; }
+  if (top < 0.04) return;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const cg = c.getContext('2d'), img = cg.createImageData(N, N), d = img.data;
+  const L = [-0.55, -0.6, 0.58], ll = Math.hypot(...L), lz = L[2] / ll;
+  const sm = (a, b, v) => { const q = Math.max(0, Math.min(1, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const at = (a, b) => el[(j + 1 + b) * (N + 2) + i + 1 + a];
+    const e = at(0, 0), gx = at(1, 0) - at(-1, 0), gy = at(0, 1) - at(0, -1);
+    const nx = -gx * 90, ny = -gy * 90, nl = Math.hypot(nx, ny, 1);
+    const lam = (nx * L[0] + ny * L[1] + L[2]) / (nl * ll) - lz;
+    let r = 0, gg = 0, b = 0, a = 0;
+    const blend = (cr, cg2, cb, ca) => { const na = ca + a * (1 - ca); if (na <= 0) return; r = (cr * ca + r * a * (1 - ca)) / na; gg = (cg2 * ca + gg * a * (1 - ca)) / na; b = (cb * ca + b * a * (1 - ca)) / na; a = na; };
+    blend(20, 62, 30, sm(0.08, 0.6, e) * 0.45);
+    blend(122, 114, 98, sm(0.55, 0.9, e) * 0.62);
+    blend(226, 232, 236, sm(0.8, 1, e) * 0.3);
+    if (lam < 0) blend(18, 34, 36, Math.min(0.4, -lam * 4)); else blend(255, 246, 214, Math.min(0.34, lam * 3.5));
+    const cn = Math.floor(e / 0.05);
+    if (cn !== Math.floor(at(1, 0) / 0.05) || cn !== Math.floor(at(0, 1) / 0.05)) blend(36, 48, 28, e > 0.5 ? 0.3 : 0.22);
+    const o = (j * N + i) * 4;
+    d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = a * 255;
+  }
+  cg.putImageData(img, 0, 0);
+  g.save(); g.imageSmoothingEnabled = true; g.drawImage(c, t.x0, t.y0, T, T); g.restore();
+  if (top > 0.5) {
+    for (let k = 0; k < 150; k++) {
+      const x = t.x0 + rng() * T, y = t.y0 + rng() * T, e = elevation(x, y);
+      if (e < 0.5) continue;
+      const len = 6 + rng() * 12;
+      g.strokeStyle = 'rgba(25,28,24,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + len * 0.7, y + len); g.stroke();
+      g.strokeStyle = 'rgba(255,250,235,.22)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 2, y - 1); g.lineTo(x + len * 0.7 - 2, y + len - 1); g.stroke();
+    }
+  }
+}
+
+function smoothPath(g, pts) {
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+  g.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+}
+
+function paintShore(g, t, rng, D) {
+  if (t.x0 > 1500) return;
+  // sand
+  const coast = bandPoints(t, coastDraw), sand = bandPoints(t, sandDraw);
+  g.beginPath(); g.moveTo(coast[0][0], coast[0][1]); for (const p of coast) g.lineTo(p[0], p[1]); for (let i = sand.length - 1; i >= 0; i--) g.lineTo(sand[i][0], sand[i][1]); g.closePath();
+  g.save(); g.clip();
+  g.fillStyle = hgrad(g, 900, 1500, '#cdb57e', '#f0dfae'); g.fillRect(t.x0 - 10, t.y0 - 90, T + 20, T + 180);
+  g.strokeStyle = 'rgba(170,140,80,.22)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 46; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.beginPath(); g.arc(x, y, 14 + rng() * 14, 0.2, 2.9); g.stroke(); }
+  g.fillStyle = 'rgba(150,120,66,.25)'; for (let i = 0; i < 110; i++) g.fillRect(t.x0 + rng() * T, t.y0 + rng() * T, 2, 2);
+  g.restore();
+  g.strokeStyle = 'rgba(120,100,60,.3)'; g.lineWidth = 6; g.beginPath(); for (let i = 0; i < sand.length; i++) { if (i) g.lineTo(sand[i][0], sand[i][1]); else g.moveTo(sand[i][0], sand[i][1]); } g.stroke();
+}
+
+function paintSea(g, t) {
+  if (t.x0 > 1300) return;
+  const coast = bandPoints(t, coastDraw);
+  g.beginPath(); g.moveTo(-300, coast[0][1]); for (const p of coast) g.lineTo(p[0], p[1]); g.lineTo(-300, coast[coast.length - 1][1]); g.closePath();
+  g.save(); g.clip();
+  const sg = g.createLinearGradient(0, 0, 1060, 0); sg.addColorStop(0, '#0f3a5c'); sg.addColorStop(0.55, '#1b628e'); sg.addColorStop(1, '#3aa3c4');
+  g.fillStyle = sg; g.fillRect(t.x0 - 10, t.y0 - 90, T + 20, T + 180);
+  const stroke = (lw, col) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); for (let i = 0; i < coast.length; i++) { if (i) g.lineTo(coast[i][0], coast[i][1]); else g.moveTo(coast[i][0], coast[i][1]); } g.stroke(); };
+  stroke(150, 'rgba(120,225,230,.16)'); stroke(70, 'rgba(170,240,240,.2)'); stroke(26, 'rgba(210,250,250,.22)');
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.62)'; g.lineWidth = 5; g.beginPath(); for (let i = 0; i < coast.length; i++) { const x = coast[i][0] - 5; if (i) g.lineTo(x, coast[i][1]); else g.moveTo(x, coast[i][1]); } g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < coast.length; i++) { const x = coast[i][0] - 24 + 4 * Math.sin(coast[i][1] / 30); if (i) g.lineTo(x, coast[i][1]); else g.moveTo(x, coast[i][1]); } g.stroke();
+}
+
+function paintRivers(g, t, layer) {
+  for (const rv of RIVERS) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of rv.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (!hit(x0 - 100, y0 - 100, x1 - x0 + 200, y1 - y0 + 200, t)) continue;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (layer === 'bank') { g.strokeStyle = 'rgba(70,55,30,.22)'; g.lineWidth = rv.w + 48; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#d6bf8a'; g.lineWidth = rv.w + 34; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#ead8a6'; g.lineWidth = rv.w + 20; smoothPath(g, rv.pts); g.stroke(); continue; }
+    g.strokeStyle = '#2a7686'; g.lineWidth = rv.w; smoothPath(g, rv.pts); g.stroke();
+    g.strokeStyle = '#36909d'; g.lineWidth = rv.w * 0.72; smoothPath(g, rv.pts); g.stroke();
+    g.strokeStyle = 'rgba(150,228,232,.32)'; g.lineWidth = rv.w * 0.34; smoothPath(g, rv.pts); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([26, 40]); smoothPath(g, rv.pts); g.stroke(); g.setLineDash([]);
+  }
+}
+
+function drawBridge(g, b) {
+  const vertical = b.h >= b.w;
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(b.x - 8 + (vertical ? 0 : 0), b.y + 6, b.w + 14, b.h);
+  g.fillStyle = '#5c3d20'; g.fillRect(b.x - (vertical ? 10 : 0), b.y - (vertical ? 0 : 10), b.w + (vertical ? 20 : 0), b.h + (vertical ? 0 : 20));
+  g.fillStyle = vertical ? hgrad(g, b.x, b.x + b.w, '#a67c4c', '#8a6238') : vgrad(g, b.y, b.y + b.h, '#a67c4c', '#8a6238');
+  g.fillRect(b.x, b.y, b.w, b.h);
+  g.strokeStyle = 'rgba(50,28,10,.55)'; g.lineWidth = 2;
+  if (vertical) for (let yy = b.y; yy < b.y + b.h; yy += 16) { g.beginPath(); g.moveTo(b.x, yy); g.lineTo(b.x + b.w, yy); g.stroke(); }
+  else for (let xx = b.x; xx < b.x + b.w; xx += 16) { g.beginPath(); g.moveTo(xx, b.y); g.lineTo(xx, b.y + b.h); g.stroke(); }
+  g.fillStyle = '#3b2814';
+  if (vertical) for (let yy = b.y + 8; yy < b.y + b.h; yy += 56) { g.fillRect(b.x - 12, yy, 6, 6); g.fillRect(b.x + b.w + 6, yy, 6, 6); }
+  else for (let xx = b.x + 8; xx < b.x + b.w; xx += 56) { g.fillRect(xx, b.y - 12, 6, 6); g.fillRect(xx, b.y + b.h + 6, 6, 6); }
+}
+
 function paintBottom(g, t, rng) {
   grass(g, t, rng);
+  paintElevation(g, t, rng);
   const D = getDecor();
 
-  if (hit(SAND.x, SAND.y, SAND.w, SAND.h, t, 60)) {
-    g.fillStyle = 'rgba(190,160,100,.4)'; rr(g, SAND.x - 8, SAND.y - 6, SAND.w + 16, SAND.h + 12, SAND.r + 6); g.fill();
-    g.fillStyle = vgrad(g, SAND.y, SAND.y + SAND.h, '#efdfae', '#e0c88a'); rr(g, SAND.x, SAND.y, SAND.w, SAND.h, SAND.r); g.fill();
-    g.save(); rr(g, SAND.x, SAND.y, SAND.w, SAND.h, SAND.r); g.clip();
-    g.strokeStyle = 'rgba(170,140,80,.22)'; g.lineWidth = 1.4;
-    for (let i = 0; i < 40; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.beginPath(); g.arc(x, y, 14 + rng() * 14, 0.2, 2.9); g.stroke(); }
-    g.fillStyle = 'rgba(160,130,70,.25)'; for (let i = 0; i < 90; i++) g.fillRect(t.x0 + rng() * T, t.y0 + rng() * T, 2, 2);
-    g.restore();
-  }
+  paintShore(g, t, rng, D);
+  paintRivers(g, t, 'bank');
+  paintSea(g, t);
+  paintRivers(g, t, 'water');
 
   for (const w of WATER) {
     if (!hit(w.x, w.y, w.w, w.h, t, 70)) continue;
-    if (w.id === 'tank') { drawTank(g, w); continue; }
-    if (w.id === 'mishkal') { drawMishkalPool(g, w); continue; }
-    g.fillStyle = vgrad(g, w.y - 18, w.y + w.h + 18, '#ead7a0', '#d6bd80'); rr(g, w.x - 24, w.y - 20, w.w + 48, w.h + 40, w.r + 14); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.18)'; rr(g, w.x - 24, w.y - 20, w.w + 48, 4, 4); g.fill();
-    const sea = w.id === 'sea';
-    g.fillStyle = vgrad(g, w.y, w.y + w.h, sea ? '#3aa0c0' : '#37a0ac', sea ? '#164f7a' : '#16596a'); rr(g, w.x, w.y, w.w, w.h, w.r); g.fill();
-    g.save(); rr(g, w.x, w.y, w.w, w.h, w.r); g.clip();
-    g.strokeStyle = 'rgba(160,235,235,.22)'; g.lineWidth = 70; rr(g, w.x, w.y, w.w, w.h, w.r); g.stroke();
-    g.strokeStyle = 'rgba(210,250,250,.22)'; g.lineWidth = 26; rr(g, w.x, w.y, w.w, w.h, w.r); g.stroke();
-    g.restore();
-    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 4; rr(g, w.x + 3, w.y + 3, w.w - 6, w.h - 6, w.r - 3); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 2; rr(g, w.x + 12, w.y + 12, w.w - 24, w.h - 24, w.r - 12); g.stroke();
+    if (w.id === 'tank') drawTank(g, w); else drawMishkalPool(g, w);
   }
-  for (const p of OLD_PIERS) if (hit(p.x - 30, p.y - 40, 120, p.n * 34 + 60, t)) drawOldPier(g, p);
+  for (const p of OLD_PIERS) if (hit(p.x - 30, p.y - 40, p.n * 34 + 60, 120, t)) drawOldPier(g, p);
   for (const p of D.pads) if (hit(p.x - 20, p.y - 12, 40, 24, t)) drawLilyPad(g, p);
 
   PADDY.forEach((p, i) => { if (hit(p.x, p.y, p.w, p.h, t, 20)) drawPaddy(g, p, i); });
@@ -1659,16 +2105,7 @@ function paintBottom(g, t, rng) {
   };
   road(78, 'rgba(60,45,20,.2)'); road(72, '#b99a62'); road(64, '#d6c08c'); road(52, '#e7d5a8');
   for (let i = 0; i < 110; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.fillStyle = rng() < 0.5 ? 'rgba(150,120,70,.22)' : 'rgba(255,245,210,.3)'; g.fillRect(x, y, 2 + rng() * 2, 2); }
-
-  for (const b of BRIDGES) {
-    if (!hit(b.x, b.y, b.w, b.h, t, 24)) continue;
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(b.x - 10, b.y + 6, b.w + 28, b.h);
-    g.fillStyle = '#5c3d20'; g.fillRect(b.x - 14, b.y, b.w + 28, b.h);
-    g.fillStyle = hgrad(g, b.x - 6, b.x + b.w + 6, '#a67c4c', '#8a6238'); g.fillRect(b.x - 6, b.y, b.w + 12, b.h);
-    g.strokeStyle = 'rgba(50,28,10,.55)'; g.lineWidth = 2;
-    for (let yy = b.y; yy < b.y + b.h; yy += 16) { g.beginPath(); g.moveTo(b.x - 6, yy); g.lineTo(b.x + b.w + 6, yy); g.stroke(); }
-    g.fillStyle = '#3b2814'; for (let yy = b.y + 8; yy < b.y + b.h; yy += 60) { g.fillRect(b.x - 16, yy, 6, 6); g.fillRect(b.x + b.w + 10, yy, 6, 6); }
-  }
+  for (const b of BRIDGES) if (hit(b.x - 14, b.y - 14, b.w + 28, b.h + 28, t)) drawBridge(g, b);
 
   // plaza
   if (hit(SPAWN.x - PLAZA_R - 10, SPAWN.y - PLAZA_R - 10, PLAZA_R * 2 + 20, PLAZA_R * 2 + 20, t)) {
@@ -1706,13 +2143,11 @@ function paintBottom(g, t, rng) {
     else if (z.kind === 'about') drawStall(g, z);
     else if (z.kind === 'leaderboard') drawBoard(g, z);
     else if (z.kind === 'stand') drawStand(g, z);
+    else if (z.kind === 'busstop') drawBusShelter(g, z);
   }
   for (const s of SIGNS) if (hit(s.x - 60, s.y - 90, 120, 100, t)) drawSign(g, s);
   for (const l of D.lamps) if (hit(l.x - 20, l.y - 60, 40, 70, t)) drawLampBase(g, l);
   for (const tr of TREES) if (hit(tr.x - 50, tr.y - 10, 100, 24, t)) treeBottom(g, tr);
-
-  g.strokeStyle = '#2f5f24'; g.lineWidth = 22; g.strokeRect(0, 0, WORLD.w, WORLD.h);
-  g.strokeStyle = '#3e7a2f'; g.lineWidth = 8; g.strokeRect(14, 14, WORLD.w - 28, WORLD.h - 28);
 }
 
 function paintTop(g, t) {
@@ -1721,6 +2156,8 @@ function paintTop(g, t) {
   for (const a of ARCHES) if (hit(a.x - 60, a.y - 200, 120, 360, t)) drawArch(g, a);
   for (const tr of TREES) if (hit(tr.x - 80, tr.y - 140, 160, 150, t)) treeTop(g, tr);
 }
+
+function lampPositions() { return getDecor().lamps; }
 
 function createWorldPainter() {
   const tiles = new Map();
@@ -1765,11 +2202,283 @@ function createWorldPainter() {
   return { bottom: (ctx, view) => draw(ctx, 'bottom', view), top: (ctx, view) => draw(ctx, 'top', view) };
 }
 
+// blueprint.js
+// A plan of everything placed on the map, as boxes that match what is actually drawn (not just the solid footprint),
+// so overlaps can be found by a test instead of by eye.
+//
+//   node scripts/blueprint.mjs            prints every overlap
+//   ?blueprint in the page URL            draws the boxes over the map
+//
+// Keep the boxes in step with the drawing code in world-paint.js. If you move or add something, run the test.
+
+
+
+const ROAD_HALF = 36;
+
+function blueprint() {
+  const items = [];
+  const add = (id, kind, x, y, w, h, extra = {}) => items.push({ id, kind, x, y, w, h, ...extra });
+
+  for (const z of ZONES) { const b = zoneBox(z); add(z.id, z.small ? 'board' : z.kind, b.x, b.y, b.w, b.h); }
+  SIGNS.forEach((s, i) => { const b = signBox(s); add('sign-' + (i + 1) + ' ' + s.lines[0], 'sign', b.x, b.y, b.w, b.h); });
+  STALLS.forEach((s, i) => add('stall-' + i, 'stall', s.x - 5, s.y - 2, s.w + 10, s.h + 12));
+  ARCHES.forEach((a, i) => {
+    add('arch-' + i + '-north', 'arch', a.x - 12, a.y - 70 - 100, 24, 106);
+    add('arch-' + i + '-south', 'arch', a.x - 12, a.y + 70 - 100, 24, 106);
+  });
+  for (const w of WATER) {
+    if (w.id === 'tank') add('tank', 'water', w.x - 60, w.y - 50, w.w + 120, w.h + 110);
+    else add(w.id, 'water', w.x - 12, w.y - 10, w.w + 24, w.h + 20);
+  }
+  TREES.forEach((t, i) => add('tree-' + i, 'tree', t.x - 40, t.y - 105, 80, 115));
+  lampPositions().forEach((l, i) => add('lamp-' + i, 'lamp', l.x - 10, l.y - 70, 20, 76));
+  add('plaza', 'plaza', SPAWN.x - PLAZA_R - 8, SPAWN.y - PLAZA_R - 8, (PLAZA_R + 8) * 2, (PLAZA_R + 8) * 2, { circle: true });
+  add('viewpoint', 'plaza', VIEWPOINT.x - VIEWPOINT.r - 8, VIEWPOINT.y - VIEWPOINT.r - 8, (VIEWPOINT.r + 8) * 2, (VIEWPOINT.r + 8) * 2, { circle: true });
+
+  const roads = PATHS.map(([x1, y1, x2, y2], i) => ({ id: 'road-' + i, kind: 'road', x: Math.min(x1, x2) - ROAD_HALF, y: Math.min(y1, y2) - ROAD_HALF, w: Math.abs(x2 - x1) + ROAD_HALF * 2, h: Math.abs(y2 - y1) + ROAD_HALF * 2, seg: [x1, y1, x2, y2], short: Math.hypot(x2 - x1, y2 - y1) < 200 }));
+
+  const overlap = (a, b) => {
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    if (ox <= 2 || oy <= 2) return 0;
+    // circles (the plaza, the viewpoint) are tested against the rectangle's nearest point
+    for (const [c, r] of [[a, b], [b, a]]) {
+      if (!c.circle) continue;
+      const cx = c.x + c.w / 2, cy = c.y + c.h / 2, rad = c.w / 2;
+      const nx = Math.max(r.x, Math.min(cx, r.x + r.w)), ny = Math.max(r.y, Math.min(cy, r.y + r.h));
+      if (Math.hypot(nx - cx, ny - cy) >= rad - 2) return 0;
+    }
+    return ox * oy;
+  };
+  // A road under a road, the plaza under the road and the rickshaw stand at the plaza's edge are all meant.
+  const ALLOWED = new Set(['road|road', 'plaza|road', 'lamp|road', 'plaza|stand', 'plaza|lamp', 'plaza|sign', 'lamp|tree', 'road|tree', 'plaza|tree']);
+  const overlaps = [];
+  const pairKey = (a, b) => [a.kind, b.kind].sort().join('|');
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (ALLOWED.has(pairKey(a, b)) || (a.kind === 'lamp' && b.kind === 'lamp') || (a.kind === 'tree' && b.kind === 'tree')) continue;
+      const area = overlap(a, b);
+      if (area) overlaps.push({ a, b, area });
+    }
+    // roads: everything solid should sit beside them, not on them (stalls, boards, buildings, shelters, stands, arches)
+    for (const r of roads) {
+      const a = items[i];
+      if (['plaza', 'lamp', 'water', 'tree'].includes(a.kind)) continue;
+      if (['arch'].includes(a.kind)) continue; // pillars are tall: only their footings sit beside the road
+      if (r.short && ['project', 'landmark', 'guestbook', 'about', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
+      const area = overlap(a, r);
+      if (area && roadLane(a, r.seg)) overlaps.push({ a, b: r, area });
+    }
+  }
+  return { items, roads, overlaps };
+}
+
+// Does the box cross the lane of this road? (the strip within ROAD_HALF of its centre line, with the box's whole extent)
+function roadLane(a, [x1, y1, x2, y2]) {
+  if (x1 === x2) { const lx = x1 - ROAD_HALF; return a.x < x1 + ROAD_HALF - 2 && a.x + a.w > lx + 2 && a.y < Math.max(y1, y2) + ROAD_HALF - 2 && a.y + a.h > Math.min(y1, y2) - ROAD_HALF + 2; }
+  return a.y < y1 + ROAD_HALF - 2 && a.y + a.h > y1 - ROAD_HALF + 2 && a.x < Math.max(x1, x2) + ROAD_HALF - 2 && a.x + a.w > Math.min(x1, x2) - ROAD_HALF + 2;
+}
+
+function describe(o) {
+  const f = (i) => `${i.kind} "${i.id}" [${Math.round(i.x)},${Math.round(i.y)} ${Math.round(i.w)}x${Math.round(i.h)}]`;
+  return `${f(o.a)} overlaps ${f(o.b)} by ${Math.round(o.area)} px²`;
+}
+
+// ?blueprint overlay: boxes drawn in world coordinates over the map.
+const COLORS = { zone: '#38bdf8', project: '#38bdf8', sign: '#f97316', stall: '#a78bfa', arch: '#f472b6', stand: '#facc15', busstop: '#22d3ee', board: '#fb923c', water: '#3b82f6', lamp: '#fde68a', road: '#ffffff', plaza: '#4ade80', landmark: '#38bdf8', guestbook: '#38bdf8', about: '#38bdf8', leaderboard: '#38bdf8' };
+function drawBlueprint(ctx, view, bp) {
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.font = '600 11px ui-monospace,monospace';
+  const bad = new Set(bp.overlaps.flatMap((o) => [o.a.id, o.b.id]));
+  for (const it of [...bp.roads, ...bp.items]) {
+    if (it.x > view.x1 || it.x + it.w < view.x0 || it.y > view.y1 || it.y + it.h < view.y0) continue;
+    const isBad = bad.has(it.id);
+    ctx.strokeStyle = isBad ? '#ef4444' : COLORS[it.kind] || '#38bdf8';
+    ctx.globalAlpha = it.kind === 'road' ? 0.25 : 0.95;
+    if (it.circle) { ctx.beginPath(); ctx.arc(it.x + it.w / 2, it.y + it.h / 2, it.w / 2, 0, 7); ctx.stroke(); } else ctx.strokeRect(it.x, it.y, it.w, it.h);
+    if (isBad) { ctx.fillStyle = 'rgba(239,68,68,.18)'; ctx.fillRect(it.x, it.y, it.w, it.h); }
+    if (it.kind !== 'lamp' && it.kind !== 'road') { ctx.globalAlpha = 1; ctx.fillStyle = isBad ? '#fecaca' : '#e2e8f0'; ctx.fillText(it.kind + ' ' + it.id.slice(0, 22), it.x + 3, it.y - 3); }
+  }
+  ctx.restore();
+}
+
+// sky.js
+// Time of day (Kerala time, IST) and weather, drawn over the world.
+// Everything here is presentation: the server only shares the weather kind.
+
+const KEYS = [
+  [0, [70, 85, 140]], [4.5, [75, 90, 150]], [5.5, [190, 150, 170]], [6.5, [255, 205, 170]], [8, [255, 240, 225]],
+  [11, [255, 255, 255]], [15, [255, 250, 240]], [17, [255, 225, 180]], [18.2, [255, 175, 120]], [19, [150, 110, 150]],
+  [20, [90, 95, 150]], [24, [70, 85, 140]],
+];
+
+// How much each weather darkens and cools the light (multiplied into the time-of-day colour).
+const WEATHER_MUL = { clear: [1, 1, 1], cloudy: [0.88, 0.9, 0.94], rain: [0.74, 0.79, 0.86], storm: [0.58, 0.62, 0.74], fog: [0.9, 0.91, 0.93] };
+
+function istHour(now = new Date()) {
+  const utc = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+  return (utc + 5.5) % 24;
+}
+
+function partOfDay(h) {
+  if (h < 5) return 'Night';
+  if (h < 7) return 'Dawn';
+  if (h < 11) return 'Morning';
+  if (h < 14) return 'Noon';
+  if (h < 17) return 'Afternoon';
+  if (h < 19.5) return 'Evening';
+  return 'Night';
+}
+
+function weatherLabel(w) {
+  if (!w) return 'Clear';
+  if (w.kind === 'rain') return ['Light rain', 'Light rain', 'Rain', 'Heavy rain'][w.rain] || 'Rain';
+  return { clear: 'Clear', cloudy: 'Cloudy', storm: 'Thunderstorm', fog: 'Fog' }[w.kind] || 'Clear';
+}
+
+// Colour to multiply the world by, plus how strongly lights should glow.
+function skyAt(hour, weather) {
+  let a = KEYS[0], b = KEYS[KEYS.length - 1];
+  for (let i = 0; i < KEYS.length - 1; i++) if (hour >= KEYS[i][0] && hour <= KEYS[i + 1][0]) { a = KEYS[i]; b = KEYS[i + 1]; break; }
+  const f = (hour - a[0]) / (b[0] - a[0] || 1);
+  const mul = WEATHER_MUL[weather?.kind] || WEATHER_MUL.clear;
+  const rgb = [0, 1, 2].map((k) => Math.round((a[1][k] + (b[1][k] - a[1][k]) * f) * mul[k]));
+  const lum = (0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]) / 255;
+  return { rgb, lum, glow: Math.max(0, Math.min(1, (0.82 - lum) / 0.3)) };
+}
+
+function drawTint(ctx, canvas, sky) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = `rgb(${sky.rgb[0]},${sky.rgb[1]},${sky.rgb[2]})`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
+
+// How dark it is, 0 (day) to 0.36 (deep night or a heavy storm): a moonlit blue you can still see in. Lamps and doors cut brighter areas out of it.
+function darkness(sky) { return Math.max(0, Math.min(0.36, (0.74 - sky.lum) / 0.8)); }
+
+// ---- night lighting ---------------------------------------------------------------
+// The night itself is just a moonlit tint over the whole map (see drawTint). This adds warm light around lamps, doors
+// and the lighthouse. There is no dark layer: dark patches between the lights looked bad.
+function createNightFx() {
+  return function drawNight(ctx, dark, t, view, lights) {
+    if (dark < 0.02) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const k = Math.min(1, dark * 3);
+    for (const l of lights) {
+      if (l.x < view.x0 - l.r || l.x > view.x1 + l.r || l.y < view.y0 - l.r || l.y > view.y1 + l.r) continue;
+      const flick = 0.96 + Math.sin(t * 6 + l.x * 0.13) * 0.04, a = Math.min(0.5, (l.a ?? 0.5) * 0.8) * k * flick;
+      const gr = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      gr.addColorStop(0, `rgba(255,205,125,${a})`); gr.addColorStop(0.3, `rgba(255,190,105,${a * 0.7})`); gr.addColorStop(0.65, `rgba(255,170,90,${a * 0.28})`); gr.addColorStop(1, 'rgba(255,160,80,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(l.x, l.y, l.r, 0, 7); ctx.fill();
+      if (l.beam) {
+        const ang = t * 0.7;
+        for (const dir of [0, Math.PI]) {
+          const bg = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, 760);
+          bg.addColorStop(0, `rgba(255,240,180,${0.45 * k})`); bg.addColorStop(1, 'rgba(255,240,180,0)');
+          ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.arc(l.x, l.y, 760, ang + dir - 0.07, ang + dir + 0.07); ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  };
+}
+
+// Fireflies drifting around the trees on dry nights. Each tree gets a few, blinking out of step.
+function createFireflies() {
+  return function drawFireflies(ctx, t, dark, view, trees, weather) {
+    const kind = weather?.kind || 'clear';
+    if (dark < 0.12 || kind === 'rain' || kind === 'storm') return;
+    const strength = Math.min(1, (dark - 0.1) / 0.25) * (kind === 'fog' ? 0.7 : 1);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const tr of trees) {
+      if (tr.x < view.x0 - 80 || tr.x > view.x1 + 80 || tr.y < view.y0 - 40 || tr.y > view.y1 + 140) continue;
+      const cnt = tr.kind === 'mango' ? 3 : tr.kind === 'banana' ? 2 : 1;
+      for (let k = 0; k < cnt; k++) {
+        const ph = tr.x * 0.013 + tr.y * 0.007 + k * 2.1;
+        const ang = t * (0.35 + 0.1 * k) + ph * 3, rad = 28 + ((ph * 37) % 26);
+        const x = tr.x + Math.cos(ang) * rad + Math.sin(t * 0.9 + ph) * 6;
+        const y = tr.y - 38 + Math.sin(ang * 1.3) * rad * 0.55 + Math.cos(t * 0.7 + ph) * 5;
+        const blink = Math.max(0, Math.sin(t * (1.1 + 0.3 * k) + ph * 5));
+        const a = (0.15 + 0.85 * blink * blink) * strength;
+        const gr = ctx.createRadialGradient(x, y, 0, x, y, 15);
+        gr.addColorStop(0, `rgba(215,255,110,${a * 0.6})`); gr.addColorStop(1, 'rgba(215,255,110,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(245,255,180,${Math.min(1, a * 1.2)})`; ctx.beginPath(); ctx.arc(x, y, 1.9, 0, 7); ctx.fill();
+      }
+    }
+    ctx.restore();
+  };
+}
+
+// Rain, clouds, fog and lightning in screen space.
+function createWeatherFx() {
+  const drops = [];
+  const ripples = [];
+  let flash = 0, nextFlash = 6, clock = 0;
+
+  return function drawWeather(ctx, canvas, weather, dt, dpr) {
+    clock += dt;
+    const W = canvas.width, H = canvas.height, kind = weather?.kind || 'clear', cloud = weather?.cloud ?? 0;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // fog
+    if (kind === 'fog') {
+      const fg = ctx.createLinearGradient(0, 0, 0, H); fg.addColorStop(0, 'rgba(226,232,238,.24)'); fg.addColorStop(1, 'rgba(226,232,238,.14)');
+      ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+    }
+
+    // rain
+    const want = kind === 'storm' ? 420 : kind === 'rain' ? [0, 140, 250, 380][weather.rain] || 250 : 0;
+    while (drops.length < want) drops.push({ x: Math.random(), y: Math.random(), s: 0.8 + Math.random() * 0.8 });
+    drops.length = want;
+    if (want) {
+      ctx.strokeStyle = kind === 'storm' ? 'rgba(210,225,245,.5)' : 'rgba(215,230,245,.42)';
+      ctx.lineWidth = Math.max(1, dpr * 1.1);
+      ctx.beginPath();
+      const slant = kind === 'storm' ? 0.34 : 0.2;
+      for (const d of drops) {
+        d.y += dt * (1.3 + d.s * 0.9);
+        if (d.y > 1) { d.y -= 1; d.x = Math.random(); if (Math.random() < 0.18 && ripples.length < 40) ripples.push({ x: Math.random() * W, y: (0.25 + Math.random() * 0.75) * H, age: 0 }); }
+        const px = d.x * W + d.y * H * slant * 0.2, py = d.y * H, len = (14 + d.s * 12) * dpr;
+        ctx.moveTo(px, py); ctx.lineTo(px - len * slant, py + len);
+      }
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1, dpr);
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i]; r.age += dt * 2.2;
+        if (r.age >= 1) { ripples.splice(i, 1); continue; }
+        ctx.strokeStyle = `rgba(225,238,250,${0.35 * (1 - r.age)})`;
+        ctx.beginPath(); ctx.ellipse(r.x, r.y, (4 + r.age * 12) * dpr, (2 + r.age * 5) * dpr, 0, 0, 7); ctx.stroke();
+      }
+    } else ripples.length = 0;
+
+    // lightning
+    if (kind === 'storm') {
+      nextFlash -= dt;
+      if (nextFlash <= 0) { flash = 1; nextFlash = 5 + Math.random() * 10; if (Math.random() < 0.5) setTimeout(() => { flash = Math.max(flash, 0.8); }, 140); }
+    }
+    if (flash > 0.01) {
+      ctx.fillStyle = `rgba(225,235,255,${flash * 0.55})`; ctx.fillRect(0, 0, W, H);
+      flash *= Math.pow(0.0006, dt);
+    }
+    ctx.restore();
+  };
+}
+
 // lobby-client.js
 // Framework-agnostic client for the amegh.me live lobby.
 //   const game = mountLobby(element, { wsUrl: 'wss://lobby.amegh.me/lobby/ws' });
 //   game.destroy();
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
+
+
 
 
 
@@ -1803,7 +2512,6 @@ const LANDMARK_INFO = {
   thali: { tag: 'Thali Temple', text: 'A 14th-century temple dedicated to Lord Shiva, in the middle of the city.' },
   mishkal: { tag: 'Kuttichira', text: 'Mishkal Mosque is also called the Kuttichira Mosque. It has a square tank, similar to those found at temples.' },
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
-  kappad: { tag: 'Kappad Beach', text: 'This is where Vasco da Gama first set foot in India.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
 };
 
@@ -1953,6 +2661,10 @@ function demoTransport() {
         }
         myId = core.connect({ send: (m) => queueMicrotask(() => !stopped && h.message(structuredClone(m))), close() {} });
         for (let i = 0; i < 4; i++) addBot();
+        const SIM = [{ kind: 'clear', rain: 0, cloud: 10, temp: 30 }, { kind: 'cloudy', rain: 0, cloud: 85, temp: 28 }, { kind: 'rain', rain: 2, cloud: 95, temp: 26 }, { kind: 'clear', rain: 0, cloud: 20, temp: 31 }, { kind: 'fog', rain: 0, cloud: 60, temp: 25 }, { kind: 'storm', rain: 3, cloud: 100, temp: 24 }];
+        let simAt = Math.floor(Date.now() / 90000) % SIM.length;
+        core.setWeather(SIM[simAt]);
+        timers.push(setInterval(() => { simAt = (simAt + 1) % SIM.length; core.setWeather(SIM[simAt]); }, 90000));
         timers.push(setInterval(() => core.tick(), 100));
         timers.push(setInterval(step, 100));
         later(churn, 9000);
@@ -1991,7 +2703,7 @@ const CSS = `
 .lb-btn svg,.lb-ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .lb-coin{color:var(--accent)}
 .lb-chat{position:absolute;left:16px;bottom:16px;width:min(360px,calc(100% - 32px));z-index:3;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-.lb-log{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:hidden;justify-content:flex-end;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.lb-log{display:flex;flex-direction:column;gap:4px;max-height:112px;overflow:hidden;justify-content:flex-end;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 .lb-log div{padding:0;font-size:13px;animation:lb-in .2s ease;transition:opacity 1s}
 .lb-log div.old{opacity:.35}
 .lb-log .sys{color:var(--text2)}
@@ -2001,9 +2713,19 @@ const CSS = `
 .lb-chatform input:focus{border-color:var(--accent)}
 .lb-emotes{position:absolute;right:16px;bottom:16px;display:flex;gap:4px;padding:4px;z-index:3}
 .lb-emotes button{width:40px;height:40px;border:0;border-radius:8px;background:transparent;font-size:20px;cursor:pointer;position:relative;transition:background-color .12s,transform .1s}
+.lb-emote-list{display:none;gap:4px}
+.lb-emotes.open .lb-emote-list{display:flex}
+.lb-emotes button[data-emote-toggle]{color:#fff;display:grid;place-items:center}
 .lb-emotes button:hover{background:rgba(255,255,255,.1)}
 .lb-emotes button:active{transform:scale(.92)}
 .lb-emotes button span{position:absolute;right:4px;bottom:0;font-size:10px;color:var(--text3);font-family:ui-monospace,monospace}
+.lb-gear{position:absolute;right:16px;bottom:72px;display:flex;gap:4px;padding:4px;z-index:3}
+.lb-gear button{position:relative;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;transition:background-color .12s}
+.lb-gear button:hover{background:rgba(255,255,255,.1)}
+.lb-gear button[aria-pressed=true]{background:rgba(240,176,74,.22);color:var(--accent)}
+.lb-gear button span{position:absolute;right:4px;bottom:0;font-size:10px;color:var(--text3);font-family:ui-monospace,monospace}
+.lb-bus{display:flex;flex-direction:column;gap:8px;margin:8px 0 16px}
+.lb-bus .lb-row{background:rgba(255,255,255,.05);border-radius:8px;padding:8px 12px}
 .lb-prompt{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);z-index:3;padding:8px 12px;display:flex;gap:8px;align-items:center;cursor:pointer;animation:lb-in .2s}
 .lb-key{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 8px;border-radius:4px;background:#f2f2f0;color:#111;font:600 12px ui-monospace,monospace}
 .lb-overlay{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.5)}
@@ -2048,6 +2770,8 @@ const CSS = `
  .lb-emotes{bottom:64px;right:8px;flex-direction:column;padding:4px}
  .lb-emotes button{width:36px;height:36px;font-size:18px}
  .lb-emotes button span{display:none}
+ .lb-gear{bottom:112px;right:8px;flex-direction:column}
+ .lb-gear button{width:36px;height:36px}
  .lb-chat{left:8px;bottom:8px;width:calc(100% - 16px)}
  .lb-log{max-height:112px}
  .lb-prompt{bottom:120px}
@@ -2073,16 +2797,18 @@ function shade(hex, amt) {
 
 // One character, drawn the same for the world and the join-screen preview.
 // look = [skin, hairStyle, hairColour]; col = shirt colour; d = facing angle.
-function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
+function drawCharacter(g, x, y, look, col0, d, moving, t, phase, blinking, fx) {
   const [sk, hs, hc] = look || [1, 0, 0];
-  const skin = SKINS[sk] || SKINS[1], hair = HAIR_COLORS[hc] || HAIR_COLORS[0], style = HAIR_STYLES[hs] || 'short';
-  const bob = moving ? Math.abs(Math.sin(t * 12 + phase)) * -3 : Math.sin(t * 2 + phase) * 0.7;
+  const gear = fx?.gear || 0, wet = !!fx?.wet, coat = '#f2c230';
+  const col = gear === 2 ? coat : wet ? shade(col0, -0.2) : col0;
+  const skin = SKINS[sk] || SKINS[1], hair = wet ? shade(HAIR_COLORS[hc] || HAIR_COLORS[0], -0.1) : HAIR_COLORS[hc] || HAIR_COLORS[0], style = HAIR_STYLES[hs] || 'short';
+  const bob = moving ? Math.abs(Math.sin(t * (wet ? 15 : 12) + phase)) * -3 : Math.sin(t * 2 + phase) * 0.7;
   const swing = moving ? Math.sin(t * 12 + phase) * 4 : 0;
   const by = y - 2 + bob;
   const back = Math.sin(d) < -0.45;
   const ex = Math.cos(d) * 3.5, ey = Math.max(0, Math.sin(d)) * 1.5;
-  g.fillStyle = 'rgba(0,0,0,.22)';
-  g.beginPath(); g.ellipse(x, y + 13, 13, 4.5, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.34)';
+  g.beginPath(); g.ellipse(x, y + 13, 14, 5, 0, 0, 7); g.fill();
   // legs
   g.fillStyle = '#2b2b33';
   rr(g, x - 7, by + 6, 5, 9 + swing * 0.5, 2); g.fill();
@@ -2097,13 +2823,13 @@ function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
   g.beginPath(); g.arc(x - 10.5, by + 6 + swing * 0.4, 2.6, 0, 7); g.arc(x + 10.5, by + 6 - swing * 0.4, 2.6, 0, 7); g.fill();
   // body
   g.fillStyle = col; rr(g, x - 9, by - 10, 18, 19, 6); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = 'rgba(10,15,10,.6)'; g.lineWidth = 1.6; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, x - 9, by - 10, 18, 6, [6, 6, 0, 0]); g.fill();
   // head
-  const hy = by - 17;
+  const hy = by - 17 + (wet ? 3 : 0); // hunched against the rain
   if (style === 'bun') { g.fillStyle = hair; g.beginPath(); g.arc(x, hy - 11, 5, 0, 7); g.fill(); }
   g.fillStyle = skin; g.beginPath(); g.arc(x, hy, 10.5, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = 'rgba(10,15,10,.55)'; g.lineWidth = 1.6; g.stroke();
   g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(x - 3.5, hy - 4, 4, 0, 7); g.fill();
   // hair over the head
   g.fillStyle = hair;
@@ -2116,6 +2842,11 @@ function drawCharacter(g, x, y, look, col, d, moving, t, phase, blinking) {
     g.beginPath(); g.arc(x, hy, 10.8, Math.PI * 1.04, Math.PI * 1.96); g.closePath(); g.fill();
     if (style === 'curly') for (let k = 0; k < 6; k++) { const a = Math.PI * (1.05 + k * 0.18); g.beginPath(); g.arc(x + Math.cos(a) * 9.5, hy + Math.sin(a) * 9.5, 3.6, 0, 7); g.fill(); }
     if (style === 'short' || style === 'bun') { g.fillRect(x - 10.8, hy - 2, 2.4, 4); g.fillRect(x + 8.4, hy - 2, 2.4, 4); }
+  }
+  if (gear === 2) {
+    g.fillStyle = shade(coat, -0.08);
+    if (back) { g.beginPath(); g.arc(x, hy, 11.8, 0, 7); g.fill(); }
+    else { g.beginPath(); g.arc(x, hy, 11.8, Math.PI * 0.92, Math.PI * 2.08); g.closePath(); g.fill(); g.strokeStyle = 'rgba(120,80,0,.45)'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, hy, 11.8, Math.PI * 0.92, Math.PI * 2.08); g.stroke(); }
   }
   if (!back) {
     g.fillStyle = '#1b1b1f';
@@ -2138,13 +2869,26 @@ function drawRickshaw(g, p, t, col) {
   const r = p.ride, bump = Math.sin(t * 34) * 0.8;
   g.save();
   g.translate(p.rx, p.ry + bump);
-  g.scale(r.dir, 1);
-  rickshawBody(g, t, () => {
-    g.save(); g.translate(-6, -3); g.scale(0.72, 0.72);
-    drawCharacter(g, 0, 0, p.k, col, 0, false, t, p.phase || 0, false);
-    g.restore();
-  });
+  const passenger = (face) => () => { g.save(); g.translate(face === 'side' ? -6 : 0, -3); g.scale(0.72, 0.72); drawCharacter(g, 0, 0, p.k, col, face === 'back' ? -Math.PI / 2 : face === 'front' ? Math.PI / 2 : 0, false, t, p.phase || 0, false); g.restore(); };
+  // side view on a horizontal road; front view coming toward you and rear view going away on a vertical road
+  if (r.view === 'front' || r.view === 'back') rickshawEnd(g, t, r.view === 'front', passenger(r.view));
+  else { g.scale(r.dir, 1); rickshawBody(g, t, passenger('side')); }
   g.restore();
+}
+
+// An umbrella held over the head.
+function drawUmbrella(g, x, y, t, col, moving) {
+  const sway = moving ? Math.sin(t * 6) * 1.5 : 0, cx = x + 3 + sway, cy = y - 50;
+  g.strokeStyle = '#3a3a44'; g.lineWidth = 2; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x + 11, y + 2); g.lineTo(cx, cy + 2); g.stroke();
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(cx + 3, cy + 12, 28, 6, 0, 0, 7); g.fill();
+  const gr = g.createLinearGradient(0, cy - 20, 0, cy + 6); gr.addColorStop(0, shade(col, 0.18)); gr.addColorStop(1, shade(col, -0.22));
+  g.fillStyle = gr; g.beginPath(); g.moveTo(cx - 29, cy + 4); g.quadraticCurveTo(cx - 24, cy - 24, cx, cy - 24); g.quadraticCurveTo(cx + 24, cy - 24, cx + 29, cy + 4);
+  for (let k = 4; k >= 0; k--) g.quadraticCurveTo(cx - 29 + (k + 0.5) * 11.6 + 5.8, cy + 9, cx - 29 + k * 11.6, cy + 4);
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1;
+  for (let k = 1; k < 5; k++) { g.beginPath(); g.moveTo(cx, cy - 24); g.lineTo(cx - 29 + k * 11.6, cy + 4); g.stroke(); }
+  g.fillStyle = '#2a2a33'; g.beginPath(); g.arc(cx, cy - 25, 2, 0, 7); g.fill();
 }
 
 // Fog of war: 100px cells, remembered between visits.
@@ -2174,8 +2918,7 @@ function mountLobby(root, opts = {}) {
     <canvas class="lb-canvas" aria-label="Live multiplayer lobby"></canvas>
     <div class="lb-top">
       <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>amegh.me</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
-      <div class="lb-pill lb-glass"><span class="lb-live" data-live></span><span data-online>–</span><span class="lb-muted">online</span></div>
-      <div class="lb-pill lb-glass lb-hide-sm"><span class="lb-muted">Now in</span><b data-district>Town square</b></div>
+      <div class="lb-pill lb-glass" title="Where you are, Kozhikode time and weather"><span class="lb-live" data-live></span><span><span data-online>–</span> online</span><span class="lb-muted lb-hide-sm">·</span><b class="lb-hide-sm" data-district>Mananchira Square</b><span class="lb-muted lb-hide-sm">·</span><span class="lb-hide-sm" data-sky>–</span></div>
     </div>
     <div class="lb-right">
       <div class="lb-mini lb-glass" title="Click to travel"><canvas width="400" height="266"></canvas></div>
@@ -2188,7 +2931,8 @@ function mountLobby(root, opts = {}) {
       <div class="lb-log" aria-live="polite"></div>
       <form class="lb-chatform"><input maxlength="140" placeholder="Press Enter to chat" enterkeyhint="send" autocomplete="off"></form>
     </div>
-    <div class="lb-emotes lb-glass lb-hidden">${EMOTES.map((e, i) => `<button data-emote="${i}" title="Emote ${i + 1}">${e}<span>${i + 1}</span></button>`).join('')}</div>
+    <div class="lb-emotes lb-glass lb-hidden"><button data-emote-toggle title="Emotes (keys 1 to 6)" aria-expanded="false"><svg viewBox="0 0 24 24" class="lb-ico"><circle cx="12" cy="12" r="9"/><path d="M8.5 14c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button><div class="lb-emote-list">${EMOTES.map((e, i) => `<button data-emote="${i}" title="Emote ${i + 1}">${e}<span>${i + 1}</span></button>`).join('')}</div></div>
+    <div class="lb-gear lb-glass lb-hidden"><button data-gear="1" title="Umbrella (U)" aria-pressed="false"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 0 4 0"/></svg><span>U</span></button><button data-gear="2" title="Raincoat (R)" aria-pressed="false"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M8 4 4 8v12h16V8l-4-4-2 3h-4z"/><path d="M12 7v13"/></svg><span>R</span></button></div>
     <div class="lb-prompt lb-glass lb-hidden"></div>
     <div class="lb-overlay lb-hidden" data-panel></div>
     <div class="lb-overlay" data-join></div>
@@ -2211,10 +2955,36 @@ function mountLobby(root, opts = {}) {
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
-    profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
+    skew: 0, rainHinted: false, profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
     pointerDown: false, district: null, zoomMul: 1, explored: loadExplored(), exploredDirty: false, exploredSaved: 0, flash: 0,
   };
   let raf = 0, last = performance.now(), destroyed = false, toastTimer = 0;
+
+  // ---------- time of day and weather ----------
+  // Kerala time. ?time=21.5 and ?weather=rain&intensity=3 force a look, for testing.
+  const qs = new URLSearchParams(location.search);
+  const forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
+  const forcedWeather = qs.has('weather') ? { kind: qs.get('weather'), rain: Number(qs.get('intensity')) || 2, cloud: 80, temp: 27 } : null;
+  S.weather = forcedWeather || { kind: 'clear', rain: 0, cloud: 0, temp: null };
+  const bp = qs.has('blueprint') ? blueprint() : null; // ?blueprint draws the map plan over the world
+  const weatherFx = createWeatherFx();
+  const nightFx = createNightFx();
+  const fireflies = createFireflies();
+  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
+  const lights = [
+    { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
+    ...lampPositions().map((l) => ({ x: l.x, y: l.y - 58, r: 290, a: 0.6 })),
+    ...ZONES.filter((z) => z.kind !== 'stand').map((z) => ({ x: z.door[0], y: z.door[1] - 24, r: 190, a: 0.5 })),
+    ...ZONES.filter((z) => z.id === 'lighthouse').map((z) => ({ x: z.x + z.w / 2, y: z.y - 152, r: 220, a: 0.7, beam: true })),
+  ];
+  let skyHudAt = 0, lastRender = 0;
+  function updateSkyHud(now) {
+    if (now - skyHudAt < 3000) return;
+    skyHudAt = now;
+    const w = S.weather, h = hourNow();
+    if (S.joined) syncGear();
+    $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}`;
+  }
 
   // ---------- join screen ----------
   let saved = null;
@@ -2269,7 +3039,7 @@ function mountLobby(root, opts = {}) {
   joinEl.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
-    S.profile = { name, ...pick };
+    S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
     if (S.connected) transport.send({ t: 'hello', ...S.profile });
     else toast('Connecting');
@@ -2286,8 +3056,9 @@ function mountLobby(root, opts = {}) {
     if (sys) d.className = 'sys';
     d.innerHTML = html;
     logEl.appendChild(d);
-    while (logEl.children.length > 30) logEl.firstChild.remove();
-    setTimeout(() => d.classList.add('old'), 12000);
+    while (logEl.children.length > 14) logEl.firstChild.remove();
+    setTimeout(() => d.classList.add('old'), 7000);
+    setTimeout(() => d.remove(), 24000);
   }
   function updateOnline() {
     $('[data-online]').textContent = S.joined ? S.players.size + 1 : S.players.size;
@@ -2327,12 +3098,16 @@ function mountLobby(root, opts = {}) {
         S.players.clear(); m.players.forEach(addPlayer);
         S.coins.clear(); m.coins.forEach((c) => S.coins.set(c.id, { ...c, born: performance.now() }));
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
+        if (m.weather && !forcedWeather) { S.weather = m.weather; skyHudAt = 0; }
+        if (m.now) S.skew = m.now - Date.now();
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
         reveal(S.me.x, S.me.y);
         joinEl.classList.add('lb-hidden');
         $('.lb-chat').classList.remove('lb-hidden');
         $('.lb-emotes').classList.remove('lb-hidden');
+        syncGear();
+        rainHint();
         $('[data-score]').textContent = S.me.score;
         updateOnline();
         if (!rejoin) {
@@ -2396,15 +3171,66 @@ function mountLobby(root, opts = {}) {
       case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores'); break;
       case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook'); break;
       case 'unsign': S.guestbook = S.guestbook.filter((e) => e.id !== m.id); break;
+      case 'weather': if (!forcedWeather) { S.weather = m.w; skyHudAt = 0; rainHint(); syncGear(); } break;
+      case 'gear': { const p = playerById(m.id); if (p) p.g = m.g; break; }
+      case 'bus': {
+        if (!S.me) break;
+        const st = BUS_STOPS.find((b) => b.id === m.to);
+        S.me.x = m.x; S.me.y = m.y; S.sentX = m.x; S.sentY = m.y; S.target = null;
+        S.me.busRide = { bus: m.bus, arriveAt: m.arriveAt, label: st ? st.name : 'your stop' };
+        closePanel();
+        toast('Riding the bus to ' + (st ? st.name : 'your stop'), 3000);
+        break;
+      }
+      case 'busboard': { const p = S.players.get(m.id); if (p) p.onBus = { bus: m.bus, arriveAt: m.arriveAt }; break; }
       case 'sys': addLog(esc(m.text), true); break;
       case 'err': toast(m.text); break;
     }
   }
 
   // ---------- panels ----------
-  function closePanel() { S.panel = null; panelEl.classList.add('lb-hidden'); panelEl.innerHTML = ''; canvas.focus?.(); }
+  // ---------- rain gear ----------
+  function syncGear() {
+    const g = S.me?.g ?? 0;
+    root.querySelectorAll('[data-gear]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.gear === g)));
+    // the buttons are only there when they are useful: in rain, or while you are wearing something (U and R always work)
+    $('.lb-gear').classList.toggle('lb-hidden', !(S.joined && (isRaining() || g !== 0)));
+  }
+  function toggleGear(g) {
+    if (!S.me) return;
+    const next = S.me.g === g ? 0 : g;
+    S.me.g = next;
+    transport.send({ t: 'gear', g: next });
+    if (S.profile) { S.profile.gear = next; try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {} }
+    syncGear();
+    toast(next === 1 ? 'You open your umbrella' : next === 2 ? 'You put on a raincoat' : 'You put it away');
+  }
+  const isRaining = () => S.weather.kind === 'rain' || S.weather.kind === 'storm';
+  function rainHint() {
+    if (!S.joined || !S.me) return;
+    if (isRaining() && (S.me.g ?? 0) === 0 && !S.rainHinted) { S.rainHinted = true; toast('It is raining. Press U for an umbrella or R for a raincoat', 4200); }
+    if (!isRaining()) S.rainHinted = false;
+  }
+  root.querySelectorAll('[data-gear]').forEach((b) => b.addEventListener('click', () => S.joined && toggleGear(+b.dataset.gear)));
+
+  // ---------- public bus ----------
+  const busNow = () => Date.now() + S.skew;
+  const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  let busTimer = 0;
+  // The changing part of a bus stop panel. key changes only when the set of rows or boarding options changes.
+  function busBody(idx) {
+    const now = busNow(), sch = busSchedule(now, idx), etas = [];
+    let waiting = -1;
+    for (let b = 0; b < BUS.count; b++) { const st = busState(now, b); if (st.state === 'dwell' && st.stop === idx) waiting = b; }
+    const dests = waiting >= 0 ? BUS_STOPS.map((st, i) => ({ st, at: busArrival(now, waiting, i) })).filter((d) => d.at) : [];
+    const rows = sch.map((x) => { etas.push(x.dwelling ? 'At the stop now' : 'in ' + mmss(x.inMs)); return `<div class="lb-row"><span>Towards ${esc(x.towards)}</span><b data-eta>${esc(etas[etas.length - 1])}</b></div>`; }).join('');
+    const boards = dests.map((d) => { etas.push(mmss(d.at - now)); return `<button class="lb-btn" data-board="${esc(d.st.id)}"><span>${esc(d.st.name)}</span><small data-eta>${esc(etas[etas.length - 1])}</small></button>`; }).join('');
+    const html = `<div class="lb-bus">${rows}</div>${dests.length ? `<span class="lb-label">Board and ride to</span><div class="lb-travel">${boards}</div>` : '<p>No bus is waiting right now. This page updates as it arrives.</p>'}`;
+    return { key: sch.map((x) => x.bus + (x.dwelling ? 'd' : 'w') + x.towards).join('|') + '#' + dests.map((d) => d.st.id).join(','), html, etas };
+  }
+  function closePanel() { S.panel = null; clearInterval(busTimer); panelEl.classList.add('lb-hidden'); panelEl.innerHTML = ''; canvas.focus?.(); }
   function openPanel(kind, zone) {
-    S.panel = kind;
+    S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
     let html = '';
     if (kind === 'project') {
@@ -2430,6 +3256,21 @@ function mountLobby(root, opts = {}) {
         <h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(zone.label)}</h2>
         <p>${esc(L.text || '')}</p>${L.more ? `<p>${esc(L.more)}</p>` : ''}
         <div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
+    } else if (kind === 'busstop') {
+      const idx = BUS_STOPS.findIndex((x) => x.id === zone.id), body = busBody(idx);
+      S.busKey = body.key;
+      html = `<span class="lb-tag">Bus stop</span><h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(BUS_STOPS[idx].name)}</h2>
+        <p style="margin-bottom:8px">A city bus runs along Beach Road, Mananchira Square, SM Street and Work street, stopping at each for a short while.</p>
+        <div data-bus-body>${body.html}</div>`;
+      clearInterval(busTimer);
+      // Only the countdown numbers change each second. The panel is rebuilt only when a bus arrives or leaves.
+      busTimer = setInterval(() => {
+        const host = panelEl.querySelector('[data-bus-body]');
+        if (S.panel !== 'busstop' || !host) { clearInterval(busTimer); return; }
+        const nb = busBody(idx);
+        if (nb.key !== S.busKey) { S.busKey = nb.key; host.innerHTML = nb.html; return; }
+        host.querySelectorAll('[data-eta]').forEach((el, i) => { if (el.textContent !== nb.etas[i]) el.textContent = nb.etas[i]; });
+      }, 1000);
     } else if (kind === 'about') {
       const a = o.about;
       html = `<span class="lb-tag">Sulaimani Kada · ${esc(a.place)}</span>
@@ -2463,9 +3304,10 @@ function mountLobby(root, opts = {}) {
     });
   }
   panelEl.addEventListener('pointerdown', (e) => { if (e.target === panelEl) closePanel(); });
+  panelEl.addEventListener('click', (e) => { const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board }); });
   function interact() {
     const z = S.nearZone;
-    if (!z || S.me?.ride) return;
+    if (!z || S.me?.ride || S.me?.busRide) return;
     openPanel(z.kind, z);
   }
 
@@ -2480,6 +3322,8 @@ function mountLobby(root, opts = {}) {
     if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
+    if (e.key === 'u' || e.key === 'U') { toggleGear(1); return; }
+    if (e.key === 'r' || e.key === 'R') { toggleGear(2); return; }
     if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
       S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.key === '-' || e.key === '_' ? 0.9 : 1.1)));
       resize(); return;
@@ -2501,7 +3345,10 @@ function mountLobby(root, opts = {}) {
     chatInput.blur();
   });
   chatInput.addEventListener('keydown', (e) => e.stopPropagation());
-  root.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'emote', e: +b.dataset.emote })));
+  const emotesEl = $('.lb-emotes');
+  let emoteTimer = 0;
+  root.querySelector('[data-emote-toggle]').addEventListener('click', () => { emotesEl.classList.toggle('open'); clearTimeout(emoteTimer); if (emotesEl.classList.contains('open')) emoteTimer = setTimeout(() => emotesEl.classList.remove('open'), 6000); });
+  root.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => { transport.send({ t: 'emote', e: +b.dataset.emote }); emotesEl.classList.remove('open'); }));
   root.querySelector('[data-act=scores]').addEventListener('click', () => S.joined && openPanel('scores'));
   promptEl.addEventListener('click', interact);
 
@@ -2599,6 +3446,7 @@ function mountLobby(root, opts = {}) {
     p.rx = ax + (bx - ax) * f; p.ry = ay + (by - ay) * f;
     p.moving = false;
     if (Math.abs(bx - ax) > 0.5) r.dir = bx > ax ? 1 : -1;
+    r.view = Math.abs(by - ay) > Math.abs(bx - ax) * 1.2 ? (by > ay ? 'front' : 'back') : 'side';
     if (q < 1 && now - r.dust > 60) { r.dust = now; S.fx.push({ kind: 'dust', x: p.rx - r.dir * 40, y: p.ry + 16, t0: now, dur: 650 }); }
     if (q >= 1) { p.rideLabel = r.label; p.ride = null; return true; }
     return false;
@@ -2606,7 +3454,14 @@ function mountLobby(root, opts = {}) {
 
   function update(dt, now) {
     const me = S.me;
-    if (me && me.ride) {
+    if (me && me.busRide) {
+      S.keys.clear(); S.target = null;
+      const br = me.busRide, st = busState(busNow(), br.bus);
+      me.rx = st.x; me.ry = st.y;
+      reveal(me.rx, me.ry);
+      S.cam.x = me.rx; S.cam.y = me.ry;
+      if (busNow() >= br.arriveAt) { me.busRide = null; me.rx = me.x; me.ry = me.y; toast('Arrived at ' + br.label); }
+    } else if (me && me.ride) {
       S.keys.clear(); S.target = null;
       if (stepRide(me, now)) { me.rx = me.x; me.ry = me.y; toast('Arrived at ' + (me.rideLabel || 'your stop')); }
       reveal(me.rx, me.ry);
@@ -2626,7 +3481,7 @@ function mountLobby(root, opts = {}) {
       me.moving = false;
       if (len > 0 && !S.panel) {
         vx /= len; vy /= len;
-        const step = SPEED * dt;
+        const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y));
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
         if (nx !== me.x || ny !== me.y) me.moving = true;
         else if (S.target && !S.pointerDown) S.target = null;
@@ -2647,7 +3502,7 @@ function mountLobby(root, opts = {}) {
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
@@ -2668,6 +3523,7 @@ function mountLobby(root, opts = {}) {
 
     const k = 1 - Math.exp(-dt * 12);
     for (const p of S.players.values()) {
+      if (p.onBus) { const st = busState(busNow(), p.onBus.bus); p.rx = st.x; p.ry = st.y; if (busNow() >= p.onBus.arriveAt) { p.onBus = null; p.rx = p.tx; p.ry = p.ty; } continue; }
       if (p.ride) { if (stepRide(p, now)) { p.rx = p.tx; p.ry = p.ty; } continue; }
       const dx = p.tx - p.rx, dy = p.ty - p.ry;
       if (Math.hypot(dx, dy) > 300) { p.rx = p.tx; p.ry = p.ty; }
@@ -2678,25 +3534,50 @@ function mountLobby(root, opts = {}) {
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
+  const busDir = [1, 1];
+  function drawBusEntity(e, t) {
+    let riders = 0;
+    for (const p of S.players.values()) if (p.onBus && p.onBus.bus === e.bus) riders++;
+    if (S.me?.busRide?.bus === e.bus) riders++;
+    // side view on a horizontal road, front view coming toward you, rear view going away
+    const dx = Math.cos(e.st.ang), dy = Math.sin(e.st.ang);
+    const view = Math.abs(dy) > Math.abs(dx) * 1.2 ? (dy > 0 ? 'front' : 'back') : 'side';
+    ctx.save(); ctx.translate(e.st.x, e.st.y + 6);
+    if (view === 'side') ctx.scale(busDir[e.bus], 1);
+    drawBus(ctx, t, { moving: e.st.state === 'move', riders: Math.min(5, riders), view });
+    ctx.restore();
+  }
+
   function drawAvatar(p, t, isMe) {
     const col = COLORS[p.color] || '#fff';
+    if (p.onBus || p.busRide) return; // inside the bus
     if (p.ride) { drawRickshaw(ctx, p, t, col); return; }
     if (isMe) {
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p.rx, p.ry + 13, 19, 7, 0, 0, 7); ctx.stroke();
     }
     const blink = Math.floor(t * 0.6 + p.phase) % 7 === 0 && (t * 0.6 + p.phase) % 1 < 0.08;
-    drawCharacter(ctx, p.rx, p.ry, p.k, col, p.d ?? 1.57, p.moving, t, p.phase, blink);
+    const raining = S.weather.kind === 'rain' || S.weather.kind === 'storm', gear = p.g || 0;
+    drawCharacter(ctx, p.rx, p.ry, p.k, col, p.d ?? 1.57, p.moving, t, p.phase, blink, { gear, wet: raining && gear === 0 });
+    if (gear === 1) drawUmbrella(ctx, p.rx, p.ry, t, col, p.moving);
+    else if (raining && gear === 0) {
+      // rain drips off a soaked character
+      ctx.fillStyle = 'rgba(190,220,245,.8)';
+      for (let k = 0; k < 2; k++) { const q = ((t * 1.6 + k * 0.5 + p.phase) % 1); ctx.beginPath(); ctx.arc(p.rx - 4 + k * 8, p.ry - 24 + q * 22, 1.3, 0, 7); ctx.fill(); }
+    }
   }
 
   function drawLabel(p, t, isMe) {
-    const x = p.rx, y = p.ry - 48;
-    ctx.font = '600 12px ui-sans-serif,system-ui,sans-serif';
+    const x = p.rx, y = p.ry - 46;
+    ctx.font = '600 11px ui-sans-serif,system-ui,sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const label = p.name + (isMe ? ' (you)' : '');
-    const w = ctx.measureText(label).width + 14;
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(ctx, x - w / 2, y - 9, w, 18, 9); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y + 0.5);
+    const talking = p.bubble && performance.now() < p.bubble.until;
+    // names only for you and for people within about half a screen; everyone else is just a character
+    if (isMe || talking || Math.hypot(p.rx - S.cam.x, p.ry - S.cam.y) < 420) {
+      const label = isMe ? 'You' : p.name, w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; rr(ctx, x - w / 2, y - 8, w, 16, 8); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x, y + 0.5);
+    }
     if (p.bubble && performance.now() < p.bubble.until) {
       const left = p.bubble.until - performance.now();
       ctx.globalAlpha = Math.min(1, left / 400);
@@ -2725,49 +3606,72 @@ function mountLobby(root, opts = {}) {
   }
 
   function drawDynamic(t, view) {
-    // water shimmer (only what is on screen)
-    for (const w of WATER) {
-      if (w.id === 'mishkal' || w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+    // sea swell, running toward the shore
+    if (view.x0 < 1250) {
+      const y0 = Math.max(0, view.y0 - 40), y1 = Math.min(WORLD.h, view.y1 + 40);
       ctx.save();
-      ctx.beginPath(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
-      const n = Math.round(w.w / 150);
-      for (let i = 0; i < n; i++) {
-        const wx = w.x + ((i * 137 + t * 18) % w.w), wy = w.y + 30 + ((i * 59) % (w.h - 60));
-        if (wx < view.x0 - 30 || wx > view.x1 || wy < view.y0 || wy > view.y1) continue;
-        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
-      }
-      if (w.id === 'lake') {
-        const hx = w.x + w.w / 2 + Math.sin(t * 0.08) * (w.w / 2 - 300), hy = w.y + w.h / 2 + Math.sin(t * 1.3) * 2;
-        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#5a3416';
-        ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
-        ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c9a25e';
-        ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
-        for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
-      } else if (w.id === 'tank') {
-        const fx = w.x + w.w / 2, fy = w.y + w.h / 2;
-        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
-        for (let k = 0; k < 3; k++) { const q = ((t * 0.6 + k / 3) % 1); ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(fx, fy, 30 + q * 90, 14 + q * 42, 0, 0, 7); ctx.stroke(); }
-        ctx.globalAlpha = 1;
-        ctx.restore(); ctx.save();
-        ctx.strokeStyle = 'rgba(235,252,255,.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        for (let k = 0; k < 9; k++) {
-          const a = (k / 9) * Math.PI * 2, hgt = 34 + Math.sin(t * 3 + k) * 6, sp = 22;
-          ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.quadraticCurveTo(fx + Math.cos(a) * sp * 0.5, fy - 14 - hgt, fx + Math.cos(a) * sp, fy - 6 + Math.sin(a) * 6); ctx.stroke();
-        }
-        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx, fy - 40 - Math.sin(t * 4) * 4); ctx.stroke();
-      } else {
-        // sea: slow swell lines
-        ctx.strokeStyle = 'rgba(255,255,255,.22)';
-        for (let i = 0; i < 24; i++) {
-          const wx = w.x + ((i * 251 + t * 10) % w.w), wy = w.y + 40 + ((i * 83) % (w.h - 80));
-          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
-        }
+      ctx.beginPath(); ctx.moveTo(-300, y0);
+      for (let y = y0; y <= y1; y += 40) ctx.lineTo(coastX(y) - 14, y);
+      ctx.lineTo(-300, y1); ctx.closePath(); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.24)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (let i = 0; i < 70; i++) {
+        const wy = y0 + ((i * 83) % Math.max(1, y1 - y0)), reach = coastX(wy) + 100;
+        const wx = ((i * 251 + t * 16) % reach) - 100;
+        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
       }
       ctx.restore();
+    }
+    // river glints drifting downstream
+    ctx.save(); ctx.strokeStyle = 'rgba(235,252,255,.38)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (const rv of RIVERS) {
+      for (let i = 1; i < rv.pts.length; i++) {
+        const [x1, y1] = rv.pts[i - 1], [x2, y2] = rv.pts[i];
+        if (Math.max(x1, x2) < view.x0 || Math.min(x1, x2) > view.x1 || Math.max(y1, y2) < view.y0 - 100 || Math.min(y1, y2) > view.y1 + 100) continue;
+        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        for (let d = 0; d < len; d += 120) {
+          const pos = (d + t * 20) % len, lat = (((d * 7 + i * 13) % 9) - 4) / 9 * rv.w * 0.5;
+          const px = x1 + ux * pos - uy * lat, py = y1 + uy * pos + ux * lat;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ux * 18, py + uy * 18); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    // Mananchira Tank: ripples and the fountain
+    for (const w of WATER) {
+      if (w.id !== 'tank' || w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+      const fx = w.x + w.w / 2, fy = w.y + w.h / 2;
+      ctx.save(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) { const q = ((t * 0.6 + k / 3) % 1); ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(fx, fy, 30 + q * 90, 14 + q * 42, 0, 0, 7); ctx.stroke(); }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(235,252,255,.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2, hgt = 34 + Math.sin(t * 3 + k) * 6, sp = 22;
+        ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.quadraticCurveTo(fx + Math.cos(a) * sp * 0.5, fy - 14 - hgt, fx + Math.cos(a) * sp, fy - 6 + Math.sin(a) * 6); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx, fy - 40 - Math.sin(t * 4) * 4); ctx.stroke();
+    }
+    // houseboat drifting along the Chaliyar
+    {
+      const rv = RIVERS.find((r) => r.id === 'chaliyar'), pts = rv.pts;
+      let total = 0; const segs = [];
+      for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
+      const span = total * 0.5, ph = (Math.sin(t * 0.045) * 0.5 + 0.5) * span + total * 0.2;
+      let d = ph, i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+      const f = d / segs[i], hx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, hy = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + Math.sin(t * 1.3) * 2;
+      if (hx > view.x0 - 160 && hx < view.x1 + 160 && hy > view.y0 - 120 && hy < view.y1 + 120) {
+        const dir = Math.cos(t * 0.045) > 0 ? -1 : 1; // moving east (upstream) when the phase rises
+        ctx.save(); ctx.translate(hx, hy); ctx.scale(dir, 1);
+        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(6, 24, 118, 14, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#5a3416';
+        ctx.beginPath(); ctx.moveTo(-120, 2); ctx.quadraticCurveTo(-130, -16, -136, -22);
+        ctx.lineTo(-100, 22); ctx.lineTo(100, 22); ctx.lineTo(136, -22); ctx.quadraticCurveTo(130, -16, 120, 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c9a25e';
+        ctx.beginPath(); ctx.moveTo(-84, 4); ctx.quadraticCurveTo(0, -52, 84, 4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
+        for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(k * 22, 3); ctx.lineTo(k * 18, -26 + Math.abs(k) * 4); ctx.stroke(); }
+        ctx.restore();
+      }
     }
 
     // lamp flame
@@ -2848,12 +3752,31 @@ function mountLobby(root, opts = {}) {
     world.bottom(ctx, view);
     drawDynamic(t, view);
 
+    const sky = skyAt(hourNow(), S.weather);
+    S.dark = darkness(sky);
     const all = [...S.players.values()];
     if (S.me) all.push(S.me);
+    // the two city buses are drawn in the same depth order as the people
+    const nowBus = busNow();
+    for (let i = 0; i < BUS.count; i++) {
+      const st = busState(nowBus, i);
+      const dirx = Math.cos(st.ang);
+      if (Math.abs(dirx) > 0.3) busDir[i] = dirx > 0 ? 1 : -1;
+      all.push({ isBus: true, bus: i, st, rx: st.x, ry: st.y + 6 });
+    }
     all.sort((a, b) => a.ry - b.ry);
-    for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawAvatar(p, t, p === S.me);
+    for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else drawAvatar(p, t, p === S.me); }
     world.top(ctx, view);
-    for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
+    // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
+    const dark = S.dark;
+    drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
+    nightFx(ctx, dark, t, view, lights);
+    fireflies(ctx, t, dark, view, TREES, S.weather);
+    if (bp) drawBlueprint(ctx, view, bp);
+    weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);
+    lastRender = t;
+    updateSkyHud(performance.now());
+    for (const p of all) if (!p.isBus && !p.onBus && !p.busRide && p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
 
     const now = performance.now();
     for (const f of S.fx) {
@@ -2889,13 +3812,28 @@ function mountLobby(root, opts = {}) {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const sx = W / WORLD.w, sy = H / WORLD.h;
-    g.fillStyle = '#4f8a3a'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#e8d6a4'; rr(g, 2950 * sx, 3230 * sy, 3150 * sx, 900 * sy, 14); g.fill();
+    // land coloured by elevation, with a little hillshade
+    const img = g.createImageData(W, H), d = img.data;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const wx = (i + 0.5) / sx, wy = (j + 0.5) / sy, e = elevation(wx, wy);
+      const lit = (elevation(wx - 40, wy - 40) - elevation(wx + 40, wy + 40)) * 3;
+      let r, gg, b;
+      if (wx < coastX(wy)) { r = 24; gg = 92; b = 140; }
+      else if (e < 0.1) { r = 96; gg = 150; b = 70; }
+      else if (e < 0.5) { const q = (e - 0.1) / 0.4; r = 96 - q * 52; gg = 150 - q * 62; b = 70 - q * 24; }
+      else { const q = Math.min(1, (e - 0.5) / 0.4); r = 44 + q * 100; gg = 88 + q * 52; b = 46 + q * 80; }
+      const o = (j * W + i) * 4;
+      d[o] = Math.max(0, Math.min(255, r + lit * 60)); d[o + 1] = Math.max(0, Math.min(255, gg + lit * 60)); d[o + 2] = Math.max(0, Math.min(255, b + lit * 60)); d[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
     g.fillStyle = '#6aa844';
     for (const p of PADDY) g.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy);
-    g.strokeStyle = '#d8c08b'; g.lineWidth = 4; g.lineCap = 'round';
+    g.strokeStyle = '#2b7f8e'; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const rv of RIVERS) { g.lineWidth = Math.max(2, rv.w * sx * 1.6); g.beginPath(); rv.pts.forEach(([x, y], i) => (i ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy))); g.stroke(); }
+    g.strokeStyle = '#d8c08b'; g.lineWidth = 3;
     for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1 * sx, y1 * sy); g.lineTo(x2 * sx, y2 * sy); g.stroke(); }
-    for (const w of WATER) { g.fillStyle = w.id === 'sea' ? '#2f8fb0' : '#2b8a9a'; rr(g, w.x * sx, w.y * sy, w.w * sx, w.h * sy, 12); g.fill(); }
+    g.fillStyle = '#2b8a9a';
+    for (const w of WATER) rr(g, w.x * sx, w.y * sy, Math.max(4, w.w * sx), Math.max(3, w.h * sy), 2), g.fill();
     g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); g.fill();
     for (const z of ZONES) {
       g.fillStyle = z.kind === 'stand' ? '#facc15' : z.accent;
@@ -2920,6 +3858,7 @@ function mountLobby(root, opts = {}) {
     for (const p of S.players.values()) {
       mctx.fillStyle = COLORS[p.color]; mctx.beginPath(); mctx.arc(p.rx * sx, p.ry * sy, 4, 0, 7); mctx.fill();
     }
+    for (let i = 0; i < BUS.count; i++) { const st = busState(busNow(), i); mctx.fillStyle = '#38bdf8'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.rect(st.x * sx - 4, st.y * sy - 3, 8, 6); mctx.fill(); mctx.stroke(); }
     if (S.me) {
       mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 2;
       mctx.beginPath(); mctx.arc(S.me.x * sx, S.me.y * sy, 5.5, 0, 7); mctx.fill(); mctx.stroke();

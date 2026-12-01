@@ -1,6 +1,6 @@
 # amegh.me game: Live Lobby (`apps/game`)
 
-A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and a look (outfit colour, skin, hair style and colour), walk around a large map of Kozhikode, Amegh's home city (6000 x 4000, eight districts), see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
+A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and a look (outfit colour, skin, hair style and colour), walk around a large map of Kozhikode, Amegh's home city (6000 x 4000, nine districts), see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
 
 One Worker does everything: it serves the game page (static assets from `dist/`) and runs the multiplayer server on `/lobby/*` (one Durable Object holds the whole room).
 
@@ -53,16 +53,43 @@ To give it a subdomain later, add `"routes": [{ "pattern": "lobby.amegh.me", "cu
 
 ## Controls
 
-WASD / arrows to move, or click / tap to walk there · **E** or **Enter** uses whatever you stand near · **Enter** (when nothing is near) or **T** to chat · **1–6** emotes · **+ / −** or the mouse wheel to zoom · **Esc** closes panels. The minimap is clickable and starts under fog: areas you walk near are revealed and remembered in your browser.
+WASD / arrows to move, or click / tap to walk there · **E** or **Enter** uses whatever you stand near · **Enter** (when nothing is near) or **T** to chat · **1–6** emotes (or the smile button) · **+ / −** or the mouse wheel to zoom · **Esc** closes panels. The minimap is clickable and starts under fog: areas you walk near are revealed and remembered in your browser.
 
 ## The map
 
-Eight districts: Mananchira Square (spawn), Work street, Eastern hills, Project lane, Paddy fields, SM Street, Beypore and Kozhikode Beach. Landmarks (Mananchira Tank, SM Street gateway, Thali Temple, Mishkal Mosque, the lighthouse, Kappad and the Beypore uru yard) open short fact panels; the facts are in `LANDMARK_INFO` in `src/lobby/lobby-client.js` and must stay limited to what sources state. Signposts mark the junctions. Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/lobby/room-core.js`.
+Oriented like the real city: the Arabian Sea is to the west, Beypore is south, and the Western Ghats rise to the east. Distances are compressed, but the order of places is right: Kozhikode Beach and the lighthouse are west of Mananchira Square, Kuttichira and the Mishkal Mosque are south of it, Thali Temple is south-east, and the Korapuzha, the Kallai and the Chaliyar (at Beypore) run west into the sea under bridges.
+
+Nine districts: Project lane, Korapuzha paddy fields, Kozhikode Beach, Mananchira Square (spawn), SM Street, Work street, Kuttichira, Beypore and the Western Ghats. Landmarks open short fact panels; the facts are in `LANDMARK_INFO` in `src/lobby/lobby-client.js` and must stay limited to what sources state.
+
+Elevation: `elevation(x, y)` in `src/lobby/room-core.js` is 0 at the coast, rises gently inland (about 1 m at the coast to 15 m in the city in real life) and climbs into the Ghats in the east. The painter draws contours and hillshade from it, you walk slower uphill, and peaks above `PEAK` are not walkable. The minimap is coloured by elevation.
+
+Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/lobby/room-core.js`.
+
+## Time of day and weather
+
+Light follows Kerala time (IST). Mornings are warm, noon is bright, evenings turn orange and nights are dark with lamps, doors and the lighthouse lit. The server asks Open-Meteo (free, no key) for the current weather in Kozhikode at most every 10 minutes while someone is in the lobby, sends only the city's coordinates, and shares the result with everyone: clear, cloudy, rain (three intensities), thunderstorm or fog. If the service is down the last weather is kept. Add `?time=21.5` and `?weather=rain&intensity=3` to the page URL to force a look while testing.
+
+## Night, rain gear and the bus
+
+- **Night:** after dark the whole map takes a soft moonlit tint you can still see in. Lamps, doors and the lighthouse add smooth warm glows (`src/lobby/sky.js`). There are no dark layers, shadows or drifting cloud blobs: patches of darkness looked bad. On dry nights fireflies drift around the trees; rain and storms switch them off.
+- **Rain gear:** press **U** for an umbrella or **R** for a raincoat (or use the buttons above the emotes); press again to put it away. In rain without gear a character looks soaked and hunched. Your choice is saved and everyone sees it. The server only stores and shares the number (0 none, 1 umbrella, 2 raincoat).
+- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on horizontal roads, from the front when they come toward you down a vertical road, and from behind when they go away (`drawBus` and `rickshawEnd` in `src/lobby/world-paint.js`).
+- **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/lobby/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
+
+## The blueprint
+
+`src/lobby/blueprint.js` lists every placed object as a box that matches what is drawn (a building with its sign and garden, a direction board with its post, a bus stop with its sign, trees with their tall crowns, lamps) and finds anything that overlaps or sits on a road. `pnpm test` fails if anything overlaps. To see it:
+
+```bash
+node scripts/blueprint.mjs     # lists every overlap
+```
+
+or add `?blueprint` to the page URL to draw the boxes over the map (overlaps in red). When you move or add something, update its entry in `ZONE_REACH` or `signBox` in `src/lobby/room-core.js` if its drawing changes size.
 
 ## Editing content
 
 - Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
-- Map layout (buildings, roads, water, bridges, paddy, stalls, districts): `ZONES`, `PATHS`, `WATER`, `BRIDGES`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
+- Map layout (buildings, roads, coast, rivers, elevation, paddy, stalls, districts): `ZONES`, `PATHS`, `COAST`, `RIVERS`, `HILLS`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Bridges are created automatically where a road crosses a river. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
 - Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/lobby/room-core.js`; the character is drawn by `drawCharacter` in `src/lobby/lobby-client.js` (shared by the world and the join-screen preview).
 - Scenery props (bushes, rocks, flower patches, reeds, lily pads, lamp posts, parasols) are scattered from a fixed seed in `getDecor()` in `src/lobby/world-paint.js`. They are decoration only, never solid. Light comes from the top left, so shadows fall to the bottom right.
 - Building art: one drawing function per project in `src/lobby/world-paint.js` (`BUILDERS`).
