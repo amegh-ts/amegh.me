@@ -7,7 +7,7 @@
 //
 // Keep the boxes in step with the drawing code in world-paint.js. If you move or add something, run the test.
 
-import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, WORKS, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
+import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
 import { lampPositions } from './world-paint.js';
 
 const ROAD_HALF = 36;
@@ -21,7 +21,6 @@ export function blueprint() {
   add('pitch', 'pitch', PITCH.x, PITCH.y, PITCH.w, PITCH.h);
   add('graveyard', 'ground', GRAVEYARD.x - 8, GRAVEYARD.y - 8, GRAVEYARD.w + 16, GRAVEYARD.h + 16);
   add('temple-ground', 'ground', TEMPLE_GROUND.x, TEMPLE_GROUND.y, TEMPLE_GROUND.w, TEMPLE_GROUND.h);
-  WORKS.forEach((w) => add('works-' + w.id, 'works', w.x - 14, w.y - 14, w.w + 28, w.h + 28));
   STALLS.forEach((s, i) => add('stall-' + i, 'stall', s.x - 5, s.y - 2, s.w + 10, s.h + 12));
   ARCHES.forEach((a, i) => {
     add('arch-' + i + '-north', 'arch', a.x - 12, a.y - 70 - 100, 24, 106);

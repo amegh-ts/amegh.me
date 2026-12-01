@@ -111,7 +111,6 @@ export const ZONES = [
   { id: 'church', kind: 'landmark', label: 'Church', accent: '#94a3b8', x: 3700, y: 3230, w: 200, h: 160, door: [3800, 3440] },
   { id: 'tnt', kind: 'landmark', label: 'T nd T', accent: '#dc2626', x: 4100, y: 1700, w: 280, h: 140, door: [4240, 1882] },
   { id: 'foodstreet', kind: 'landmark', small: true, label: 'Kozhikode food', accent: '#f97316', x: 3250, y: 2110, w: 70, h: 34, door: [3285, 2172] },
-  { id: 'kwa', kind: 'landmark', small: true, label: 'Water works', accent: '#0ea5e9', x: 2620, y: 1136, w: 70, h: 34, door: [2655, 1204] },
   { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
   ...BUS_STOPS_DEF.map((b) => busShelter(b)),
   stand('projects', 4780, 650),
@@ -210,18 +209,6 @@ export function ghostsAt(nowMs, bias = 0) {
   }
   return out;
 }
-
-// Kerala Water Authority works on the Elathur road: a trench over a burst pipe, a JCB digging, barriers. Solid.
-export const WORKS = [
-  { id: 'trench', x: 2740, y: 1214, w: 120, h: 30 },
-  { id: 'jcb', x: 2770, y: 1272, w: 96, h: 56 },
-  { id: 'barrier-w', x: 2722, y: 1190, w: 8, h: 70 },
-  { id: 'barrier-e', x: 2870, y: 1190, w: 8, h: 70 },
-];
-export const LEAK = { x: 2800, y: 1229 }; // where the pipe has burst
-const elathurY = (x) => { const p = ROADS.find((r) => r.id === 'elathur').pts; for (let i = 1; i < p.length; i++) if (x <= p[i][0]) return p[i - 1][1] + ((x - p[i - 1][0]) / (p[i][0] - p[i - 1][0])) * (p[i][1] - p[i - 1][1]); return p.at(-1)[1]; };
-// Potholes on the road either side of the works
-export const POTHOLES = [[2580, -6, 18], [2640, 5, 13], [2690, -4, 21], [2930, 7, 15], [2990, -5, 19], [3050, 4, 12]].map(([x, o, r]) => ({ x, y: Math.round(elathurY(x) + o), r }));
 
 // SM Street gateway: two pillars either side of the east-west road.
 export const ARCHES = [{ x: 2540, y: 1950 }];
@@ -332,7 +319,6 @@ const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.
 const TREE_AVOID = [
   ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH, { x: GRAVEYARD.x - 20, y: GRAVEYARD.y - 20, w: GRAVEYARD.w + 40, h: GRAVEYARD.h + 40 },
   { x: 2550, y: 2540, w: 820, h: 330 }, // the temple ground and the forecourt, where the pooram gathers
-  ...WORKS.map((w) => ({ x: w.x - 30, y: w.y - 30, w: w.w + 60, h: w.h + 60 })),
   ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
 ];
@@ -389,7 +375,6 @@ export const TREES = (() => {
 export const SOLIDS = [
   ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
   ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
-  ...WORKS.map(({ x, y, w, h }) => ({ x, y, w, h })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22, big: true }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22, big: true }]),
   ...TREES.map((t) => {
     const [w, h] = TREE_FOOT[t.kind];
@@ -498,7 +483,7 @@ export function roadworkSlot(n) {
   const i = WORK_SEGS[Math.floor(hash01(n, 2) * WORK_SEGS.length)], f = 0.3 + 0.4 * hash01(n, 3);
   const s = STOP_S[i] + (STOP_S[i + 1] - STOP_S[i]) * f, dur = ROADWORK.minDur + (ROADWORK.maxDur - ROADWORK.minDur) * hash01(n, 4);
   const w0 = n * ROADWORK.slot + 5 + hash01(n, 5) * (ROADWORK.slot - dur - 10), p = routePoint(s);
-  return { n, seg: i, s, dir: Math.sign(STOP_S[i + 1] - STOP_S[i]), w0, w1: w0 + dur, x: p.x, y: p.y, ang: p.ang, kind: hash01(n, 6) < 0.5 ? 'dig' : 'patch' };
+  return { n, seg: i, s, dir: Math.sign(STOP_S[i + 1] - STOP_S[i]), w0, w1: w0 + dur, x: p.x, y: p.y, ang: p.ang, kind: ['dig', 'patch', 'leak'][Math.floor(hash01(n, 6) * 3)] };
 }
 // Works to draw at a time (ms), including a few seconds either side for the crew to arrive and pack up.
 export function activeRoadworks(nowMs, lead = 8) {
@@ -680,11 +665,8 @@ export function chaseActors(t, caughtT) {
 }
 
 // ---- road routing (auto-rickshaw rides follow the roads) -------------------
-// Roads that rickshaw rides may use: the water works close the stretch of the Elathur road they sit on.
-const DRIVEABLE = PATHS.filter(([x1, y1, x2, y2]) => {
-  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(len / 20));
-  return !WORKS.some((w) => { for (let k = 0; k <= n; k++) { const x = x1 + ((x2 - x1) * k) / n, y = y1 + ((y2 - y1) * k) / n; if (x > w.x - 40 && x < w.x + w.w + 40 && y > w.y - 50 && y < w.y + w.h + 70) return true; } return false; });
-});
+// Roads that rickshaw rides may use (autos go where they like: road works never close a road to them).
+const DRIVEABLE = PATHS;
 
 function nearestOnRoad(x, y) {
   let best = null;
@@ -1157,7 +1139,7 @@ export class RoomCore {
         // Entries expire by age, never by being pushed out: when the table is full of recent offenders, new addresses wait.
         if (this.adminTries.size >= 2000) for (const [k, r] of this.adminTries) if (!r.fails.some((t) => now - t < 3_600_000)) this.adminTries.delete(k);
         let rec = this.adminTries.get(key);
-        if (!rec) { if (this.adminTries.size >= 2000) return send({ ok: false, need: 'token', wait: true }); rec = { fails: [], last: 0 }; this.adminTries.set(key, rec); }
+        if (!rec) { const k2 = this.adminTries.size >= 2000 ? 'overflow' : key; rec = this.adminTries.get(k2) || { fails: [], last: 0 }; this.adminTries.set(k2, rec); } // a full table shares one bucket, so nobody is turned away outright
         rec.fails = rec.fails.filter((t) => now - t < 3_600_000);
         // Per address: 5 wrong tries in an hour, then one try per 10 s, doubling for every 2 more wrong tries, up to 10 minutes.
         const n = rec.fails.length, delay = n < 5 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor((n - 5) / 2));

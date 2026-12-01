@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 import { createStorage } from '../worker/storage.js';
 let now = 1000;
@@ -62,30 +62,11 @@ const walkRoad = (id) => {
   const pts = ROADS.find((r) => r.id === id).pts;
   for (let i = 1; i < pts.length; i++) {
     const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8);
-    for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (blocked(x, y, 14) && !WORKS.some((w) => x > w.x - 40 && x < w.x + w.w + 40 && y > w.y - 60 && y < w.y + w.h + 80)) return `${id} blocked near ${Math.round(x)},${Math.round(y)}`; }
+    for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (blocked(x, y, 14)) return `${id} blocked near ${Math.round(x)},${Math.round(y)}`; }
   }
   return null;
 };
 for (const r of ROADS) assert.equal(walkRoad(r.id), null, r.id + ' is not walkable');
-// the water works close the middle of the Elathur road, but you can always walk round them
-{
-  const cell = 16, x0 = 2500, x1 = 3100, y0 = 1100, y1 = 1400;
-  const seen = new Set(), q = [[2540, 1245]];
-  const key = (x, y) => x + ',' + y;
-  seen.add(key(2540, 1245));
-  let reached = false;
-  while (q.length && !reached) {
-    const [cx, cy] = q.pop();
-    if (cx >= 3040) reached = true;
-    for (const [dx, dy] of [[cell, 0], [-cell, 0], [0, cell], [0, -cell]]) {
-      const nx = cx + dx, ny = cy + dy;
-      if (nx < x0 || nx > x1 || ny < y0 || ny > y1 || seen.has(key(nx, ny)) || blocked(nx, ny, 14)) continue;
-      seen.add(key(nx, ny)); q.push([nx, ny]);
-    }
-  }
-  assert(reached, 'you can walk round the water works');
-  assert(blocked(2800, 1229, 14), 'the trench is solid');
-}
 // roads branch like real ones: no two roads run side by side (within 220 px and pointing the same way) for long
 {
   const seg = (r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]);

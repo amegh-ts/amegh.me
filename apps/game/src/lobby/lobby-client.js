@@ -6,7 +6,7 @@
 
 import { createAdmin } from './admin-ui.js';
 import {
-  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, WORKS, LEAK, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
+  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
   moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
 } from './room-core.js';
 import { createWorldPainter, rr, rickshawBody, rickshawTop, drawBus, drawJcb, drawElephant, drawJeepTop, drawBikeTop, drawRoadworkGround, drawRoadworkProps, lampPositions } from './world-paint.js';
@@ -46,7 +46,6 @@ const LANDMARK_INFO = {
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
   tnt: { tag: 'Shawaya', text: 'T nd T is a red-fronted shawaya restaurant on Mavoor Road, with the grill turning in the window and tables out front.' },
   foodstreet: { tag: 'Kozhikode food', text: 'The city is known for Mappila cooking, with Arab, Persian and Kerala roots.', items: [['Halwa', 'Made from flour, jaggery and coconut oil. Its story begins with chefs the Zamorin invited from Gujarat for a royal feast.'], ['Biryani', 'The Kozhikode style is cooked on dum and is often called kacchi biryani.'], ['Sulaimani', 'A spiced tea with cardamom, cinnamon and a few drops of lemon, served after a heavy meal.']] },
-  kwa: { tag: 'Kerala Water Authority', text: 'A water main has burst under the road. A crew has dug a trench to reach the pipe, so mind the potholes and the water.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
 };
 
@@ -1280,7 +1279,7 @@ export function mountLobby(root, opts = {}) {
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
-  // ---------- town life: the JCB at the water works, kids playing football on the beach ----------
+  // ---------- town life: kids playing football on the beach ----------
   const KID_LOOKS = [[2, 4, 1], [1, 0, 3], [3, 2, 0], [0, 3, 2], [2, 1, 4], [1, 4, 0]];
   const KID_BASE = [[-100, -42], [-62, 8], [-112, 44], [100, 40], [64, -8], [112, -44]];
   const PASS = 1.5;
@@ -1297,11 +1296,6 @@ export function mountLobby(root, opts = {}) {
   }
   function pushNpcs(all, t, view) {
     pushEvents(all, t, view);
-    // the JCB, with its arm digging at the trench
-    const jx = WORKS[1].x + WORKS[1].w / 2, jy = WORKS[1].y + WORKS[1].h;
-    if (jx > view.x0 - 120 && jx < view.x1 + 120 && jy > view.y0 - 40 && jy < view.y1 + 160) {
-      all.push({ draw: (tt) => { ctx.save(); ctx.translate(jx, jy); drawJcb(ctx, tt); ctx.restore(); }, rx: jx, ry: jy });
-    }
     // kids on the beach pitch: two teams of three and one ball
     const cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
     if (cx > view.x0 - 220 && cx < view.x1 + 220 && cy > view.y0 - 160 && cy < view.y1 + 160) {
@@ -1361,7 +1355,7 @@ export function mountLobby(root, opts = {}) {
       }
     }
     // PWD road works on the bus route: the crew comes, digs or patches, and goes; buses wait for them to finish
-    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: qs.get('work') === 'patch' ? 'patch' : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch shows one for testing
+    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: ['patch', 'leak'].includes(qs.get('work')) ? qs.get('work') : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch|leak shows one for testing
     for (const w of works) {
       if (!inView(w.x, w.y, 260)) continue;
       const tn = busNow() / 1000, fade = Math.max(0, Math.min(1, (tn - (w.w0 - 8)) / 5, (w.w1 + 8 - tn) / 5));
@@ -1513,22 +1507,6 @@ export function mountLobby(root, opts = {}) {
     else { S.nearZone = undefined; promptEl.classList.add('lb-hidden'); }
   }
 
-  // the leak: a jet from the burst pipe and ripples spreading on the road
-  function drawLeak(t, view) {
-    if (LEAK.x < view.x0 - 160 || LEAK.x > view.x1 + 160 || LEAK.y < view.y0 - 160 || LEAK.y > view.y1 + 160) return;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(200,235,245,.65)'; ctx.lineWidth = 1.6;
-    for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k / 3) % 1; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(LEAK.x + 6, LEAK.y + 14, 14 + q * 96, 5 + q * 26, 0, 0, 7); ctx.stroke(); }
-    ctx.globalAlpha = 1; ctx.lineCap = 'round';
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 10 - 0.5) * 1.5, h = 58 + Math.sin(t * 7 + k * 1.7) * 14, sp = 30 + (k % 3) * 9;
-      ctx.strokeStyle = `rgba(215,240,250,${0.55 + 0.3 * Math.sin(t * 9 + k)})`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(LEAK.x, LEAK.y + 4); ctx.quadraticCurveTo(LEAK.x + Math.sin(a) * sp * 0.6, LEAK.y - h, LEAK.x + Math.sin(a) * sp, LEAK.y + 12); ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(235,250,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(LEAK.x, LEAK.y + 4); ctx.lineTo(LEAK.x, LEAK.y - 54 - Math.sin(t * 8) * 6); ctx.stroke();
-    ctx.restore();
-  }
-
   const busDir = [1, 1];
   function drawBusEntity(e, t) {
     let riders = 0;
@@ -1669,7 +1647,6 @@ export function mountLobby(root, opts = {}) {
       }
     }
 
-    drawLeak(t, view);
 
     // lamp flame
     ctx.fillStyle = `rgba(255,190,60,${0.8 + Math.sin(t * 9) * 0.15})`;

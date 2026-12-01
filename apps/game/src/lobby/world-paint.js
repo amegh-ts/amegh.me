@@ -8,7 +8,7 @@
 
 import {
   WORLD, SPAWN, ZONES, PATHS, TREES, WATER, RIVERS, ARCHES, BRIDGES, PADDY, STALLS, BOATS, SIGNS, VIEWPOINT, PLAZA_R,
-  blocked, coastX, sandWidth, onSand, elevation, waterDist, riverWidth, PITCH, WORKS, POTHOLES, LEAK, TEMPLE_GROUND, STALL_NAMES, GRAVEYARD, GRAVES, hash01,
+  blocked, coastX, sandWidth, onSand, elevation, waterDist, riverWidth, PITCH, TEMPLE_GROUND, STALL_NAMES, GRAVEYARD, GRAVES, hash01,
 } from './room-core.js';
 
 const T = 512;
@@ -653,45 +653,6 @@ function drawTnT(g, z) {
 }
 
 // ---- Kerala Water Authority works: a burst pipe, a trench, barriers, potholes ---------------------
-function drawPothole(g, h) {
-  g.fillStyle = 'rgba(60,45,25,.35)'; g.beginPath(); g.ellipse(h.x, h.y + 2, h.r + 4, h.r * 0.55 + 3, 0, 0, 7); g.fill();
-  g.fillStyle = '#4b3c28'; g.beginPath(); g.ellipse(h.x, h.y, h.r, h.r * 0.5, 0, 0, 7); g.fill();
-  g.fillStyle = vgrad(g, h.y - h.r * 0.4, h.y + h.r * 0.4, '#6fb5ba', '#3d8892'); g.beginPath(); g.ellipse(h.x, h.y + 1, h.r * 0.8, h.r * 0.36, 0, 0, 7); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(h.x - h.r * 0.25, h.y - h.r * 0.1, h.r * 0.25, h.r * 0.08, 0, 0, 7); g.fill();
-}
-
-function cone(g, x, y) {
-  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x + 3, y + 3, 9, 3, 0, 0, 7); g.fill();
-  g.fillStyle = '#e8541c'; g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x - 2, y - 20); g.lineTo(x + 2, y - 20); g.lineTo(x + 7, y); g.closePath(); g.fill();
-  g.fillStyle = '#fff'; g.fillRect(x - 5, y - 11, 10, 3.5);
-  g.fillStyle = '#3a3a3a'; g.fillRect(x - 9, y - 1, 18, 3);
-}
-
-function drawWorks(g) {
-  const [tr, , bw, be] = WORKS, mx = tr.x + tr.w / 2;
-  // soaked road around the leak
-  g.fillStyle = 'rgba(40,70,80,.22)'; g.beginPath(); g.ellipse(mx + 10, LEAK.y + 22, 120, 34, -0.04, 0, 7); g.fill();
-  // trench with its spoil heaps
-  g.fillStyle = '#7a5d3a'; g.beginPath(); g.ellipse(tr.x - 8, tr.y + 6, 16, 11, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(tr.x + tr.w + 14, tr.y + 24, 20, 12, 0, 0, 7); g.fill();
-  g.fillStyle = '#9a7a52'; g.beginPath(); g.ellipse(tr.x - 8, tr.y + 2, 12, 7, 0, 0, 7); g.fill();
-  g.fillStyle = '#2c2218'; rr(g, tr.x, tr.y, tr.w, tr.h, 3); g.fill();
-  g.fillStyle = vgrad(g, tr.y + 6, tr.y + tr.h, '#4b8f98', '#2a5560'); rr(g, tr.x + 4, tr.y + 8, tr.w - 8, tr.h - 12, 2); g.fill();
-  g.strokeStyle = '#8a6b3a'; g.lineWidth = 3; g.strokeRect(tr.x, tr.y, tr.w, tr.h);
-  // the pipe, broken in the middle
-  g.fillStyle = vgrad(g, tr.y + 10, tr.y + 24, '#7d8a96', '#4c5662');
-  rr(g, tr.x + 4, tr.y + 12, 46, 11, 4); g.fill(); rr(g, tr.x + tr.w - 50, tr.y + 12, 46, 11, 4); g.fill();
-  g.fillStyle = '#2a3038'; g.beginPath(); g.moveTo(tr.x + 50, tr.y + 12); g.lineTo(tr.x + 54, tr.y + 17); g.lineTo(tr.x + 50, tr.y + 22); g.fill(); g.beginPath(); g.moveTo(tr.x + tr.w - 50, tr.y + 12); g.lineTo(tr.x + tr.w - 55, tr.y + 17); g.lineTo(tr.x + tr.w - 50, tr.y + 22); g.fill();
-  // barriers across the road, striped red and white
-  for (const b of [bw, be]) {
-    g.fillStyle = '#3a3a3a'; g.fillRect(b.x, b.y, 3, b.h); g.fillRect(b.x + 5, b.y, 3, b.h);
-    for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#fff' : '#d92d20'; g.fillRect(b.x - 6, b.y + 6 + k * 12, 20, 8); }
-  }
-  for (const [cx, cy] of [[tr.x - 40, tr.y - 8], [tr.x - 40, tr.y + 44], [tr.x + tr.w + 40, tr.y - 8], [tr.x + tr.w + 40, tr.y + 44]]) cone(g, cx, cy);
-  // KWA warning sign
-  g.fillStyle = '#3a4150'; g.fillRect(tr.x + 18, tr.y - 38, 3, 40);
-  g.fillStyle = '#1f6fd0'; rr(g, tr.x + 4, tr.y - 60, 38, 24, 4); g.fill(); g.fillStyle = '#fff'; g.font = `700 12px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KWA', tr.x + 23, tr.y - 48);
-}
-
 // The JCB, side view facing left, ground line at y = 0. The digging arm swings over the trench with t.
 export function drawJcb(g, t) {
   const dig = Math.sin(t * 1.6) * 0.5 + 0.5; // 0 raised, 1 in the trench
@@ -888,10 +849,11 @@ function drawTempleTop(g) {
 // w is a work from roadworkSlot(): its x, y and the road's angle there. fade 0..1 as the crew arrives and packs up.
 export function drawRoadworkGround(g, t, w, fade = 1) {
   g.save(); g.translate(w.x, w.y); g.rotate(w.ang); g.globalAlpha = fade;
-  if (w.kind === 'dig') {
+  if (w.kind === 'dig' || w.kind === 'leak') {
     g.fillStyle = 'rgba(70,45,25,.35)'; rr(g, -44, -20, 88, 40, 8); g.fill(); // broken road edge
     g.fillStyle = vgrad(g, -14, 14, '#3a2616', '#241508'); rr(g, -36, -13, 72, 26, 5); g.fill();
     g.fillStyle = 'rgba(120,180,210,.55)'; g.beginPath(); g.ellipse(-8, 4, 18, 4, 0, 0, 7); g.fill(); // water seeping in
+    if (w.kind === 'leak') { g.fillStyle = 'rgba(110,170,205,.4)'; g.beginPath(); g.ellipse(0, 2, 70, 24, 0, 0, 7); g.fill(); }
     g.fillStyle = '#8a6a44'; for (const [mx, my] of [[-30, -17], [-6, -19], [20, -17], [30, 17], [-18, 18]]) { g.beginPath(); g.ellipse(mx, my, 9, 4.5, 0, 0, 7); g.fill(); } // heaped soil
   } else {
     g.fillStyle = '#1d1d22'; for (const [px, py, pw, ph] of [[-30, -10, 26, 16], [4, 8, 30, 18], [-8, -18, 18, 10]]) { rr(g, px, py, pw, ph, 6); g.fill(); } // fresh tar patches
@@ -927,8 +889,8 @@ export function drawRoadworkProps(g, t, w, fade = 1) {
   }
   { const [bx, by] = at(0, -58);
     g.fillStyle = '#6a4a2a'; g.fillRect(bx - 14, by - 4, 3, 18); g.fillRect(bx + 11, by - 4, 3, 18);
-    g.fillStyle = '#f7c418'; rr(g, bx - 22, by - 24, 44, 24, 3); g.fill(); g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5; rr(g, bx - 22, by - 24, 44, 24, 3); g.stroke();
-    g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 9px ${FONT}`; g.fillText('PWD', bx, by - 17); g.font = `700 6.5px ${FONT}`; g.fillText('ROAD WORK', bx, by - 8); }
+    const leak = w.kind === 'leak'; g.fillStyle = leak ? '#2f6fd0' : '#f7c418'; rr(g, bx - 22, by - 24, 44, 24, 3); g.fill(); g.strokeStyle = leak ? '#ffffff' : '#1a1a1a'; g.lineWidth = 1.5; rr(g, bx - 22, by - 24, 44, 24, 3); g.stroke();
+    g.fillStyle = leak ? '#ffffff' : '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 9px ${FONT}`; g.fillText(leak ? 'KWA' : 'PWD', bx, by - 17); g.font = `700 6.5px ${FONT}`; g.fillText(leak ? 'BURST PIPE' : 'ROAD WORK', bx, by - 8); }
   // the worker: a vest, a yellow helmet and a shovel that goes up and down
   { const [wx, wy] = at(w.kind === 'dig' ? -4 : 10, 32), dig = Math.sin(t * 3.2);
     g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(wx, wy + 2, 9, 3, 0, 0, 7); g.fill();
@@ -938,7 +900,20 @@ export function drawRoadworkProps(g, t, w, fade = 1) {
     g.fillStyle = '#f7c418'; g.beginPath(); g.arc(wx, wy - 35, 6, Math.PI, 0); g.fill(); g.fillRect(wx - 7.5, wy - 35, 15, 2);
     g.strokeStyle = '#6a4a2a'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(wx + 6, wy - 22 + dig * 3); g.lineTo(wx + 15, wy - 2 - dig * 5); g.stroke();
     g.fillStyle = '#9aa0ab'; g.beginPath(); g.ellipse(wx + 16, wy - dig * 5, 4.4, 3, 0.4, 0, 7); g.fill(); }
-  if (w.kind === 'dig') {
+  if (w.kind === 'leak') {
+    // the burst pipe: a jet and ripples spreading on the road
+    const [lx, ly] = at(0, 0);
+    g.strokeStyle = 'rgba(200,235,245,.65)'; g.lineWidth = 1.6;
+    for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k / 3) % 1; g.globalAlpha = fade * (1 - q); g.beginPath(); g.ellipse(lx + 6, ly + 14, 14 + q * 70, 5 + q * 20, 0, 0, 7); g.stroke(); }
+    g.globalAlpha = fade; g.lineCap = 'round';
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 10 - 0.5) * 1.5, h = 52 + Math.sin(t * 7 + k * 1.7) * 12, sp = 26 + (k % 3) * 8;
+      g.strokeStyle = `rgba(215,240,250,${0.55 + 0.3 * Math.sin(t * 9 + k)})`; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(lx, ly + 4); g.quadraticCurveTo(lx + Math.sin(a) * sp * 0.6, ly - h, lx + Math.sin(a) * sp, ly + 12); g.stroke();
+    }
+    g.strokeStyle = 'rgba(235,250,255,.9)'; g.lineWidth = 4; g.beginPath(); g.moveTo(lx, ly + 4); g.lineTo(lx, ly - 50 - Math.sin(t * 8) * 6); g.stroke();
+  }
+  if (w.kind === 'dig' || w.kind === 'leak') {
     const [jx, jy] = at(0, -88);
     g.save(); g.translate(jx, jy + 20); g.scale(0.72, 0.72); drawJcb(g, t); g.restore();
   } else {
@@ -1695,8 +1670,6 @@ function paintBottom(g, t, rng) {
   road(78, 'rgba(60,45,20,.2)'); road(72, '#b99a62'); road(64, '#d6c08c'); road(52, '#e7d5a8');
   for (let i = 0; i < 110; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.fillStyle = rng() < 0.5 ? 'rgba(150,120,70,.22)' : 'rgba(255,245,210,.3)'; g.fillRect(x, y, 2 + rng() * 2, 2); }
   for (const b of BRIDGES) if (hit(b.x - 14, b.y - 14, b.w + 28, b.h + 28, t)) drawBridge(g, b);
-  for (const h of POTHOLES) if (hit(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, t)) drawPothole(g, h);
-  if (hit(WORKS[0].x - 60, WORKS[0].y - 60, 260, 160, t)) drawWorks(g);
   if (hit(PITCH.x - 10, PITCH.y - 10, PITCH.w + 20, PITCH.h + 20, t)) drawPitch(g);
   if (hit(GRAVEYARD.x - 20, GRAVEYARD.y - 20, GRAVEYARD.w + 40, GRAVEYARD.h + 50, t)) drawGraveyard(g);
   if (hit(TEMPLE_GROUND.x - 20, TEMPLE_GROUND.y - 110, TEMPLE_GROUND.w + 40, TEMPLE_GROUND.h + 130, t)) drawTempleGround(g);
