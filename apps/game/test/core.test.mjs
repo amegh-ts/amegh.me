@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 import { createStorage } from '../worker/storage.js';
 let now = 1000;
@@ -448,6 +448,10 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   assert(room.players.get(o).admin, 'the owner, from another address, gets in straight away');
   clk += 700_000; room.handle(evil, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(room.players.get(evil).admin, 'and the wait ends (the right token works again after it)');
+  // rate limits are kept per address: IPv6 by its /64, and never by something the client chose
+  assert.equal(rateKey('203.0.113.7'), '203.0.113.7'); assert.equal(rateKey(''), 'noip'); assert.equal(rateKey(undefined), 'noip');
+  assert.equal(rateKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), rateKey('2001:DB8:1:2::9'), 'addresses in one /64 share a limit');
+  assert.notEqual(rateKey('2001:db8:1:2::1'), rateKey('2001:db8:1:3::1'), 'another /64 has its own');
   // a secret under 12 characters is refused for the in-game panel
   const weak = new RoomCore(memoryStorage(), { now: () => clk, adminToken: 'short' }); await weak.load();
   const wid = weak.connect({ send() {}, close() {} }); weak.handle(wid, { t: 'hello', name: 'W', color: 0 }); await flush();

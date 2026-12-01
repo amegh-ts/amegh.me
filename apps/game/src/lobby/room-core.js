@@ -854,6 +854,17 @@ export function shopAt(x, y) {
 }
 export function buffActive(p, k, now) { return (p.buffs?.[k] || 0) > now; }
 
+// The address a rate limit is kept for: an IPv4 address as it is, an IPv6 address by its /64 (one household or one host can hold
+// billions of them), and one shared bucket when the Worker gave none, never a value the client chose.
+export function rateKey(ip) {
+  const a = String(ip || '').trim().toLowerCase();
+  if (!a) return 'noip';
+  if (!a.includes(':')) return a;
+  const [head, tail = ''] = a.split('::'), h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const full = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return full.slice(0, 4).map((g) => g.padStart(4, '0')).join(':') + '::/64';
+}
+
 export class RoomCore {
   constructor(storage, opts = {}) {
     this.storage = storage || memoryStorage();
@@ -1139,21 +1150,26 @@ export class RoomCore {
       if (p.admin) return send({ ok: true, st: this.settings });
       // The limit is kept per connecting address (the Worker passes it in; a client cannot choose it), falling back to the device or
       // connection when there is none. One address cannot slow anyone else down, and the wrong-try list is capped in size.
-      const key = p.ip || p.device || p.id;
+      const key = rateKey(p.ip);
       if (this.adminOpen) p.admin = true;
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
       else if (typeof msg.token === 'string' && msg.token && this.adminToken.length >= 12) { // a short secret is too guessable: use 12+ characters
+        // Entries expire by age, never by being pushed out: when the table is full of recent offenders, new addresses wait.
+        if (this.adminTries.size >= 2000) for (const [k, r] of this.adminTries) if (!r.fails.some((t) => now - t < 3_600_000)) this.adminTries.delete(k);
         let rec = this.adminTries.get(key);
-        if (!rec) { rec = { fails: [], last: 0 }; this.adminTries.set(key, rec); if (this.adminTries.size > 2000) this.adminTries.delete(this.adminTries.keys().next().value); }
+        if (!rec) { if (this.adminTries.size >= 2000) return send({ ok: false, need: 'token', wait: true }); rec = { fails: [], last: 0 }; this.adminTries.set(key, rec); }
         rec.fails = rec.fails.filter((t) => now - t < 3_600_000);
-        // 5 wrong tries in an hour, then one try per 10 s, doubling for every 2 more wrong tries, up to 10 minutes.
+        // Per address: 5 wrong tries in an hour, then one try per 10 s, doubling for every 2 more wrong tries, up to 10 minutes.
         const n = rec.fails.length, delay = n < 5 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor((n - 5) / 2));
-        if (delay > 0 && now - rec.last < delay) { if (rec.fails.length < 60) rec.fails.push(now); return send({ ok: false, need: 'token', wait: true }); }
-        rec.last = now;
+        // Room-wide, as a backstop against an attack spread over many addresses: past 200 wrong tries in an hour, one try per 10 s.
+        this.adminFailLog = (this.adminFailLog || []).filter((t) => now - t < 3_600_000);
+        const crowd = this.adminFailLog.length >= 200 && now - (this.adminLastTry || 0) < 10_000;
+        if ((delay > 0 && now - rec.last < delay) || crowd) { if (rec.fails.length < 60) rec.fails.push(now); return send({ ok: false, need: 'token', wait: true }); }
+        rec.last = now; this.adminLastTry = now;
         const want = this.adminToken, got = msg.token.slice(0, 256);
         let diff = want.length ^ got.length; // compare over the longer of the two so the length is not leaked by timing
         for (let i = 0; i < Math.max(want.length, got.length); i++) diff |= (want.charCodeAt(i) || 0) ^ (got.charCodeAt(i) || 0);
-        if (diff !== 0 && rec.fails.length < 60) rec.fails.push(now);
+        if (diff !== 0) { if (rec.fails.length < 60) rec.fails.push(now); if (this.adminFailLog.length < 1000) this.adminFailLog.push(now); }
         if (diff === 0) {
           p.admin = true; rec.fails = [];
           if (p.device) this.storage.put('admin:' + p.device, 1);
