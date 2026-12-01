@@ -383,7 +383,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
 // shops: spend coins for a boost, server-checked
 {
   let clk = 9_000_000;
-  const room = new RoomCore(null, { now: () => clk, adminToken: 'sesame' });
+  const room = new RoomCore(null, { now: () => clk, adminToken: 'open-sesame-open-1234' });
   await room.load();
   const out = [];
   const id = room.connect({ send: (m) => out.push(m), close() {} });
@@ -412,7 +412,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
 {
   let clk = 9_500_000;
   const store = memoryStorage();
-  const room = new RoomCore(store, { now: () => clk, adminToken: 'sesame' });
+  const room = new RoomCore(store, { now: () => clk, adminToken: 'open-sesame-open-1234' });
   await room.load();
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const dev = 'c'.repeat(32);
@@ -422,7 +422,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   assert(room.weather.kind !== 'storm' && !x.out.some((m) => m.t === 'admin'), 'no token, no answer, no effect');
   room.handle(x.id, { t: 'admin', a: 'auth', token: 'wrong' }); await flush();
   assert(x.out.find((m) => m.t === 'admin')?.ok === false && !x.p.admin, 'wrong token fails');
-  room.handle(x.id, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  room.handle(x.id, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(x.p.admin, 'right token works');
   room.handle(x.id, { t: 'admin', a: 'weather', kind: 'storm' });
   assert.equal(room.weather.kind, 'storm'); room.setWeather({ kind: 'clear' });
@@ -436,15 +436,22 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   // a stranger cannot guess forever
   const z = room.connect({ send() {}, close() {} }); room.handle(z, { t: 'hello', name: 'Z', color: 0, device: 'd'.repeat(32) }); await flush();
   for (let i = 0; i < 7; i++) room.handle(z, { t: 'admin', a: 'auth', token: 'guess' + i });
-  room.handle(z, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  room.handle(z, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(!room.players.get(z).admin, 'too many tries are refused');
   // a flood of wrong tries from many made-up devices slows guessing but does not lock the owner out for good
   for (let i = 0; i < 20; i++) { const f = room.connect({ send() {}, close() {} }); room.handle(f, { t: 'hello', name: 'F' + i, color: 0, device: ('e' + i).padEnd(32, 'e') }); await flush(); room.handle(f, { t: 'admin', a: 'auth', token: 'nope' + i }); clk += 100; }
   const o = room.connect({ send() {}, close() {} }); room.handle(o, { t: 'hello', name: 'Owner', color: 0, device: 'f'.repeat(32) }); await flush();
-  room.handle(o, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(!room.players.get(o).admin, 'during the slow-down a try right away is refused');
-  clk += 11_000; room.handle(o, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
-  assert(room.players.get(o).admin, 'the owner gets in a few seconds later');
+  clk += 11_000; room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
+  assert(!room.players.get(o).admin, 'the wait grows with the number of wrong tries');
+  clk += 600_000; room.handle(o, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
+  assert(room.players.get(o).admin, 'but the owner does get in after the wait');
+  // a secret under 12 characters is refused for the in-game panel
+  const weak = new RoomCore(memoryStorage(), { now: () => clk, adminToken: 'short' }); await weak.load();
+  const wid = weak.connect({ send() {}, close() {} }); weak.handle(wid, { t: 'hello', name: 'W', color: 0 }); await flush();
+  weak.handle(wid, { t: 'admin', a: 'auth', token: 'short' }); await flush();
+  assert(!weak.players.get(wid).admin, 'a short token is not accepted');
 }
 // PWD road works on the bus route: the same everywhere, buses wait for them and never jump
 {

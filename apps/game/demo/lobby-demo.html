@@ -1152,14 +1152,16 @@ class RoomCore {
       const key = p.device || p.id;
       if (this.adminOpen) p.admin = true;
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
-      else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
+      else if (typeof msg.token === 'string' && msg.token && this.adminToken.length >= 12) { // a short secret is too guessable: use 12+ characters
         // Device and connection ids are chosen by the client, so a per-id limit alone can be dodged by making new ones.
         // After many wrong tries room-wide everyone is slowed to one try per 10 s; a remembered device is not affected.
-        this.adminFails = (this.adminFails || []).filter((t) => now - t < 10 * 60_000);
+        this.adminFails = (this.adminFails || []).filter((t) => now - t < 3_600_000);
         const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
-        // After many wrong tries room-wide, slow everyone to one try per 10 s: guessing stays hopeless, but the owner is never locked out.
-        const slow = this.adminFails.length >= 12 && now - (this.adminLastTry || 0) < 10_000;
-        if (tries.length >= 5 || slow) return send({ ok: false, need: 'token', wait: true });
+        // After 12 wrong tries room-wide in an hour, everyone is slowed to one try per 10 s, and the wait doubles for every 3 more
+        // wrong tries (up to 10 minutes). Guessing gets hopeless, yet the owner can still get in, and a remembered device never needs it.
+        const over = this.adminFails.length - 12, delay = over < 0 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor(over / 3));
+        const slow = delay > 0 && now - (this.adminLastTry || 0) < delay;
+        if (tries.length >= 5 || slow) { if (slow) this.adminFails.push(now); return send({ ok: false, need: 'token', wait: true }); } // hammering during the wait makes it longer
         this.adminLastTry = now;
         tries.push(now); this.adminTries.set(key, tries);
         const want = this.adminToken, got = msg.token.slice(0, 256);
