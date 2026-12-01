@@ -90,6 +90,18 @@ Your coins and look are remembered next time. The browser keeps a random device 
 - **Kids' football** on the beach sand (no sign, just the game: two teams and a ball), and **T nd T**, a red-fronted shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
 - Info boards (Kozhikode food, water works) only state facts from sources.
 
+## Player data (Cloudflare D1)
+
+Profiles (name, look, coins, wallet, boosts) are stored per device, under a salted hash of the browser's random device id. With a D1 database bound as `DB` they go to D1; without it they stay in the Durable Object's own storage, so nothing breaks before it exists. To turn it on:
+
+```bash
+pnpm wrangler d1 create amegh-lobby
+# add the "d1_databases" block shown in wrangler.jsonc, with the database_id the command prints
+pnpm wrangler d1 migrations apply amegh-lobby --remote
+```
+
+Profiles saved before D1 was bound are read from the old storage and copied across the first time each device returns. If D1 is unreachable the Worker falls back to the Durable Object storage rather than failing the join.
+
 ## Shops and boosts
 
 Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:

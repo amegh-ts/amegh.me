@@ -1,6 +1,7 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
 import { roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
+import { createStorage } from '../worker/storage.js';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
 await core.load();
@@ -477,5 +478,27 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   assert(night > day * 2 && night > 100, 'ghosts are much more likely at night');
   for (let s = 0; s < 7200; s += 7) for (const g of ghostsAt(now + s * 1000, 1)) assert(g.p >= 0 && g.p <= 1 && GRAVES.some((q) => q.x === g.x && q.y === g.y), 'a ghost rises from a grave');
   assert(GRAVES.length > 10 && GRAVES.every((q) => q.x > GRAVEYARD.x && q.x < GRAVEYARD.x + GRAVEYARD.w && q.y > GRAVEYARD.y && q.y < GRAVEYARD.y + GRAVEYARD.h), 'graves lie inside the churchyard wall');
+}
+// D1 storage for profiles: used when bound, falls back to the room storage, moves old profiles across
+{
+  const rows = new Map(); let fail = false;
+  const db = { prepare: (sql) => ({ bind: (...a) => ({
+    run: async () => { if (fail) throw new Error('d1 down'); if (sql.startsWith('INSERT')) rows.set(a[0], a[1]); else if (sql.startsWith('DELETE')) rows.delete(a[0]); },
+    first: async () => { if (fail) throw new Error('d1 down'); return rows.has(a[0]) ? { data: rows.get(a[0]) } : null; },
+  }), run: async () => {} }) };
+  const room = new Map(), doStore = { get: async (k) => room.get(k), put: async (k, v) => { room.set(k, v); }, delete: async (k) => { room.delete(k); } };
+  const quiet = { error() {} };
+  const st = createStorage(doStore, db, quiet);
+  await st.put('p:abc', { score: 5 }); await st.put('guestbook', [1]);
+  assert.deepEqual(await st.get('p:abc'), { score: 5 }, 'a profile comes back from D1');
+  assert(rows.has('abc') && !room.has('p:abc'), 'profiles are in D1, not the room storage');
+  assert(room.has('guestbook') && !rows.has('guestbook'), 'other data stays in the room storage');
+  room.set('p:old', { score: 9 });
+  assert.deepEqual(await st.get('p:old'), { score: 9 }, 'a profile saved before D1 still loads');
+  await new Promise((r) => setTimeout(r, 0)); assert(rows.has('old'), 'and is moved into D1');
+  await st.delete('p:abc'); assert(!rows.has('abc') && (await st.get('p:abc')) === undefined, 'delete removes it');
+  fail = true; await st.put('p:down', { score: 1 }); assert.deepEqual(await st.get('p:down'), { score: 1 }, 'if D1 is down, the room storage takes over');
+  const plain = createStorage(doStore, undefined, quiet); await plain.put('p:x', { score: 2 });
+  assert(room.has('p:x'), 'with no D1 bound everything stays in the room storage');
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');

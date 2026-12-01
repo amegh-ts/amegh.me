@@ -7,6 +7,7 @@
 //   GET    /lobby/stats           { online } for a "N people in the lobby" badge
 //   DELETE /lobby/guestbook/:id   remove a guestbook note (Authorization: Bearer ADMIN_TOKEN)
 
+import { createStorage } from './storage.js';
 import { RoomCore, weatherFromOpenMeteo, DEVICE_RE } from '../src/lobby/room-core.js';
 
 const MAX_MSG_BYTES = 1024;
@@ -60,11 +61,12 @@ export class Lobby {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.core = new RoomCore({
+    // player profiles go to D1 when env.DB is bound, everything else stays in this Durable Object
+    this.core = new RoomCore(createStorage({
       get: (k) => ctx.storage.get(k),
       put: (k, v) => ctx.storage.put(k, v),
       delete: (k) => ctx.storage.delete(k),
-    }, { adminToken: env.GAME_ADMIN_TOKEN || env.ADMIN_TOKEN });
+    }, env.DB), { adminToken: env.GAME_ADMIN_TOKEN || env.ADMIN_TOKEN });
     this.timer = null;
     this.weatherAt = 0;
     ctx.blockConcurrencyWhile(() => this.core.load());
