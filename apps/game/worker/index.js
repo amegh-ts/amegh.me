@@ -7,9 +7,13 @@
 //   GET    /lobby/stats           { online } for a "N people in the lobby" badge
 //   DELETE /lobby/guestbook/:id   remove a guestbook note (Authorization: Bearer ADMIN_TOKEN)
 
-import { RoomCore } from '../src/lobby/room-core.js';
+import { RoomCore, weatherFromOpenMeteo } from '../src/lobby/room-core.js';
 
 const MAX_MSG_BYTES = 1024;
+// Live weather for Kozhikode, asked of Open-Meteo (free, no key) at most every 10 minutes while someone is here.
+// Only the city's coordinates are sent; nothing about visitors.
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=11.2588&longitude=75.7804&current=temperature_2m,precipitation,weather_code,cloud_cover&timezone=Asia%2FKolkata';
+const WEATHER_EVERY_MS = 10 * 60 * 1000;
 
 function allowedOrigin(req, env) {
   const origin = req.headers.get('Origin');
@@ -55,6 +59,7 @@ export class Lobby {
       put: (k, v) => ctx.storage.put(k, v),
     });
     this.timer = null;
+    this.weatherAt = 0;
     ctx.blockConcurrencyWhile(() => this.core.load());
   }
 
@@ -62,8 +67,21 @@ export class Lobby {
     if (this.timer) return;
     this.timer = setInterval(() => {
       this.core.tick();
+      if (Date.now() - this.weatherAt > WEATHER_EVERY_MS) this.refreshWeather();
       if (this.core.players.size === 0) { clearInterval(this.timer); this.timer = null; }
     }, 100);
+  }
+
+  async refreshWeather() {
+    this.weatherAt = Date.now();
+    try {
+      const res = await fetch(WEATHER_URL, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.current) this.core.setWeather(weatherFromOpenMeteo(json.current));
+    } catch {
+      // keep the last known weather; try again on the next interval
+    }
   }
 
   async fetch(req) {
