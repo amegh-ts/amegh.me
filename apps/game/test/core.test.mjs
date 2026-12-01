@@ -437,6 +437,13 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   for (let i = 0; i < 7; i++) room.handle(z, { t: 'admin', a: 'auth', token: 'guess' + i });
   room.handle(z, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
   assert(!room.players.get(z).admin, 'too many tries are refused');
+  // a flood of wrong tries from many made-up devices slows guessing but does not lock the owner out for good
+  for (let i = 0; i < 20; i++) { const f = room.connect({ send() {}, close() {} }); room.handle(f, { t: 'hello', name: 'F' + i, color: 0, device: ('e' + i).padEnd(32, 'e') }); await flush(); room.handle(f, { t: 'admin', a: 'auth', token: 'nope' + i }); clk += 100; }
+  const o = room.connect({ send() {}, close() {} }); room.handle(o, { t: 'hello', name: 'Owner', color: 0, device: 'f'.repeat(32) }); await flush();
+  room.handle(o, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  assert(!room.players.get(o).admin, 'during the slow-down a try right away is refused');
+  clk += 11_000; room.handle(o, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  assert(room.players.get(o).admin, 'the owner gets in a few seconds later');
 }
 // PWD road works on the bus route: the same everywhere, buses wait for them and never jump
 {

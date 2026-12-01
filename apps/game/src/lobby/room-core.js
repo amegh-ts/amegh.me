@@ -1142,10 +1142,13 @@ export class RoomCore {
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
       else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
         // Device and connection ids are chosen by the client, so a per-id limit alone can be dodged by making new ones.
-        // A room-wide cap on wrong tries holds regardless; the owner's remembered device is unaffected by it.
+        // After many wrong tries room-wide everyone is slowed to one try per 10 s; a remembered device is not affected.
         this.adminFails = (this.adminFails || []).filter((t) => now - t < 10 * 60_000);
         const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
-        if (tries.length >= 5 || this.adminFails.length >= 12) return send({ ok: false, need: 'token', wait: true });
+        // After many wrong tries room-wide, slow everyone to one try per 10 s: guessing stays hopeless, but the owner is never locked out.
+        const slow = this.adminFails.length >= 12 && now - (this.adminLastTry || 0) < 10_000;
+        if (tries.length >= 5 || slow) return send({ ok: false, need: 'token', wait: true });
+        this.adminLastTry = now;
         tries.push(now); this.adminTries.set(key, tries);
         const want = this.adminToken, got = msg.token.slice(0, 256);
         let diff = want.length ^ got.length; // compare over the longer of the two so the length is not leaked by timing
