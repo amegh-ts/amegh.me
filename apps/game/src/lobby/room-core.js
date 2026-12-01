@@ -1139,10 +1139,11 @@ export class RoomCore {
         // Entries expire by age, never by being pushed out: when the table is full of recent offenders, new addresses wait.
         if (this.adminTries.size >= 2000) for (const [k, r] of this.adminTries) if (!r.fails.some((t) => now - t < 3_600_000)) this.adminTries.delete(k);
         let rec = this.adminTries.get(key);
-        if (!rec) { const k2 = this.adminTries.size >= 2000 ? 'overflow' : key; rec = this.adminTries.get(k2) || { fails: [], last: 0 }; this.adminTries.set(k2, rec); } // a full table shares one bucket, so nobody is turned away outright
+        const shared = !rec && this.adminTries.size >= 2000; // a full table shares one strict bucket, so nobody is turned away outright
+        if (!rec) { const k2 = shared ? 'overflow' : key; rec = this.adminTries.get(k2) || { fails: [], last: 0 }; this.adminTries.set(k2, rec); }
         rec.fails = rec.fails.filter((t) => now - t < 3_600_000);
         // Per address: 5 wrong tries in an hour, then one try per 10 s, doubling for every 2 more wrong tries, up to 10 minutes.
-        const n = rec.fails.length, delay = n < 5 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor((n - 5) / 2));
+        const n = rec.fails.length, delay = Math.max(shared || key === 'overflow' ? 10_000 : 0, n < 5 ? 0 : Math.min(600_000, 10_000 * 2 ** Math.floor((n - 5) / 2)));
         // Room-wide, as a backstop against an attack spread over many addresses: past 200 wrong tries in an hour, one try per 10 s.
         this.adminFailLog = (this.adminFailLog || []).filter((t) => now - t < 3_600_000);
         const crowd = this.adminFailLog.length >= 200 && now - (this.adminLastTry || 0) < 10_000;
@@ -1153,7 +1154,7 @@ export class RoomCore {
         for (let i = 0; i < Math.max(want.length, got.length); i++) diff |= (want.charCodeAt(i) || 0) ^ (got.charCodeAt(i) || 0);
         if (diff !== 0) { if (rec.fails.length < 60) rec.fails.push(now); if (this.adminFailLog.length < 1000) this.adminFailLog.push(now); }
         if (diff === 0) {
-          p.admin = true; rec.fails = [];
+          p.admin = true; if (!shared && key !== 'overflow') rec.fails = []; // a success only clears that address's own record
           if (p.device) this.storage.put('admin:' + p.device, 1);
         }
       }
