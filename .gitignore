@@ -2,5 +2,8 @@
 .claude/
 .wrangler/
 .playwright-mcp/
+.dev.vars
 node_modules/
 dist/
+dist-ssr/
+.turbo/

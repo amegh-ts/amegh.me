@@ -20,33 +20,65 @@ jobs:
     name: Build and check site
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/site
     steps:
       - uses: actions/checkout@v5
 
+      - uses: pnpm/action-setup@v4 # version from packageManager
+
       - uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: npm
+          node-version-file: .nvmrc
+          cache: pnpm
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
-      - name: Syntax check build and check scripts
-        run: |
-          node --check vite.config.js
-          for f in site/*.js site/scripts/*.js scripts/*.mjs src/*.js; do node --check "$f"; done
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Syntax check scripts
+        run: for f in scripts/*.mjs; do node --check "$f"; done
 
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
       - name: Check SEO, structured data, links, sitemap and duplicate content
-        run: npm run check
+        run: pnpm run check
 
       - name: Build is reproducible
         run: |
           mv dist dist-first
-          npm run build
+          pnpm run build
           diff -r dist-first dist
+
+  lobby:
+    name: Test and build lobby
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/lobby
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4 # version from packageManager
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Room logic tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
 
   rules:
     name: Repository rules

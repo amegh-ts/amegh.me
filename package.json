@@ -2,14 +2,20 @@
   "name": "amegh.me",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "check": "node scripts/check-site.mjs",
-    "check:live": "node scripts/check-live.mjs"
+    "dev": "turbo run dev --ui tui",
+    "dev:site": "pnpm --filter @amegh/site dev",
+    "dev:lobby": "pnpm --filter @amegh/lobby dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "turbo run typecheck test && pnpm --filter @amegh/site build && pnpm --filter @amegh/site check"
   },
   "devDependencies": {
-    "vite": "8.3.7"
-  }
+    "turbo": "2.11.11"
+  },
+  "packageManager": "pnpm@12.25.1"
 }

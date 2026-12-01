@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+
+# Packages allowed to run install scripts (pnpm blocks all others by default).
+allowBuilds:
+  esbuild: true
+  workerd: true

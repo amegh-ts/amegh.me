@@ -23,18 +23,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: pnpm/action-setup@v4 # version from packageManager
+
       - uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: npm
+          node-version-file: .nvmrc
+          cache: pnpm
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Build (to compare against what is live)
-        run: npm run build
+        working-directory: apps/site
+        run: pnpm run build
 
       - name: Wait for deploy and check amegh.me
+        working-directory: apps/site
         env:
           LIVE_WAIT_SECONDS: 600
-        run: npm run check:live
+        run: pnpm run check:live
