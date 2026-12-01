@@ -29,7 +29,7 @@ export const DISTRICTS = [
   { id: 'square', name: 'Mananchira Square', blurb: 'The tank, the temple and the guestbook', x: 1800, y: 1500, w: 1400, h: 1250 },
   { id: 'market', name: 'SM Street', blurb: 'Halwa, bakeries and cloth shops', x: 3200, y: 1500, w: 1500, h: 800 },
   { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 3200, y: 2300, w: 1500, h: 1000 },
-  { id: 'kuttichira', name: 'Kuttichira', blurb: 'The Mishkal Mosque and its tank', x: 1800, y: 2750, w: 1400, h: 550 },
+  { id: 'kuttichira', name: 'Kuttichira', blurb: 'The Mishkal Mosque and its tank', x: 1300, y: 2750, w: 1900, h: 550 },
   { id: 'beypore', name: 'Beypore', blurb: 'The Chaliyar river and the uru yard', x: 0, y: 3300, w: 4700, h: 700 },
   { id: 'hills', name: 'Western Ghats', blurb: 'Forested hills rising to the east', x: 4700, y: 0, w: 1300, h: 4000 },
 ];
@@ -41,19 +41,53 @@ const stand = (district, x, y) => ({
   accent: '#facc15', x: x - 36, y: y - 22, w: 72, h: 44, door: [x, y + 58],
 });
 
+// ---- roads ------------------------------------------------------------------------------------
+// Roads are polylines that bend and branch like real ones, not a grid. Beach Road follows the coast, Mavoor Road runs east
+// from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the
+// rest are short spurs off those (Elathur, the temple road, Project lane, Work street, Kuttichira, Beypore).
+const BEACH_ROAD = [[1280, 640], [1330, 1000], [1370, 1300], [1400, 1500], [1430, 1800], [1450, 1950], [1450, 2100], [1430, 2500], [1390, 2800], [1380, 2950], [1400, 3250], [1450, 3560], [1500, 3750], [1560, 3900]];
+export const ROADS = [
+  { id: 'beach', pts: BEACH_ROAD },
+  { id: 'mavoor', pts: [[1450, 1950], [3600, 1950], [3950, 1920], [4400, 1990], [4800, 1940], [5200, 1950]] },
+  { id: 'highway', pts: [[3600, 300], [3600, 3500]] },
+  { id: 'elathur', pts: [[1370, 1300], [1900, 1290], [2500, 1250], [3000, 1210], [3600, 1140]] },
+  { id: 'temple', pts: [[2470, 1950], [2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745], [3600, 2745]] },
+  { id: 'project', pts: [[3600, 700], [3870, 693], [4000, 690], [4450, 705], [4800, 740]] },
+  { id: 'project-doors', pts: [[3870, 650], [3870, 693]] }, { id: 'project-doors-2', pts: [[4450, 650], [4450, 705]] },
+  { id: 'work', pts: [[3600, 2900], [3920, 2925], [4000, 2930], [4400, 2915], [4520, 2915], [4650, 2935]] },
+  { id: 'work-doors', pts: [[3920, 2730], [3920, 2925]] }, { id: 'work-doors-2', pts: [[4520, 2730], [4520, 2915]] },
+  { id: 'kuttichira', pts: [[1380, 2950], [1650, 3000], [1800, 3040]] },
+  { id: 'beypore', pts: [[1450, 3560], [1700, 3585], [2040, 3600]] },
+];
+// Road segments [x1, y1, x2, y2]
+export const PATHS = ROADS.flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
+
+// The nearest point on a polyline to (hx, hy).
+function projectOnPolyline(pts, hx, hy) {
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((hx - x1) * dx + (hy - y1) * dy) / l)), px = x1 + dx * t, py = y1 + dy * t, d = Math.hypot(px - hx, py - hy);
+    if (!best || d < best.d) best = { d, x: px, y: py };
+  }
+  return best;
+}
+
+// The bus line: Beypore up Beach Road to the junction, along Mavoor Road to the highway, down the highway, out along Work street.
+export const BUS_ROUTE = [[1450, 3560], [1400, 3250], [1380, 2950], [1390, 2800], [1430, 2500], [1450, 2100], [1450, 1950], [3600, 1950], [3600, 2900], [3920, 2925], [4000, 2930], [4400, 2915]];
 // Bus stops sit on the route; the shelter is beside the road. side: w = west, n = north, e = east of the road.
 const BUS_STOPS_DEF = [
-  { id: 'bus-beypore', name: 'Beypore', x: 1450, y: 3440, side: 'w' },
-  { id: 'bus-beach', name: 'Kozhikode Beach', x: 1450, y: 2400, side: 'w' },
-  { id: 'bus-square', name: 'Mananchira Square', x: 1900, y: 1950, side: 'n' },
-  { id: 'bus-sm', name: 'SM Street', x: 3100, y: 1950, side: 'n' },
-  { id: 'bus-highway', name: 'Highway', x: 3600, y: 2400, side: 'e' },
-  { id: 'bus-work', name: 'Work street', x: 4300, y: 2900, side: 'n' },
-];
+  { id: 'bus-beypore', name: 'Beypore', hx: 1440, hy: 3500, side: 'w' },
+  { id: 'bus-beach', name: 'Kozhikode Beach', hx: 1430, hy: 2400, side: 'w' },
+  { id: 'bus-square', name: 'Mananchira Square', hx: 1900, hy: 1950, side: 'n' },
+  { id: 'bus-sm', name: 'SM Street', hx: 3100, hy: 1950, side: 'n' },
+  { id: 'bus-highway', name: 'Highway', hx: 3600, hy: 2400, side: 'e' },
+  { id: 'bus-work', name: 'Work street', hx: 4300, hy: 2920, side: 'n' },
+].map((h) => { const p = projectOnPolyline(BUS_ROUTE, h.hx, h.hy); return { id: h.id, name: h.name, x: Math.round(p.x), y: Math.round(p.y), side: h.side }; });
 function busShelter(b) {
   const w = 54, h = 34;
   const base = { id: b.id, kind: 'busstop', side: b.side, label: b.name + ' bus stop', accent: '#38bdf8', w, h };
-  if (b.side === 'w') return { ...base, x: b.x - 100, y: b.y - 34, door: [b.x - 50, b.y + 30] };
+  if (b.side === 'w') return { ...base, x: b.x - 112, y: b.y - 34, door: [b.x - 54, b.y + 30] };
   if (b.side === 'e') return { ...base, x: b.x + 46, y: b.y - 34, door: [b.x + 50, b.y + 30] };
   return { ...base, x: b.x - 27, y: b.y - 100, door: [b.x, b.y - 44] };
 }
@@ -69,20 +103,25 @@ export const ZONES = [
   { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 1980, y: 2150, w: 120, h: 80, door: [2040, 2270] },
   // Kozhikode landmarks. Small boards are info plaques; the others are buildings you can read about.
   { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 1800, y: 1560, w: 70, h: 34, door: [1835, 1622] },
-  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2480, y: 2062, w: 70, h: 34, door: [2515, 2124] },
+  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2540, y: 2112, w: 70, h: 34, door: [2575, 2174] },
   { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2580, y: 2440, w: 300, h: 200, door: [2730, 2680] },
   { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 1890, y: 2860, w: 300, h: 150, door: [2040, 3046] },
   { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 1240, y: 1700, w: 110, h: 110, door: [1295, 1852] },
+  { id: 'tnt', kind: 'landmark', label: 'T nd T', accent: '#dc2626', x: 4100, y: 1700, w: 280, h: 140, door: [4240, 1882] },
+  { id: 'football', kind: 'landmark', small: true, label: 'Football', accent: '#22c55e', x: 1060, y: 2130, w: 70, h: 34, door: [1095, 2192] },
+  { id: 'ulsavam', kind: 'landmark', small: true, label: 'Temple festival', accent: '#f59e0b', x: 2900, y: 2864, w: 70, h: 34, door: [2935, 2926] },
+  { id: 'foodstreet', kind: 'landmark', small: true, label: 'Kozhikode food', accent: '#f97316', x: 3250, y: 2110, w: 70, h: 34, door: [3285, 2172] },
+  { id: 'kwa', kind: 'landmark', small: true, label: 'Water works', accent: '#0ea5e9', x: 2620, y: 1136, w: 70, h: 34, door: [2655, 1204] },
   { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
   ...BUS_STOPS_DEF.map((b) => busShelter(b)),
-  stand('projects', 4780, 628),
-  stand('paddy', 2300, 1180),
-  stand('beach', 1366, 2200),
+  stand('projects', 4780, 650),
+  stand('paddy', 2000, 1215),
+  stand('beach', 1354, 2200),
   stand('square', 2270, 1878),
-  stand('market', 3780, 1878),
-  stand('kuttichira', 1834, 2730),
-  stand('beypore', 1834, 3440),
-  stand('work', 4050, 2828),
+  stand('market', 3780, 1870),
+  stand('kuttichira', 1560, 2915),
+  stand('beypore', 1520, 3440),
+  stand('work', 4050, 2860),
   stand('hills', 4950, 1878),
 ];
 export const STANDS = ZONES.filter((z) => z.kind === 'stand');
@@ -126,27 +165,37 @@ export const RIVERS = [
   { id: 'chaliyar', w: 170, pts: [[5300, 3490], [4800, 3690], [4200, 3640], [3600, 3800], [3000, 3740], [2400, 3830], [1800, 3760], [1300, 3820], [960, 3780]] },
 ];
 
+// How wide a river is at x: broad where it opens into the sea (an estuary), and a little irregular along its length.
+export function riverWidth(rv, x) {
+  const flare = Math.max(0, 1 - (x - 960) / 700);
+  return rv.w * (1 + 0.55 * flare * flare + 0.1 * Math.sin(x / 230 + rv.pts[0][0]));
+}
+
 // Pools with stone edges (solid): Mananchira Tank and the square tank at Mishkal Mosque.
 export const WATER = [
   { id: 'tank', x: 1950, y: 1480, w: 400, h: 220, r: 60 },
   { id: 'mishkal', x: 1960, y: 3080, w: 160, h: 100, r: 14 },
 ];
+// The paved temple ground (maidanam) in front of Thali Temple, where the pooram gathers. Walkable.
+export const TEMPLE_GROUND = { x: 2520, y: 2662, w: 1060, h: 176 };
+
+// Kids' football on the beach sand (decoration, not solid).
+export const PITCH = { x: 1040, y: 1940, w: 280, h: 170 };
+
+// Kerala Water Authority works on the Elathur road: a trench over a burst pipe, a JCB digging, barriers. Solid.
+export const WORKS = [
+  { id: 'trench', x: 2740, y: 1214, w: 120, h: 30 },
+  { id: 'jcb', x: 2770, y: 1272, w: 96, h: 56 },
+  { id: 'barrier-w', x: 2722, y: 1190, w: 8, h: 70 },
+  { id: 'barrier-e', x: 2870, y: 1190, w: 8, h: 70 },
+];
+export const LEAK = { x: 2800, y: 1229 }; // where the pipe has burst
+const elathurY = (x) => { const p = ROADS.find((r) => r.id === 'elathur').pts; for (let i = 1; i < p.length; i++) if (x <= p[i][0]) return p[i - 1][1] + ((x - p[i - 1][0]) / (p[i][0] - p[i - 1][0])) * (p[i][1] - p[i - 1][1]); return p.at(-1)[1]; };
+// Potholes on the road either side of the works
+export const POTHOLES = [[2580, -6, 18], [2640, 5, 13], [2690, -4, 21], [2930, 7, 15], [2990, -5, 19], [3050, 4, 12]].map(([x, o, r]) => ({ x, y: Math.round(elathurY(x) + o), r }));
+
 // SM Street gateway: two pillars either side of the east-west road.
 export const ARCHES = [{ x: 2540, y: 1950 }];
-
-// Road segments [x1, y1, x2, y2]
-export const PATHS = [
-  [1450, 600, 1450, 3900], // Beach Road, north to south along the coast
-  [1450, 1950, 5200, 1950], // Mananchira, SM Street and on east into the hills
-  [1750, 1950, 1750, 3600], // Kuttichira and Beypore road
-  [1750, 3600, 2040, 3600], // to the uru yard
-  [3600, 300, 3600, 3500], // highway
-  [1450, 1250, 3600, 1250], // paddy road beside the Korapuzha
-  [3600, 700, 4800, 700], // Project lane
-  [3870, 650, 3870, 700], [4450, 650, 4450, 700], // connectors to the project doors
-  [3600, 2900, 4800, 2900], // Work street
-  [3920, 2730, 3920, 2900], [4520, 2730, 4520, 2900], // connectors to the work doors
-];
 
 function segInter(a, b, c, d) {
   const dx1 = b[0] - a[0], dy1 = b[1] - a[1], dx2 = d[0] - c[0], dy2 = d[1] - c[1];
@@ -163,8 +212,8 @@ export const BRIDGES = (() => {
       for (let i = 1; i < rv.pts.length; i++) {
         const p = segInter([x1, y1], [x2, y2], rv.pts[i - 1], rv.pts[i]);
         if (!p) continue;
-        const half = rv.w / 2 + 40;
-        if (x1 === x2) out.push({ x: Math.round(p[0] - 34), y: Math.round(p[1] - half), w: 68, h: Math.round(half * 2) });
+        const half = riverWidth(rv, p[0]) / 2 + 40;
+        if (Math.abs(x2 - x1) <= Math.abs(y2 - y1)) out.push({ x: Math.round(p[0] - 34), y: Math.round(p[1] - half), w: 68, h: Math.round(half * 2) });
         else out.push({ x: Math.round(p[0] - half), y: Math.round(p[1] - 34), w: Math.round(half * 2), h: 68 });
       }
     }
@@ -175,7 +224,8 @@ export const BRIDGES = (() => {
 // Paddy plots (walkable, no trees), either side of the Korapuzha.
 export const PADDY = (() => {
   const out = [];
-  for (let i = 0; i < 6; i++) { out.push({ x: 1620 + i * 290, y: 1330, w: 250, h: 150 }); out.push({ x: 1700 + i * 290, y: 690, w: 250, h: 150 }); }
+  // north of the river only: the Elathur road and the tank lawn take the south bank
+  for (let i = 0; i < 6; i++) out.push({ x: 1700 + i * 290, y: 690, w: 250, h: 150 });
   return out;
 })();
 
@@ -194,7 +244,6 @@ export const BOATS = [{ x: 640, y: 900, a: 0.15 }, { x: 560, y: 1800, a: -0.1 },
 export const SIGNS = [
   // Direction boards stand in a quadrant of each junction, clear of the road lanes (about 36 px either side of a road centre line).
   { x: 1546, y: 1900, lines: ['↑ North', '→ Mananchira', '↓ Beypore'] },
-  { x: 1654, y: 1900, lines: ['→ SM Street', '↓ Kuttichira', '← Beach'] },
   { x: 3504, y: 1900, lines: ['↑ Project lane', '↓ Work street', '→ Western Ghats'] },
 ];
 
@@ -225,7 +274,7 @@ export function districtAt(x, y) {
 // Signed distance to the nearest water (negative inside): sea, rivers and the stone pools.
 export function waterDist(x, y) {
   let d = x - coastX(y);
-  for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) d = Math.min(d, distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) - rv.w / 2);
+  for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) d = Math.min(d, distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) - riverWidth(rv, (rv.pts[i - 1][0] + rv.pts[i][0]) / 2) / 2);
   for (const w of WATER) { const dx = Math.max(w.x - x, 0, x - (w.x + w.w)), dy = Math.max(w.y - y, 0, y - (w.y + w.h)); d = Math.min(d, Math.hypot(dx, dy) - (dx === 0 && dy === 0 ? 1 : 0)); }
   return d;
 }
@@ -235,7 +284,7 @@ export function waterDist(x, y) {
 export const ZONE_REACH = {
   oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
   guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
-  thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
+  tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
 };
 export function zoneBox(z) {
   if (z.kind === 'stand') { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; return { x: cx - 46, y: cy - 40, w: 92, h: 62 }; }
@@ -252,7 +301,9 @@ export function signBox(s) {
 }
 const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
 const TREE_AVOID = [
-  ...ZONES.map(zoneBox), ...SIGNS.map(signBox),
+  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH,
+  { x: 2520, y: 2540, w: 1080, h: 320 }, // the temple ground and the forecourt, where the pooram gathers
+  ...WORKS.map((w) => ({ x: w.x - 30, y: w.y - 30, w: w.w + 60, h: w.h + 60 })),
   ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
 ];
@@ -309,6 +360,7 @@ export const TREES = (() => {
 export const SOLIDS = [
   ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
   ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
+  ...WORKS.map(({ x, y, w, h }) => ({ x, y, w, h })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22, big: true }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22, big: true }]),
   ...TREES.map((t) => {
     const [w, h] = TREE_FOOT[t.kind];
@@ -340,7 +392,7 @@ export function blocked(x, y, r = PLAYER_R) {
   if (!onBridge(x, y)) {
     if (x < coastX(y) - 12 + r) return true;
     for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) {
-      if (distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) < rv.w / 2 - 12 + r) return true;
+      if (distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) < riverWidth(rv, (rv.pts[i - 1][0] + rv.pts[i][0]) / 2) / 2 - 12 + r) return true;
     }
   }
   for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
@@ -374,7 +426,6 @@ export function randomWalkable(rng = Math.random, margin = 30, around = null) {
 // Two buses run a line along the roads, back and forth, pausing at every stop. Their position is a pure function
 // of the clock, so the server and every client agree without sending positions.
 export const BUS_STOPS = BUS_STOPS_DEF.map((b) => ({ ...b }));
-export const BUS_ROUTE = [[1450, 3440], [1450, 1950], [3600, 1950], [3600, 2900], [4300, 2900]];
 export const BUS = { count: 2, speed: 240, dwell: 12 }; // px per second, seconds at each stop
 
 const ROUTE_SEGS = BUS_ROUTE.slice(1).map((p, i) => Math.hypot(p[0] - BUS_ROUTE[i][0], p[1] - BUS_ROUTE[i][1]));
@@ -423,6 +474,16 @@ export function busState(nowMs, i) {
   return { x: p.x, y: p.y, ang: p.ang, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
 }
 
+// The stop whose bus is standing within reach of a point (so walking up to the bus itself works, not only to the shelter).
+export const BUS_REACH = 120;
+export function busStopNear(x, y, nowMs) {
+  for (let b = 0; b < BUS.count; b++) {
+    const st = busState(nowMs, b);
+    if (st.state === 'dwell' && Math.hypot(st.x - x, st.y - y) < BUS_REACH) return ZONES.find((z) => z.id === BUS_STOPS[st.stop].id) || null;
+  }
+  return null;
+}
+
 // Upcoming buses at a stop, soonest first: [{ bus, inMs, dwelling, towards }].
 export function busSchedule(nowMs, stopIdx) {
   const out = [];
@@ -451,24 +512,94 @@ export function busArrival(nowMs, b, dest) {
   return null;
 }
 
-// ---- road routing (auto-rickshaw rides follow the roads) -------------------
-function segCross(a, b) {
-  const aH = a[1] === a[3], bH = b[1] === b[3];
-  if (aH === bH) return null;
-  const [h, v] = aH ? [a, b] : [b, a];
-  const x = v[0], y = h[1];
-  if (x < Math.min(h[0], h[2]) || x > Math.max(h[0], h[2])) return null;
-  if (y < Math.min(v[1], v[3]) || y > Math.max(v[1], v[3])) return null;
-  return [x, y];
+// ---- Pooram at Thali Temple --------------------------------------------------------------------
+// Every 15 minutes, for 5 minutes, the temple road in front of Thali Temple becomes a pooram: three caparisoned elephants and a
+// melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
+// walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
+export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3560, y: 2745 };
+export function pooramState(nowMs, force = false) {
+  const t = nowMs / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
+  const active = force || phase < POORAM.duration;
+  const into = force ? ((t % POORAM.duration) + POORAM.duration) % POORAM.duration : phase;
+  return { active, into, nextInMs: active ? 0 : (POORAM.period - phase) * 1000 };
 }
+// Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
+export const POORAM_CAST = [
+  { kind: 'flag', x: 2650, row: -46, dir: 1, k: 0, start: -50 },
+  { kind: 'flag', x: 3500, row: 46, dir: -1, k: 1, start: 3760 },
+  { kind: 'elephant', x: 2760, row: 0, dir: 1, k: 0, start: 2060 },
+  { kind: 'elephant', x: 3010, row: 0, dir: 1, k: 1, start: 2310 },
+  { kind: 'elephant', x: 3420, row: 0, dir: -1, k: 2, start: 3720 },
+  // the melam stands between the elephants, in two lines of four
+  ...Array.from({ length: 8 }, (_, i) => ({ kind: 'drummer', x: 3140 + (i >> 1) * 34, row: i % 2 ? 28 : -28, dir: 1, k: i, start: 2440 + (i >> 1) * 34 })),
+];
+// Where one of them is at `into` seconds: walking in, standing in place, or walking out.
+export function pooramAt(into, m) {
+  const f0 = into < POORAM.enter ? into / POORAM.enter : into > POORAM.duration - POORAM.enter ? (POORAM.duration - into) / POORAM.enter : 1;
+  const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f);
+  const walking = f > 0.001 && f < 0.999, going = Math.sign(m.x - m.start) || 1;
+  return {
+    x: m.x + (m.start - m.x) * (1 - e), y: POORAM.y + m.row, moving: walking,
+    dir: walking ? (into < POORAM.enter ? going : -going) : m.dir,
+  };
+}
+
+// ---- ATM robbery chase (a cartoon event) -------------------------------------------------------------
+// Every 5 minutes a thief grabs the cash at the Finance App ATM and runs down the roads. Police chase him; if a
+// player gets to him first and catches him they earn coins. Positions are a pure function of the clock, so the only thing the
+// server remembers is whether (and when) the thief was caught.
+export const CHASE = { period: 300, offset: 120, alarm: 6, thiefSpeed: 185, policeSpeed: 170, hold: 14, reward: 10, catchRange: 90 };
+const FIN = ZONES.find((z) => z.id === 'finance-app');
+export const ATM = { x: FIN.x + FIN.w + 47, y: FIN.y + FIN.h + 34 };
+export const CHASE_ROAD = [[4650, 722], [4450, 705], [4000, 690], [3870, 693], [3600, 700], [3600, 1950], [2300, 1950]];
+const CHASE_SEGS = CHASE_ROAD.slice(1).map((p, i) => Math.hypot(p[0] - CHASE_ROAD[i][0], p[1] - CHASE_ROAD[i][1]));
+const CHASE_LEN = CHASE_SEGS.reduce((a, b) => a + b, 0);
+const ATM_S = CHASE_SEGS[0] + Math.hypot(ATM.x - 4450, 693 - 705) * 0 + Math.hypot(4450 - ATM.x, (705 - 692.9)); // distance along the road to the point below the ATM
+const ATM_LEG = Math.hypot(ATM.x - ATM.x, 692.9 - ATM.y);
+export function walkRoad(dist) {
+  let d = Math.max(0, Math.min(CHASE_LEN, dist));
+  for (let i = 0; i < CHASE_SEGS.length; i++) {
+    if (d <= CHASE_SEGS[i] || i === CHASE_SEGS.length - 1) {
+      const a = CHASE_ROAD[i], b = CHASE_ROAD[i + 1], f = d / CHASE_SEGS[i];
+      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1 };
+    }
+    d -= CHASE_SEGS[i];
+  }
+}
+export function chaseState(nowMs) {
+  const per = CHASE.period * 1000, rel = nowMs - CHASE.offset * 1000, id = Math.floor(rel / per), t = (rel - id * per) / 1000;
+  return { id, t };
+}
+// Where everyone is. caughtT is the time (seconds into the event) a player caught him, or null.
+export function chaseActors(t, caughtT) {
+  const arrive = CHASE.alarm + (CHASE_LEN - ATM_S + ATM_LEG) / CHASE.thiefSpeed;
+  const end = caughtT != null ? caughtT : arrive;
+  const phase = t < CHASE.alarm ? 'alarm' : t < end ? 'run' : t < end + CHASE.hold ? 'held' : 'idle';
+  const tt = Math.min(t, end);
+  const run = Math.max(0, (tt - CHASE.alarm) * CHASE.thiefSpeed);
+  const sThief = run < ATM_LEG ? ATM_S : ATM_S + (run - ATM_LEG);
+  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1 } : { ...walkRoad(sThief), };
+  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; }
+  const police = [0, 1].map((k) => {
+    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 50, sThief - 30 - k * 26));
+    return { ...walkRoad(s), dir: walkRoad(s).dir };
+  });
+  return { phase, thief, police, arrive, state: caughtT != null ? 'caught' : phase === 'held' ? 'arrested' : phase };
+}
+
+// ---- road routing (auto-rickshaw rides follow the roads) -------------------
+// Roads that rickshaw rides may use: the water works close the stretch of the Elathur road they sit on.
+const DRIVEABLE = PATHS.filter(([x1, y1, x2, y2]) => {
+  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(len / 20));
+  return !WORKS.some((w) => { for (let k = 0; k <= n; k++) { const x = x1 + ((x2 - x1) * k) / n, y = y1 + ((y2 - y1) * k) / n; if (x > w.x - 40 && x < w.x + w.w + 40 && y > w.y - 50 && y < w.y + w.h + 70) return true; } return false; });
+});
 
 function nearestOnRoad(x, y) {
   let best = null;
-  PATHS.forEach(([x1, y1, x2, y2], i) => {
-    const px = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
-    const py = Math.max(Math.min(y1, y2), Math.min(Math.max(y1, y2), y));
-    const d = Math.hypot(px - x, py - y);
-    if (!best || d < best.d) best = { d, x: px, y: py, i };
+  DRIVEABLE.forEach(([x1, y1, x2, y2], i) => {
+    const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l));
+    const px = x1 + dx * t, py = y1 + dy * t, d = Math.hypot(px - x, py - y);
+    if (!best || d < best.d) best = { d, x: px, y: py, i, t };
   });
   return best;
 }
@@ -476,27 +607,29 @@ function nearestOnRoad(x, y) {
 // Polyline from a to b: straight onto the nearest road, along the roads, straight off again.
 export function routeBetween(a, b) {
   const A = nearestOnRoad(a[0], a[1]), B = nearestOnRoad(b[0], b[1]);
-  const lists = PATHS.map((sg) => [[sg[0], sg[1]], [sg[2], sg[3]]]);
-  for (let i = 0; i < PATHS.length; i++) for (let j = i + 1; j < PATHS.length; j++) {
-    const c = segCross(PATHS[i], PATHS[j]);
-    if (c) { lists[i].push(c); lists[j].push(c); }
+  // every segment gets its two ends, every crossing or junction with another segment, and the start and end points
+  const lists = DRIVEABLE.map((sg) => [[0, sg[0], sg[1]], [1, sg[2], sg[3]]]);
+  const along = (sg, x, y) => { const dx = sg[2] - sg[0], dy = sg[3] - sg[1]; return ((x - sg[0]) * dx + (y - sg[1]) * dy) / (dx * dx + dy * dy || 1); };
+  for (let i = 0; i < DRIVEABLE.length; i++) for (let j = i + 1; j < DRIVEABLE.length; j++) {
+    const c = segInter([DRIVEABLE[i][0], DRIVEABLE[i][1]], [DRIVEABLE[i][2], DRIVEABLE[i][3]], [DRIVEABLE[j][0], DRIVEABLE[j][1]], [DRIVEABLE[j][2], DRIVEABLE[j][3]]);
+    if (c) { lists[i].push([along(DRIVEABLE[i], c[0], c[1]), c[0], c[1]]); lists[j].push([along(DRIVEABLE[j], c[0], c[1]), c[0], c[1]]); }
   }
-  lists[A.i].push([A.x, A.y]); lists[B.i].push([B.x, B.y]);
-  const key = (p) => p[0] + ',' + p[1];
+  lists[A.i].push([A.t, A.x, A.y]); lists[B.i].push([B.t, B.x, B.y]);
+  const key = (p) => p[1].toFixed(1) + ',' + p[2].toFixed(1);
   const pos = new Map(), adj = new Map();
   const link = (p, q) => {
-    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const d = Math.hypot(p[1] - q[1], p[2] - q[2]);
     for (const [u, w] of [[p, q], [q, p]]) {
-      pos.set(key(u), u);
+      pos.set(key(u), [u[1], u[2]]);
       if (!adj.has(key(u))) adj.set(key(u), []);
       adj.get(key(u)).push([key(w), d]);
     }
   };
   for (const list of lists) {
-    list.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    list.sort((p, q) => p[0] - q[0]);
     for (let k = 1; k < list.length; k++) if (key(list[k - 1]) !== key(list[k])) link(list[k - 1], list[k]);
   }
-  const start = key([A.x, A.y]), goal = key([B.x, B.y]);
+  const start = key([0, A.x, A.y]), goal = key([0, B.x, B.y]);
   const dist = new Map([[start, 0]]), prev = new Map(), done = new Set();
   while (true) {
     let u = null;
@@ -580,12 +713,56 @@ export function cleanText(s, max) {
 
 export function memoryStorage() {
   const m = new Map();
-  return { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); } };
+  return { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
 }
+
+// A returning player is recognised by a random device ID the browser keeps (no password). The Worker stores only a hash of it.
+export const DEVICE_RE = /^[0-9a-f]{32,64}$/;
 
 // ---------------------------------------------------------------------------
 // Authoritative room. Transport-agnostic: each connection is { send(obj), close() }.
 // ---------------------------------------------------------------------------
+// ---- Shops and boosts --------------------------------------------------------------------------
+// Coins are spent here. Every shop sells a few things to eat or wear, and each gives a short boost.
+export const BUFFS = {
+  speed: { label: 'Quick feet', hint: 'Walk 35% faster', mul: 1.35 },
+  magnet: { label: 'Coin magnet', hint: 'Grab coins from further away', reach: 130 },
+  double: { label: 'Double coins', hint: 'Every coin counts twice' },
+};
+export const STALL_NAMES = ['Halwa', 'Bakery', 'Cloth', 'Spices', 'Halwa', 'Banana chips', 'Pathiri', 'Fruit', 'Biryani', 'Halwa', 'Sulaimani', 'Cloth', 'Sweets', 'Bakery', 'Halwa', 'Chips'];
+const it = (id, name, price, buff, secs, text) => ({ id, name, price, buff, secs, text });
+export const SHOPS = {
+  chai: { label: 'Sulaimani Kada', items: [it('sulaimani', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt'), it('pazham', 'Pazhampori', 4, 'magnet', 90, 'Banana fritter, hot from the pan'), it('unnak', 'Unnakkaya', 5, 'double', 45, 'Sweet plantain with coconut')] },
+  tnt: { label: 'T nd T', items: [it('shawaya', 'Shawaya plate', 8, 'speed', 120, 'Charcoal grilled, with khubz'), it('alfaham', 'Alfaham', 12, 'magnet', 150, 'Whole grilled chicken, mayo and all'), it('mojito', 'Mint mojito', 5, 'double', 60, 'Cold, with plenty of ice')] },
+  foodstreet: { label: 'Kozhikode food street', items: [it('biryani', 'Kozhikode biryani', 10, 'double', 120, 'Short-grain rice, slow dum'), it('pathiri', 'Pathiri and chicken', 6, 'speed', 75, 'Rice flatbread, spicy curry'), it('mutta', 'Muttamala', 4, 'magnet', 60, 'Sweet egg threads')] },
+  ulsavam: { label: 'Temple festival', items: [it('payasam', 'Palada payasam', 5, 'double', 60, 'Prasadam from the temple kitchen'), it('jilebi', 'Jilebi', 3, 'speed', 60, 'Sticky and bright orange'), it('mala', 'Jasmine garland', 6, 'magnet', 90, 'Worn in the hair for the festival')] },
+  Halwa: { label: 'Halwa stall', items: [it('halwa', 'Kozhikode halwa', 6, 'double', 60, 'Chewy, sweet, nearly black')] },
+  Bakery: { label: 'Bakery', items: [it('puff', 'Egg puff', 4, 'magnet', 60, 'Flaky and hot')] },
+  Cloth: { label: 'Cloth stall', items: [it('mundu', 'Kasavu mundu', 15, 'double', 180, 'Cream cotton with a gold border')] },
+  Spices: { label: 'Spice stall', items: [it('pepper', 'Black pepper pouch', 6, 'double', 60, 'Malabar pepper, freshly sorted')] },
+  'Banana chips': { label: 'Banana chips', items: [it('chips', 'Banana chips', 3, 'magnet', 60, 'Fried in coconut oil')] },
+  Chips: { label: 'Banana chips', items: [it('chips', 'Banana chips', 3, 'magnet', 60, 'Fried in coconut oil')] },
+  Pathiri: { label: 'Pathiri stall', items: [it('pathiri2', 'Pathiri', 5, 'speed', 75, 'Soft rice flatbread')] },
+  Fruit: { label: 'Fruit stall', items: [it('juice', 'Sugarcane juice', 3, 'speed', 45, 'Pressed while you wait')] },
+  Biryani: { label: 'Biryani stall', items: [it('biryani2', 'Biryani', 10, 'double', 120, 'Short-grain rice, slow dum')] },
+  Sweets: { label: 'Sweet stall', items: [it('sweet', 'Kozhikode sweets', 5, 'double', 45, 'A box of mixed mithai')] },
+  Sulaimani: { label: 'Sulaimani stall', items: [it('sulaimani2', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt')] },
+};
+const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+// Which shop is the point (x, y) standing at? A building's zone, or the front of a market stall.
+export function shopAt(x, y) {
+  const z = zoneAt(x, y);
+  if (z && SHOP_ZONES.includes(z.id)) return { id: z.id, label: SHOPS[z.id].label, items: SHOPS[z.id].items };
+  for (const s of STALLS) {
+    if (x > s.x - 30 && x < s.x + s.w + 30 && y > s.y - 40 && y < s.y + s.h + 70) {
+      const name = STALL_NAMES[s.i % STALL_NAMES.length];
+      return { id: 'stall' + s.i, label: SHOPS[name].label, items: SHOPS[name].items };
+    }
+  }
+  return null;
+}
+export function buffActive(p, k, now) { return (p.buffs?.[k] || 0) > now; }
+
 export class RoomCore {
   constructor(storage, opts = {}) {
     this.storage = storage || memoryStorage();
@@ -602,9 +779,17 @@ export class RoomCore {
     this.lbSavedAt = 0;
     this.tickN = 0;
     this.weather = { ...DEFAULT_WEATHER };
+    this.chase = { id: -1, tc: null, by: null };
+    this.adminToken = String(opts.adminToken || '');
+    this.adminOpen = !!opts.adminOpen; // demo mode only: there is nothing to protect
+    this.settings = { pooram: false, double: false };
+    this.audit = [];
+    this.adminTries = new Map();
+    this.weatherLock = 0;
   }
 
-  setWeather(w) {
+  setWeather(w, force = false) {
+    if (!force && this.weatherLock > this.now()) return;
     const n = cleanWeather(w);
     if (JSON.stringify(n) === JSON.stringify(this.weather)) return;
     this.weather = n;
@@ -614,6 +799,8 @@ export class RoomCore {
   async load() {
     this.guestbook = (await this.storage.get('guestbook')) || [];
     this.leaderboard = (await this.storage.get('leaderboard')) || [];
+    this.settings = { pooram: false, double: false, ...((await this.storage.get('settings')) || {}) };
+    this.audit = (await this.storage.get('audit')) || [];
   }
 
   online() {
@@ -625,8 +812,8 @@ export class RoomCore {
   connect(conn) {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
-      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0,
-      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0,
+      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0, wallet: 0, buffs: {},
+      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0, joining: false, device: null, visits: 1, firstAt: 0, profDirty: false, profSavedAt: 0,
       bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
     return id;
@@ -635,6 +822,7 @@ export class RoomCore {
   disconnect(id) {
     const p = this.players.get(id);
     if (!p) return;
+    if (p.device && p.joined) this.saveProfile(p, this.now());
     this.players.delete(id);
     if (p.joined) {
       this.broadcast({ t: 'leave', id });
@@ -643,7 +831,7 @@ export class RoomCore {
   }
 
   pub(p) {
-    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], g: p.gear, x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
+    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], g: p.gear, bf: Object.keys(p.buffs || {}).filter((k) => p.buffs[k] > this.now()), x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
   }
 
   broadcast(msg, exceptId) {
@@ -667,7 +855,7 @@ export class RoomCore {
     if (++p.bucket > 60) { try { p.conn.close(); } catch {} this.disconnect(id); return; }
 
     if (!p.joined) {
-      if (msg.t === 'hello') this.join(p, msg, now);
+      if (msg.t === 'hello' && !p.joining) { p.joining = true; this.join(p, msg, now); }
       return;
     }
     switch (msg.t) {
@@ -675,15 +863,29 @@ export class RoomCore {
       case 'chat': return this.chat(p, msg, now);
       case 'emote': return this.emote(p, msg, now);
       case 'grab': return this.grab(p, msg);
+      case 'forget': return this.forget(p);
+      case 'catch': return this.catchThief(p, now);
       case 'sign': return this.sign(p, msg, now);
       case 'travel': return this.travel(p, msg, now);
       case 'gear': return this.setGear(p, msg);
       case 'board': return this.board(p, msg, now);
+      case 'buy': return this.buy(p, msg, now);
+      case 'admin': return this.admin(p, msg, now);
       case 'ping': return p.conn.send({ t: 'pong', ts: msg.ts });
     }
   }
 
   join(p, msg, now) {
+    const device = typeof msg.device === 'string' && DEVICE_RE.test(msg.device) ? msg.device : null;
+    if (!device) return this.finishJoin(p, msg, now, null, null);
+    // load what this device saved last time, then finish joining (the player may have left while we waited)
+    return Promise.resolve(this.storage.get('p:' + device)).then(
+      (saved) => { if (this.players.get(p.id) === p) this.finishJoin(p, msg, now, saved || null, device); },
+      () => { if (this.players.get(p.id) === p) this.finishJoin(p, msg, now, null, null); },
+    );
+  }
+
+  finishJoin(p, msg, now, saved, device) {
     p.name = this.filterText(cleanText(msg.name, 16)) || 'Visitor';
     const c = Number(msg.color);
     p.color = Number.isInteger(c) && c >= 0 && c < COLORS.length ? c : 0;
@@ -697,15 +899,44 @@ export class RoomCore {
       const x = SPAWN.x + Math.cos(a) * r, y = SPAWN.y + Math.sin(a) * r;
       if (!blocked(x, y)) { p.x = x; p.y = y; break; }
     }
+    // one live connection per device: a second tab replaces the first
+    p.device = device;
+    if (device) for (const o of [...this.players.values()]) {
+      if (o !== p && o.device === device) { try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
+    }
+    p.visits = 1; p.firstAt = now;
+    if (saved) {
+      p.score = Math.max(0, Math.min(10_000_000, Math.floor(Number(saved.score)) || 0));
+      p.wallet = Math.max(0, Math.min(10_000_000, Math.floor(Number(saved.wallet ?? saved.score)) || 0));
+      for (const k of Object.keys(BUFFS)) { const u = Number(saved.buffs?.[k]); if (u > now && u < now + 3600_000) p.buffs[k] = u; }
+      p.visits = (Math.floor(Number(saved.joins)) || 0) + 1;
+      p.firstAt = Number(saved.firstAt) || now;
+    }
     p.joined = true;
     p.lastMoveAt = now;
     const others = [...this.players.values()].filter((o) => o.joined && o.id !== p.id).map((o) => this.pub(o));
     p.conn.send({
       t: 'welcome', id: p.id, you: this.pub(p), players: others,
-      weather: this.weather, now, coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
+      wallet: p.wallet, buffs: p.buffs, st: this.settings, weather: this.weather, now, chase: this.chase.id === chaseState(now).id ? { id: this.chase.id, tc: this.chase.tc } : null, returning: !!saved, visits: p.visits, coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
     });
     this.broadcast({ t: 'join', p: this.pub(p) }, p.id);
     this.broadcast({ t: 'sys', text: `${p.name} joined the lobby` }, p.id);
+    if (p.score > 0) this.updateLeaderboard(p);
+    this.saveProfile(p, now);
+  }
+
+  // What is remembered about a device: look, name and coins. Nothing about who the person is.
+  saveProfile(p, now = this.now()) {
+    if (!p.device) return;
+    this.storage.put('p:' + p.device, { v: 1, name: p.name, color: p.color, skin: p.skin, hair: p.hair, hc: p.hc, gear: p.gear, score: p.score, wallet: p.wallet, buffs: p.buffs, joins: p.visits, firstAt: p.firstAt, lastAt: now });
+    p.profDirty = false; p.profSavedAt = now;
+  }
+
+  // "Forget this device": delete what was saved and start again from nothing.
+  forget(p) {
+    if (p.device) { this.storage.delete?.('p:' + p.device); p.device = null; }
+    p.score = 0; p.wallet = 0; p.buffs = {}; p.visits = 1;
+    p.conn.send({ t: 'forgot' });
   }
 
   move(p, msg, now) {
@@ -713,7 +944,8 @@ export class RoomCore {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const dt = Math.min(1, Math.max(0, (now - p.lastMoveAt) / 1000));
     p.lastMoveAt = now;
-    p.budget = Math.min(160, p.budget + SPEED * 1.5 * dt);
+    const sm = buffActive(p, 'speed', now) ? BUFFS.speed.mul : 1;
+    p.budget = Math.min(160 * sm, p.budget + SPEED * sm * 1.5 * dt);
     const dist = Math.hypot(x - p.x, y - p.y);
     if (dist > p.budget || blocked(x, y, PLAYER_R - 3)) {
       p.conn.send({ t: 'correct', x: Math.round(p.x), y: Math.round(p.y) });
@@ -745,14 +977,27 @@ export class RoomCore {
   setGear(p, msg) {
     const g = Number(msg.g);
     if (!Number.isInteger(g) || g < 0 || g > 2 || g === p.gear) return;
-    p.gear = g;
+    p.gear = g; p.profDirty = true;
     this.broadcast({ t: 'gear', id: p.id, g });
+  }
+
+  // Catch the thief of the ATM chase. Only the first catcher counts.
+  catchThief(p, now) {
+    const { id, t } = chaseState(now);
+    const known = this.chase.id === id ? this.chase.tc : null;
+    const a = chaseActors(t, known);
+    if (a.phase !== 'run' || known != null) return p.conn.send({ t: 'err', text: known != null ? 'He has already been caught' : 'There is nobody to catch' });
+    if (Math.hypot(a.thief.x - p.x, a.thief.y - p.y) > CHASE.catchRange + 30) return p.conn.send({ t: 'err', text: 'Too far, get closer' });
+    this.chase = { id, tc: t, by: p.id };
+    this.earn(p, CHASE.reward);
+    this.updateLeaderboard(p);
+    this.broadcast({ t: 'caught', id, tc: t, by: p.id, name: p.name, v: CHASE.reward, score: p.score, wallet: p.wallet });
   }
 
   // Public bus: board the bus waiting at the stop you are at, ride to a stop ahead of it.
   board(p, msg, now) {
     if (now < p.travelUntil) return p.conn.send({ t: 'err', text: 'You are already on your way' });
-    const zone = zoneAt(p.x, p.y);
+    const zone = busStopNear(p.x, p.y, now) || zoneAt(p.x, p.y);
     const from = zone && zone.kind === 'busstop' ? BUS_STOPS.findIndex((b) => b.id === zone.id) : -1;
     if (from < 0) return;
     const to = BUS_STOPS.findIndex((b) => b.id === msg.to);
@@ -789,13 +1034,120 @@ export class RoomCore {
     this.broadcast({ t: 'ride', id: p.id, path, dur }, p.id);
   }
 
+  // ---- Hidden admin ----
+  // Asked for by typing a command in the chat. The first time on a device needs the secret token; after that the device is
+  // remembered. Every action is checked here on the server, and written to an audit log.
+  async admin(p, msg, now) {
+    const send = (o) => p.conn.send({ t: 'admin', ...o });
+    if (msg.a === 'auth') {
+      if (p.admin) return send({ ok: true, st: this.settings });
+      const key = p.device || p.id;
+      if (this.adminOpen) p.admin = true;
+      else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
+      else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
+        const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
+        if (tries.length >= 5) return send({ ok: false, need: 'token', wait: true });
+        tries.push(now); this.adminTries.set(key, tries);
+        if (msg.token.length === this.adminToken.length && [...msg.token].reduce((a, c, i) => a | (c.charCodeAt(0) ^ this.adminToken.charCodeAt(i)), 0) === 0) {
+          p.admin = true;
+          if (p.device) this.storage.put('admin:' + p.device, 1);
+        }
+      }
+      if (!p.admin) return send({ ok: false, need: 'token' });
+      this.log(p, 'auth', '', now);
+      return send({ ok: true, st: this.settings });
+    }
+    if (!p.admin) return; // anyone else gets silence: the menu is not supposed to exist
+    const by = (id) => [...this.players.values()].find((q) => q.joined && q.id === id);
+    const a = String(msg.a);
+    switch (a) {
+      case 'weather': {
+        if (msg.kind === 'live') { this.weatherLock = 0; this.log(p, a, 'live', now); return send({ note: 'Live weather returns at the next update' }); }
+        if (!WEATHER_KINDS.includes(msg.kind)) return;
+        this.weatherLock = now + 30 * 60_000;
+        this.setWeather({ kind: msg.kind, rain: msg.rain || 2, cloud: msg.kind === 'clear' ? 5 : 80, temp: this.weather.temp }, true);
+        break;
+      }
+      case 'announce': {
+        const text = this.filterText(cleanText(msg.text, 140));
+        if (text) this.broadcast({ t: 'sys', text: 'Announcement: ' + text });
+        break;
+      }
+      case 'give': {
+        const q = msg.to === 'me' ? p : by(msg.to);
+        const n = Math.max(-100000, Math.min(100000, Math.round(Number(msg.n)) || 0));
+        if (!q || !n) return;
+        q.wallet = Math.max(0, q.wallet + n); q.profDirty = true;
+        q.conn.send({ t: 'wallet', wallet: q.wallet });
+        break;
+      }
+      case 'coins': {
+        const n = Math.max(1, Math.min(30, Math.round(Number(msg.n)) || 10));
+        for (let i = 0; i < n; i++) {
+          const [x, y] = randomWalkable(Math.random, 26, { x: p.x, y: p.y, r: 500 });
+          const c = { id: 'c' + (++this.coinSeq).toString(36), x: Math.round(x), y: Math.round(y), v: msg.gold ? 5 : 1 };
+          this.coins.set(c.id, c); this.broadcast({ t: 'coin+', c });
+        }
+        break;
+      }
+      case 'clearcoins': for (const c of [...this.coins.values()]) { this.coins.delete(c.id); this.broadcast({ t: 'coin-', id: c.id, by: null, v: 0, score: 0, wallet: 0 }); } break;
+      case 'go': {
+        const z = ZONES.find((q) => q.id === msg.to);
+        if (!z?.door) return;
+        p.x = z.door[0]; p.y = z.door[1] + 30; p.budget = 120; p.lastMoveAt = now; p.dirty = true;
+        p.conn.send({ t: 'correct', x: p.x, y: p.y });
+        break;
+      }
+      case 'bring': { const q = by(msg.id); if (!q || q === p) return; q.x = p.x + 40; q.y = p.y; q.budget = 120; q.lastMoveAt = now; q.dirty = true; q.conn.send({ t: 'correct', x: q.x, y: q.y }); break; }
+      case 'kick': { const q = by(msg.id); if (!q || q === p || q.admin) return; q.conn.send({ t: 'err', text: 'You were removed from the lobby' }); try { q.conn.close(); } catch {} this.disconnect(q.id); break; }
+      case 'pooram': case 'double': {
+        this.settings[a] = !!msg.on;
+        this.storage.put('settings', this.settings);
+        this.broadcast({ t: 'admin-state', st: this.settings });
+        break;
+      }
+      case 'list': return send({ players: [...this.players.values()].filter((q) => q.joined).map((q) => ({ id: q.id, name: q.name, score: q.score, wallet: q.wallet, admin: !!q.admin })), audit: this.audit.slice(-25) });
+      case 'revoke': p.admin = false; if (p.device) this.storage.delete('admin:' + p.device); return send({ ok: false, note: 'Admin removed from this device' });
+      default: return;
+    }
+    this.log(p, a, JSON.stringify({ ...msg, t: undefined, a: undefined }).slice(0, 120), now);
+    send({ done: a, st: this.settings });
+  }
+
+  log(p, action, detail, now) {
+    this.audit.push({ at: now, who: p.name || p.id, action, detail });
+    if (this.audit.length > 200) this.audit.splice(0, this.audit.length - 200);
+    this.storage.put('audit', this.audit);
+  }
+
+  // Coins you pick up add to your wallet (what you can spend) and to your all-time score (what the board ranks).
+  earn(p, v) {
+    const n = (buffActive(p, 'double', this.now()) ? 2 : 1) * (this.settings.double ? 2 : 1) * v;
+    p.score += n; p.wallet += n; p.profDirty = true;
+    return n;
+  }
+
+  buy(p, msg, now) {
+    const shop = shopAt(p.x, p.y);
+    if (!shop || shop.id !== msg.shop) return p.conn.send({ t: 'err', text: 'Walk up to the shop first' });
+    const item = shop.items.find((i) => i.id === msg.item);
+    if (!item) return;
+    if (p.wallet < item.price) return p.conn.send({ t: 'err', text: `You need ${item.price - p.wallet} more coin${item.price - p.wallet > 1 ? 's' : ''}` });
+    p.wallet -= item.price;
+    p.buffs[item.buff] = Math.max(now, p.buffs[item.buff] || 0) + item.secs * 1000;
+    p.profDirty = true;
+    p.conn.send({ t: 'bought', item: item.id, name: item.name, buff: item.buff, wallet: p.wallet, buffs: p.buffs });
+    this.broadcast({ t: 'buffs', id: p.id, bf: Object.keys(p.buffs).filter((k) => p.buffs[k] > now) }, p.id);
+  }
+
   grab(p, msg) {
     const c = this.coins.get(msg.id);
     if (!c) return;
-    if (Math.hypot(c.x - p.x, c.y - p.y) > PLAYER_R + COIN_R + 40) return;
+    if (Math.hypot(c.x - p.x, c.y - p.y) > PLAYER_R + COIN_R + 40 + (buffActive(p, 'magnet', this.now()) ? BUFFS.magnet.reach : 0)) return;
     this.coins.delete(c.id);
-    p.score += c.v;
-    this.broadcast({ t: 'coin-', id: c.id, by: p.id, v: c.v, score: p.score });
+    this.earn(p, c.v);
+    p.profDirty = true;
+    this.broadcast({ t: 'coin-', id: c.id, by: p.id, v: c.v, score: p.score, wallet: p.wallet });
     this.updateLeaderboard(p);
   }
 
@@ -843,6 +1195,7 @@ export class RoomCore {
   // Nearby players get every move; far ones get a catch-up once a second (enough for the minimap).
   tick() {
     const now = this.now();
+    for (const q of this.players.values()) if (q.profDirty && q.device && now - q.profSavedAt > 5000) this.saveProfile(q, now);
     const full = ++this.tickN % 10 === 0;
     const moved = [];
     for (const p of this.players.values()) {

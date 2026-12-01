@@ -41,7 +41,7 @@ const DISTRICTS = [
   { id: 'square', name: 'Mananchira Square', blurb: 'The tank, the temple and the guestbook', x: 1800, y: 1500, w: 1400, h: 1250 },
   { id: 'market', name: 'SM Street', blurb: 'Halwa, bakeries and cloth shops', x: 3200, y: 1500, w: 1500, h: 800 },
   { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 3200, y: 2300, w: 1500, h: 1000 },
-  { id: 'kuttichira', name: 'Kuttichira', blurb: 'The Mishkal Mosque and its tank', x: 1800, y: 2750, w: 1400, h: 550 },
+  { id: 'kuttichira', name: 'Kuttichira', blurb: 'The Mishkal Mosque and its tank', x: 1300, y: 2750, w: 1900, h: 550 },
   { id: 'beypore', name: 'Beypore', blurb: 'The Chaliyar river and the uru yard', x: 0, y: 3300, w: 4700, h: 700 },
   { id: 'hills', name: 'Western Ghats', blurb: 'Forested hills rising to the east', x: 4700, y: 0, w: 1300, h: 4000 },
 ];
@@ -53,19 +53,53 @@ const stand = (district, x, y) => ({
   accent: '#facc15', x: x - 36, y: y - 22, w: 72, h: 44, door: [x, y + 58],
 });
 
+// ---- roads ------------------------------------------------------------------------------------
+// Roads are polylines that bend and branch like real ones, not a grid. Beach Road follows the coast, Mavoor Road runs east
+// from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the
+// rest are short spurs off those (Elathur, the temple road, Project lane, Work street, Kuttichira, Beypore).
+const BEACH_ROAD = [[1280, 640], [1330, 1000], [1370, 1300], [1400, 1500], [1430, 1800], [1450, 1950], [1450, 2100], [1430, 2500], [1390, 2800], [1380, 2950], [1400, 3250], [1450, 3560], [1500, 3750], [1560, 3900]];
+const ROADS = [
+  { id: 'beach', pts: BEACH_ROAD },
+  { id: 'mavoor', pts: [[1450, 1950], [3600, 1950], [3950, 1920], [4400, 1990], [4800, 1940], [5200, 1950]] },
+  { id: 'highway', pts: [[3600, 300], [3600, 3500]] },
+  { id: 'elathur', pts: [[1370, 1300], [1900, 1290], [2500, 1250], [3000, 1210], [3600, 1140]] },
+  { id: 'temple', pts: [[2470, 1950], [2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745], [3600, 2745]] },
+  { id: 'project', pts: [[3600, 700], [3870, 693], [4000, 690], [4450, 705], [4800, 740]] },
+  { id: 'project-doors', pts: [[3870, 650], [3870, 693]] }, { id: 'project-doors-2', pts: [[4450, 650], [4450, 705]] },
+  { id: 'work', pts: [[3600, 2900], [3920, 2925], [4000, 2930], [4400, 2915], [4520, 2915], [4650, 2935]] },
+  { id: 'work-doors', pts: [[3920, 2730], [3920, 2925]] }, { id: 'work-doors-2', pts: [[4520, 2730], [4520, 2915]] },
+  { id: 'kuttichira', pts: [[1380, 2950], [1650, 3000], [1800, 3040]] },
+  { id: 'beypore', pts: [[1450, 3560], [1700, 3585], [2040, 3600]] },
+];
+// Road segments [x1, y1, x2, y2]
+const PATHS = ROADS.flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
+
+// The nearest point on a polyline to (hx, hy).
+function projectOnPolyline(pts, hx, hy) {
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((hx - x1) * dx + (hy - y1) * dy) / l)), px = x1 + dx * t, py = y1 + dy * t, d = Math.hypot(px - hx, py - hy);
+    if (!best || d < best.d) best = { d, x: px, y: py };
+  }
+  return best;
+}
+
+// The bus line: Beypore up Beach Road to the junction, along Mavoor Road to the highway, down the highway, out along Work street.
+const BUS_ROUTE = [[1450, 3560], [1400, 3250], [1380, 2950], [1390, 2800], [1430, 2500], [1450, 2100], [1450, 1950], [3600, 1950], [3600, 2900], [3920, 2925], [4000, 2930], [4400, 2915]];
 // Bus stops sit on the route; the shelter is beside the road. side: w = west, n = north, e = east of the road.
 const BUS_STOPS_DEF = [
-  { id: 'bus-beypore', name: 'Beypore', x: 1450, y: 3440, side: 'w' },
-  { id: 'bus-beach', name: 'Kozhikode Beach', x: 1450, y: 2400, side: 'w' },
-  { id: 'bus-square', name: 'Mananchira Square', x: 1900, y: 1950, side: 'n' },
-  { id: 'bus-sm', name: 'SM Street', x: 3100, y: 1950, side: 'n' },
-  { id: 'bus-highway', name: 'Highway', x: 3600, y: 2400, side: 'e' },
-  { id: 'bus-work', name: 'Work street', x: 4300, y: 2900, side: 'n' },
-];
+  { id: 'bus-beypore', name: 'Beypore', hx: 1440, hy: 3500, side: 'w' },
+  { id: 'bus-beach', name: 'Kozhikode Beach', hx: 1430, hy: 2400, side: 'w' },
+  { id: 'bus-square', name: 'Mananchira Square', hx: 1900, hy: 1950, side: 'n' },
+  { id: 'bus-sm', name: 'SM Street', hx: 3100, hy: 1950, side: 'n' },
+  { id: 'bus-highway', name: 'Highway', hx: 3600, hy: 2400, side: 'e' },
+  { id: 'bus-work', name: 'Work street', hx: 4300, hy: 2920, side: 'n' },
+].map((h) => { const p = projectOnPolyline(BUS_ROUTE, h.hx, h.hy); return { id: h.id, name: h.name, x: Math.round(p.x), y: Math.round(p.y), side: h.side }; });
 function busShelter(b) {
   const w = 54, h = 34;
   const base = { id: b.id, kind: 'busstop', side: b.side, label: b.name + ' bus stop', accent: '#38bdf8', w, h };
-  if (b.side === 'w') return { ...base, x: b.x - 100, y: b.y - 34, door: [b.x - 50, b.y + 30] };
+  if (b.side === 'w') return { ...base, x: b.x - 112, y: b.y - 34, door: [b.x - 54, b.y + 30] };
   if (b.side === 'e') return { ...base, x: b.x + 46, y: b.y - 34, door: [b.x + 50, b.y + 30] };
   return { ...base, x: b.x - 27, y: b.y - 100, door: [b.x, b.y - 44] };
 }
@@ -81,20 +115,25 @@ const ZONES = [
   { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 1980, y: 2150, w: 120, h: 80, door: [2040, 2270] },
   // Kozhikode landmarks. Small boards are info plaques; the others are buildings you can read about.
   { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 1800, y: 1560, w: 70, h: 34, door: [1835, 1622] },
-  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2480, y: 2062, w: 70, h: 34, door: [2515, 2124] },
+  { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2540, y: 2112, w: 70, h: 34, door: [2575, 2174] },
   { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2580, y: 2440, w: 300, h: 200, door: [2730, 2680] },
   { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 1890, y: 2860, w: 300, h: 150, door: [2040, 3046] },
   { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 1240, y: 1700, w: 110, h: 110, door: [1295, 1852] },
+  { id: 'tnt', kind: 'landmark', label: 'T nd T', accent: '#dc2626', x: 4100, y: 1700, w: 280, h: 140, door: [4240, 1882] },
+  { id: 'football', kind: 'landmark', small: true, label: 'Football', accent: '#22c55e', x: 1060, y: 2130, w: 70, h: 34, door: [1095, 2192] },
+  { id: 'ulsavam', kind: 'landmark', small: true, label: 'Temple festival', accent: '#f59e0b', x: 2900, y: 2864, w: 70, h: 34, door: [2935, 2926] },
+  { id: 'foodstreet', kind: 'landmark', small: true, label: 'Kozhikode food', accent: '#f97316', x: 3250, y: 2110, w: 70, h: 34, door: [3285, 2172] },
+  { id: 'kwa', kind: 'landmark', small: true, label: 'Water works', accent: '#0ea5e9', x: 2620, y: 1136, w: 70, h: 34, door: [2655, 1204] },
   { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
   ...BUS_STOPS_DEF.map((b) => busShelter(b)),
-  stand('projects', 4780, 628),
-  stand('paddy', 2300, 1180),
-  stand('beach', 1366, 2200),
+  stand('projects', 4780, 650),
+  stand('paddy', 2000, 1215),
+  stand('beach', 1354, 2200),
   stand('square', 2270, 1878),
-  stand('market', 3780, 1878),
-  stand('kuttichira', 1834, 2730),
-  stand('beypore', 1834, 3440),
-  stand('work', 4050, 2828),
+  stand('market', 3780, 1870),
+  stand('kuttichira', 1560, 2915),
+  stand('beypore', 1520, 3440),
+  stand('work', 4050, 2860),
   stand('hills', 4950, 1878),
 ];
 const STANDS = ZONES.filter((z) => z.kind === 'stand');
@@ -138,27 +177,37 @@ const RIVERS = [
   { id: 'chaliyar', w: 170, pts: [[5300, 3490], [4800, 3690], [4200, 3640], [3600, 3800], [3000, 3740], [2400, 3830], [1800, 3760], [1300, 3820], [960, 3780]] },
 ];
 
+// How wide a river is at x: broad where it opens into the sea (an estuary), and a little irregular along its length.
+function riverWidth(rv, x) {
+  const flare = Math.max(0, 1 - (x - 960) / 700);
+  return rv.w * (1 + 0.55 * flare * flare + 0.1 * Math.sin(x / 230 + rv.pts[0][0]));
+}
+
 // Pools with stone edges (solid): Mananchira Tank and the square tank at Mishkal Mosque.
 const WATER = [
   { id: 'tank', x: 1950, y: 1480, w: 400, h: 220, r: 60 },
   { id: 'mishkal', x: 1960, y: 3080, w: 160, h: 100, r: 14 },
 ];
+// The paved temple ground (maidanam) in front of Thali Temple, where the pooram gathers. Walkable.
+const TEMPLE_GROUND = { x: 2520, y: 2662, w: 1060, h: 176 };
+
+// Kids' football on the beach sand (decoration, not solid).
+const PITCH = { x: 1040, y: 1940, w: 280, h: 170 };
+
+// Kerala Water Authority works on the Elathur road: a trench over a burst pipe, a JCB digging, barriers. Solid.
+const WORKS = [
+  { id: 'trench', x: 2740, y: 1214, w: 120, h: 30 },
+  { id: 'jcb', x: 2770, y: 1272, w: 96, h: 56 },
+  { id: 'barrier-w', x: 2722, y: 1190, w: 8, h: 70 },
+  { id: 'barrier-e', x: 2870, y: 1190, w: 8, h: 70 },
+];
+const LEAK = { x: 2800, y: 1229 }; // where the pipe has burst
+const elathurY = (x) => { const p = ROADS.find((r) => r.id === 'elathur').pts; for (let i = 1; i < p.length; i++) if (x <= p[i][0]) return p[i - 1][1] + ((x - p[i - 1][0]) / (p[i][0] - p[i - 1][0])) * (p[i][1] - p[i - 1][1]); return p.at(-1)[1]; };
+// Potholes on the road either side of the works
+const POTHOLES = [[2580, -6, 18], [2640, 5, 13], [2690, -4, 21], [2930, 7, 15], [2990, -5, 19], [3050, 4, 12]].map(([x, o, r]) => ({ x, y: Math.round(elathurY(x) + o), r }));
+
 // SM Street gateway: two pillars either side of the east-west road.
 const ARCHES = [{ x: 2540, y: 1950 }];
-
-// Road segments [x1, y1, x2, y2]
-const PATHS = [
-  [1450, 600, 1450, 3900], // Beach Road, north to south along the coast
-  [1450, 1950, 5200, 1950], // Mananchira, SM Street and on east into the hills
-  [1750, 1950, 1750, 3600], // Kuttichira and Beypore road
-  [1750, 3600, 2040, 3600], // to the uru yard
-  [3600, 300, 3600, 3500], // highway
-  [1450, 1250, 3600, 1250], // paddy road beside the Korapuzha
-  [3600, 700, 4800, 700], // Project lane
-  [3870, 650, 3870, 700], [4450, 650, 4450, 700], // connectors to the project doors
-  [3600, 2900, 4800, 2900], // Work street
-  [3920, 2730, 3920, 2900], [4520, 2730, 4520, 2900], // connectors to the work doors
-];
 
 function segInter(a, b, c, d) {
   const dx1 = b[0] - a[0], dy1 = b[1] - a[1], dx2 = d[0] - c[0], dy2 = d[1] - c[1];
@@ -175,8 +224,8 @@ const BRIDGES = (() => {
       for (let i = 1; i < rv.pts.length; i++) {
         const p = segInter([x1, y1], [x2, y2], rv.pts[i - 1], rv.pts[i]);
         if (!p) continue;
-        const half = rv.w / 2 + 40;
-        if (x1 === x2) out.push({ x: Math.round(p[0] - 34), y: Math.round(p[1] - half), w: 68, h: Math.round(half * 2) });
+        const half = riverWidth(rv, p[0]) / 2 + 40;
+        if (Math.abs(x2 - x1) <= Math.abs(y2 - y1)) out.push({ x: Math.round(p[0] - 34), y: Math.round(p[1] - half), w: 68, h: Math.round(half * 2) });
         else out.push({ x: Math.round(p[0] - half), y: Math.round(p[1] - 34), w: Math.round(half * 2), h: 68 });
       }
     }
@@ -187,7 +236,8 @@ const BRIDGES = (() => {
 // Paddy plots (walkable, no trees), either side of the Korapuzha.
 const PADDY = (() => {
   const out = [];
-  for (let i = 0; i < 6; i++) { out.push({ x: 1620 + i * 290, y: 1330, w: 250, h: 150 }); out.push({ x: 1700 + i * 290, y: 690, w: 250, h: 150 }); }
+  // north of the river only: the Elathur road and the tank lawn take the south bank
+  for (let i = 0; i < 6; i++) out.push({ x: 1700 + i * 290, y: 690, w: 250, h: 150 });
   return out;
 })();
 
@@ -206,7 +256,6 @@ const BOATS = [{ x: 640, y: 900, a: 0.15 }, { x: 560, y: 1800, a: -0.1 }, { x: 7
 const SIGNS = [
   // Direction boards stand in a quadrant of each junction, clear of the road lanes (about 36 px either side of a road centre line).
   { x: 1546, y: 1900, lines: ['↑ North', '→ Mananchira', '↓ Beypore'] },
-  { x: 1654, y: 1900, lines: ['→ SM Street', '↓ Kuttichira', '← Beach'] },
   { x: 3504, y: 1900, lines: ['↑ Project lane', '↓ Work street', '→ Western Ghats'] },
 ];
 
@@ -237,7 +286,7 @@ function districtAt(x, y) {
 // Signed distance to the nearest water (negative inside): sea, rivers and the stone pools.
 function waterDist(x, y) {
   let d = x - coastX(y);
-  for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) d = Math.min(d, distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) - rv.w / 2);
+  for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) d = Math.min(d, distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) - riverWidth(rv, (rv.pts[i - 1][0] + rv.pts[i][0]) / 2) / 2);
   for (const w of WATER) { const dx = Math.max(w.x - x, 0, x - (w.x + w.w)), dy = Math.max(w.y - y, 0, y - (w.y + w.h)); d = Math.min(d, Math.hypot(dx, dy) - (dx === 0 && dy === 0 ? 1 : 0)); }
   return d;
 }
@@ -247,7 +296,7 @@ function waterDist(x, y) {
 const ZONE_REACH = {
   oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
   guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
-  thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
+  tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
 };
 function zoneBox(z) {
   if (z.kind === 'stand') { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; return { x: cx - 46, y: cy - 40, w: 92, h: 62 }; }
@@ -264,7 +313,9 @@ function signBox(s) {
 }
 const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
 const TREE_AVOID = [
-  ...ZONES.map(zoneBox), ...SIGNS.map(signBox),
+  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH,
+  { x: 2520, y: 2540, w: 1080, h: 320 }, // the temple ground and the forecourt, where the pooram gathers
+  ...WORKS.map((w) => ({ x: w.x - 30, y: w.y - 30, w: w.w + 60, h: w.h + 60 })),
   ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
 ];
@@ -321,6 +372,7 @@ const TREES = (() => {
 const SOLIDS = [
   ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
   ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
+  ...WORKS.map(({ x, y, w, h }) => ({ x, y, w, h })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22, big: true }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22, big: true }]),
   ...TREES.map((t) => {
     const [w, h] = TREE_FOOT[t.kind];
@@ -352,7 +404,7 @@ function blocked(x, y, r = PLAYER_R) {
   if (!onBridge(x, y)) {
     if (x < coastX(y) - 12 + r) return true;
     for (const rv of RIVERS) for (let i = 1; i < rv.pts.length; i++) {
-      if (distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) < rv.w / 2 - 12 + r) return true;
+      if (distToSeg(x, y, [rv.pts[i - 1][0], rv.pts[i - 1][1], rv.pts[i][0], rv.pts[i][1]]) < riverWidth(rv, (rv.pts[i - 1][0] + rv.pts[i][0]) / 2) / 2 - 12 + r) return true;
     }
   }
   for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
@@ -386,7 +438,6 @@ function randomWalkable(rng = Math.random, margin = 30, around = null) {
 // Two buses run a line along the roads, back and forth, pausing at every stop. Their position is a pure function
 // of the clock, so the server and every client agree without sending positions.
 const BUS_STOPS = BUS_STOPS_DEF.map((b) => ({ ...b }));
-const BUS_ROUTE = [[1450, 3440], [1450, 1950], [3600, 1950], [3600, 2900], [4300, 2900]];
 const BUS = { count: 2, speed: 240, dwell: 12 }; // px per second, seconds at each stop
 
 const ROUTE_SEGS = BUS_ROUTE.slice(1).map((p, i) => Math.hypot(p[0] - BUS_ROUTE[i][0], p[1] - BUS_ROUTE[i][1]));
@@ -435,6 +486,16 @@ function busState(nowMs, i) {
   return { x: p.x, y: p.y, ang: p.ang, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
 }
 
+// The stop whose bus is standing within reach of a point (so walking up to the bus itself works, not only to the shelter).
+const BUS_REACH = 120;
+function busStopNear(x, y, nowMs) {
+  for (let b = 0; b < BUS.count; b++) {
+    const st = busState(nowMs, b);
+    if (st.state === 'dwell' && Math.hypot(st.x - x, st.y - y) < BUS_REACH) return ZONES.find((z) => z.id === BUS_STOPS[st.stop].id) || null;
+  }
+  return null;
+}
+
 // Upcoming buses at a stop, soonest first: [{ bus, inMs, dwelling, towards }].
 function busSchedule(nowMs, stopIdx) {
   const out = [];
@@ -463,24 +524,94 @@ function busArrival(nowMs, b, dest) {
   return null;
 }
 
-// ---- road routing (auto-rickshaw rides follow the roads) -------------------
-function segCross(a, b) {
-  const aH = a[1] === a[3], bH = b[1] === b[3];
-  if (aH === bH) return null;
-  const [h, v] = aH ? [a, b] : [b, a];
-  const x = v[0], y = h[1];
-  if (x < Math.min(h[0], h[2]) || x > Math.max(h[0], h[2])) return null;
-  if (y < Math.min(v[1], v[3]) || y > Math.max(v[1], v[3])) return null;
-  return [x, y];
+// ---- Pooram at Thali Temple --------------------------------------------------------------------
+// Every 15 minutes, for 5 minutes, the temple road in front of Thali Temple becomes a pooram: three caparisoned elephants and a
+// melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
+// walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
+const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3560, y: 2745 };
+function pooramState(nowMs, force = false) {
+  const t = nowMs / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
+  const active = force || phase < POORAM.duration;
+  const into = force ? ((t % POORAM.duration) + POORAM.duration) % POORAM.duration : phase;
+  return { active, into, nextInMs: active ? 0 : (POORAM.period - phase) * 1000 };
 }
+// Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
+const POORAM_CAST = [
+  { kind: 'flag', x: 2650, row: -46, dir: 1, k: 0, start: -50 },
+  { kind: 'flag', x: 3500, row: 46, dir: -1, k: 1, start: 3760 },
+  { kind: 'elephant', x: 2760, row: 0, dir: 1, k: 0, start: 2060 },
+  { kind: 'elephant', x: 3010, row: 0, dir: 1, k: 1, start: 2310 },
+  { kind: 'elephant', x: 3420, row: 0, dir: -1, k: 2, start: 3720 },
+  // the melam stands between the elephants, in two lines of four
+  ...Array.from({ length: 8 }, (_, i) => ({ kind: 'drummer', x: 3140 + (i >> 1) * 34, row: i % 2 ? 28 : -28, dir: 1, k: i, start: 2440 + (i >> 1) * 34 })),
+];
+// Where one of them is at `into` seconds: walking in, standing in place, or walking out.
+function pooramAt(into, m) {
+  const f0 = into < POORAM.enter ? into / POORAM.enter : into > POORAM.duration - POORAM.enter ? (POORAM.duration - into) / POORAM.enter : 1;
+  const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f);
+  const walking = f > 0.001 && f < 0.999, going = Math.sign(m.x - m.start) || 1;
+  return {
+    x: m.x + (m.start - m.x) * (1 - e), y: POORAM.y + m.row, moving: walking,
+    dir: walking ? (into < POORAM.enter ? going : -going) : m.dir,
+  };
+}
+
+// ---- ATM robbery chase (a cartoon event) -------------------------------------------------------------
+// Every 5 minutes a thief grabs the cash at the Finance App ATM and runs down the roads. Police chase him; if a
+// player gets to him first and catches him they earn coins. Positions are a pure function of the clock, so the only thing the
+// server remembers is whether (and when) the thief was caught.
+const CHASE = { period: 300, offset: 120, alarm: 6, thiefSpeed: 185, policeSpeed: 170, hold: 14, reward: 10, catchRange: 90 };
+const FIN = ZONES.find((z) => z.id === 'finance-app');
+const ATM = { x: FIN.x + FIN.w + 47, y: FIN.y + FIN.h + 34 };
+const CHASE_ROAD = [[4650, 722], [4450, 705], [4000, 690], [3870, 693], [3600, 700], [3600, 1950], [2300, 1950]];
+const CHASE_SEGS = CHASE_ROAD.slice(1).map((p, i) => Math.hypot(p[0] - CHASE_ROAD[i][0], p[1] - CHASE_ROAD[i][1]));
+const CHASE_LEN = CHASE_SEGS.reduce((a, b) => a + b, 0);
+const ATM_S = CHASE_SEGS[0] + Math.hypot(ATM.x - 4450, 693 - 705) * 0 + Math.hypot(4450 - ATM.x, (705 - 692.9)); // distance along the road to the point below the ATM
+const ATM_LEG = Math.hypot(ATM.x - ATM.x, 692.9 - ATM.y);
+function walkRoad(dist) {
+  let d = Math.max(0, Math.min(CHASE_LEN, dist));
+  for (let i = 0; i < CHASE_SEGS.length; i++) {
+    if (d <= CHASE_SEGS[i] || i === CHASE_SEGS.length - 1) {
+      const a = CHASE_ROAD[i], b = CHASE_ROAD[i + 1], f = d / CHASE_SEGS[i];
+      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1 };
+    }
+    d -= CHASE_SEGS[i];
+  }
+}
+function chaseState(nowMs) {
+  const per = CHASE.period * 1000, rel = nowMs - CHASE.offset * 1000, id = Math.floor(rel / per), t = (rel - id * per) / 1000;
+  return { id, t };
+}
+// Where everyone is. caughtT is the time (seconds into the event) a player caught him, or null.
+function chaseActors(t, caughtT) {
+  const arrive = CHASE.alarm + (CHASE_LEN - ATM_S + ATM_LEG) / CHASE.thiefSpeed;
+  const end = caughtT != null ? caughtT : arrive;
+  const phase = t < CHASE.alarm ? 'alarm' : t < end ? 'run' : t < end + CHASE.hold ? 'held' : 'idle';
+  const tt = Math.min(t, end);
+  const run = Math.max(0, (tt - CHASE.alarm) * CHASE.thiefSpeed);
+  const sThief = run < ATM_LEG ? ATM_S : ATM_S + (run - ATM_LEG);
+  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1 } : { ...walkRoad(sThief), };
+  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; }
+  const police = [0, 1].map((k) => {
+    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 50, sThief - 30 - k * 26));
+    return { ...walkRoad(s), dir: walkRoad(s).dir };
+  });
+  return { phase, thief, police, arrive, state: caughtT != null ? 'caught' : phase === 'held' ? 'arrested' : phase };
+}
+
+// ---- road routing (auto-rickshaw rides follow the roads) -------------------
+// Roads that rickshaw rides may use: the water works close the stretch of the Elathur road they sit on.
+const DRIVEABLE = PATHS.filter(([x1, y1, x2, y2]) => {
+  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(len / 20));
+  return !WORKS.some((w) => { for (let k = 0; k <= n; k++) { const x = x1 + ((x2 - x1) * k) / n, y = y1 + ((y2 - y1) * k) / n; if (x > w.x - 40 && x < w.x + w.w + 40 && y > w.y - 50 && y < w.y + w.h + 70) return true; } return false; });
+});
 
 function nearestOnRoad(x, y) {
   let best = null;
-  PATHS.forEach(([x1, y1, x2, y2], i) => {
-    const px = Math.max(Math.min(x1, x2), Math.min(Math.max(x1, x2), x));
-    const py = Math.max(Math.min(y1, y2), Math.min(Math.max(y1, y2), y));
-    const d = Math.hypot(px - x, py - y);
-    if (!best || d < best.d) best = { d, x: px, y: py, i };
+  DRIVEABLE.forEach(([x1, y1, x2, y2], i) => {
+    const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l));
+    const px = x1 + dx * t, py = y1 + dy * t, d = Math.hypot(px - x, py - y);
+    if (!best || d < best.d) best = { d, x: px, y: py, i, t };
   });
   return best;
 }
@@ -488,27 +619,29 @@ function nearestOnRoad(x, y) {
 // Polyline from a to b: straight onto the nearest road, along the roads, straight off again.
 function routeBetween(a, b) {
   const A = nearestOnRoad(a[0], a[1]), B = nearestOnRoad(b[0], b[1]);
-  const lists = PATHS.map((sg) => [[sg[0], sg[1]], [sg[2], sg[3]]]);
-  for (let i = 0; i < PATHS.length; i++) for (let j = i + 1; j < PATHS.length; j++) {
-    const c = segCross(PATHS[i], PATHS[j]);
-    if (c) { lists[i].push(c); lists[j].push(c); }
+  // every segment gets its two ends, every crossing or junction with another segment, and the start and end points
+  const lists = DRIVEABLE.map((sg) => [[0, sg[0], sg[1]], [1, sg[2], sg[3]]]);
+  const along = (sg, x, y) => { const dx = sg[2] - sg[0], dy = sg[3] - sg[1]; return ((x - sg[0]) * dx + (y - sg[1]) * dy) / (dx * dx + dy * dy || 1); };
+  for (let i = 0; i < DRIVEABLE.length; i++) for (let j = i + 1; j < DRIVEABLE.length; j++) {
+    const c = segInter([DRIVEABLE[i][0], DRIVEABLE[i][1]], [DRIVEABLE[i][2], DRIVEABLE[i][3]], [DRIVEABLE[j][0], DRIVEABLE[j][1]], [DRIVEABLE[j][2], DRIVEABLE[j][3]]);
+    if (c) { lists[i].push([along(DRIVEABLE[i], c[0], c[1]), c[0], c[1]]); lists[j].push([along(DRIVEABLE[j], c[0], c[1]), c[0], c[1]]); }
   }
-  lists[A.i].push([A.x, A.y]); lists[B.i].push([B.x, B.y]);
-  const key = (p) => p[0] + ',' + p[1];
+  lists[A.i].push([A.t, A.x, A.y]); lists[B.i].push([B.t, B.x, B.y]);
+  const key = (p) => p[1].toFixed(1) + ',' + p[2].toFixed(1);
   const pos = new Map(), adj = new Map();
   const link = (p, q) => {
-    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const d = Math.hypot(p[1] - q[1], p[2] - q[2]);
     for (const [u, w] of [[p, q], [q, p]]) {
-      pos.set(key(u), u);
+      pos.set(key(u), [u[1], u[2]]);
       if (!adj.has(key(u))) adj.set(key(u), []);
       adj.get(key(u)).push([key(w), d]);
     }
   };
   for (const list of lists) {
-    list.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    list.sort((p, q) => p[0] - q[0]);
     for (let k = 1; k < list.length; k++) if (key(list[k - 1]) !== key(list[k])) link(list[k - 1], list[k]);
   }
-  const start = key([A.x, A.y]), goal = key([B.x, B.y]);
+  const start = key([0, A.x, A.y]), goal = key([0, B.x, B.y]);
   const dist = new Map([[start, 0]]), prev = new Map(), done = new Set();
   while (true) {
     let u = null;
@@ -592,12 +725,56 @@ function cleanText(s, max) {
 
 function memoryStorage() {
   const m = new Map();
-  return { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); } };
+  return { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
 }
+
+// A returning player is recognised by a random device ID the browser keeps (no password). The Worker stores only a hash of it.
+const DEVICE_RE = /^[0-9a-f]{32,64}$/;
 
 // ---------------------------------------------------------------------------
 // Authoritative room. Transport-agnostic: each connection is { send(obj), close() }.
 // ---------------------------------------------------------------------------
+// ---- Shops and boosts --------------------------------------------------------------------------
+// Coins are spent here. Every shop sells a few things to eat or wear, and each gives a short boost.
+const BUFFS = {
+  speed: { label: 'Quick feet', hint: 'Walk 35% faster', mul: 1.35 },
+  magnet: { label: 'Coin magnet', hint: 'Grab coins from further away', reach: 130 },
+  double: { label: 'Double coins', hint: 'Every coin counts twice' },
+};
+const STALL_NAMES = ['Halwa', 'Bakery', 'Cloth', 'Spices', 'Halwa', 'Banana chips', 'Pathiri', 'Fruit', 'Biryani', 'Halwa', 'Sulaimani', 'Cloth', 'Sweets', 'Bakery', 'Halwa', 'Chips'];
+const it = (id, name, price, buff, secs, text) => ({ id, name, price, buff, secs, text });
+const SHOPS = {
+  chai: { label: 'Sulaimani Kada', items: [it('sulaimani', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt'), it('pazham', 'Pazhampori', 4, 'magnet', 90, 'Banana fritter, hot from the pan'), it('unnak', 'Unnakkaya', 5, 'double', 45, 'Sweet plantain with coconut')] },
+  tnt: { label: 'T nd T', items: [it('shawaya', 'Shawaya plate', 8, 'speed', 120, 'Charcoal grilled, with khubz'), it('alfaham', 'Alfaham', 12, 'magnet', 150, 'Whole grilled chicken, mayo and all'), it('mojito', 'Mint mojito', 5, 'double', 60, 'Cold, with plenty of ice')] },
+  foodstreet: { label: 'Kozhikode food street', items: [it('biryani', 'Kozhikode biryani', 10, 'double', 120, 'Short-grain rice, slow dum'), it('pathiri', 'Pathiri and chicken', 6, 'speed', 75, 'Rice flatbread, spicy curry'), it('mutta', 'Muttamala', 4, 'magnet', 60, 'Sweet egg threads')] },
+  ulsavam: { label: 'Temple festival', items: [it('payasam', 'Palada payasam', 5, 'double', 60, 'Prasadam from the temple kitchen'), it('jilebi', 'Jilebi', 3, 'speed', 60, 'Sticky and bright orange'), it('mala', 'Jasmine garland', 6, 'magnet', 90, 'Worn in the hair for the festival')] },
+  Halwa: { label: 'Halwa stall', items: [it('halwa', 'Kozhikode halwa', 6, 'double', 60, 'Chewy, sweet, nearly black')] },
+  Bakery: { label: 'Bakery', items: [it('puff', 'Egg puff', 4, 'magnet', 60, 'Flaky and hot')] },
+  Cloth: { label: 'Cloth stall', items: [it('mundu', 'Kasavu mundu', 15, 'double', 180, 'Cream cotton with a gold border')] },
+  Spices: { label: 'Spice stall', items: [it('pepper', 'Black pepper pouch', 6, 'double', 60, 'Malabar pepper, freshly sorted')] },
+  'Banana chips': { label: 'Banana chips', items: [it('chips', 'Banana chips', 3, 'magnet', 60, 'Fried in coconut oil')] },
+  Chips: { label: 'Banana chips', items: [it('chips', 'Banana chips', 3, 'magnet', 60, 'Fried in coconut oil')] },
+  Pathiri: { label: 'Pathiri stall', items: [it('pathiri2', 'Pathiri', 5, 'speed', 75, 'Soft rice flatbread')] },
+  Fruit: { label: 'Fruit stall', items: [it('juice', 'Sugarcane juice', 3, 'speed', 45, 'Pressed while you wait')] },
+  Biryani: { label: 'Biryani stall', items: [it('biryani2', 'Biryani', 10, 'double', 120, 'Short-grain rice, slow dum')] },
+  Sweets: { label: 'Sweet stall', items: [it('sweet', 'Kozhikode sweets', 5, 'double', 45, 'A box of mixed mithai')] },
+  Sulaimani: { label: 'Sulaimani stall', items: [it('sulaimani2', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt')] },
+};
+const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+// Which shop is the point (x, y) standing at? A building's zone, or the front of a market stall.
+function shopAt(x, y) {
+  const z = zoneAt(x, y);
+  if (z && SHOP_ZONES.includes(z.id)) return { id: z.id, label: SHOPS[z.id].label, items: SHOPS[z.id].items };
+  for (const s of STALLS) {
+    if (x > s.x - 30 && x < s.x + s.w + 30 && y > s.y - 40 && y < s.y + s.h + 70) {
+      const name = STALL_NAMES[s.i % STALL_NAMES.length];
+      return { id: 'stall' + s.i, label: SHOPS[name].label, items: SHOPS[name].items };
+    }
+  }
+  return null;
+}
+function buffActive(p, k, now) { return (p.buffs?.[k] || 0) > now; }
+
 class RoomCore {
   constructor(storage, opts = {}) {
     this.storage = storage || memoryStorage();
@@ -614,9 +791,17 @@ class RoomCore {
     this.lbSavedAt = 0;
     this.tickN = 0;
     this.weather = { ...DEFAULT_WEATHER };
+    this.chase = { id: -1, tc: null, by: null };
+    this.adminToken = String(opts.adminToken || '');
+    this.adminOpen = !!opts.adminOpen; // demo mode only: there is nothing to protect
+    this.settings = { pooram: false, double: false };
+    this.audit = [];
+    this.adminTries = new Map();
+    this.weatherLock = 0;
   }
 
-  setWeather(w) {
+  setWeather(w, force = false) {
+    if (!force && this.weatherLock > this.now()) return;
     const n = cleanWeather(w);
     if (JSON.stringify(n) === JSON.stringify(this.weather)) return;
     this.weather = n;
@@ -626,6 +811,8 @@ class RoomCore {
   async load() {
     this.guestbook = (await this.storage.get('guestbook')) || [];
     this.leaderboard = (await this.storage.get('leaderboard')) || [];
+    this.settings = { pooram: false, double: false, ...((await this.storage.get('settings')) || {}) };
+    this.audit = (await this.storage.get('audit')) || [];
   }
 
   online() {
@@ -637,8 +824,8 @@ class RoomCore {
   connect(conn) {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
-      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0,
-      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0,
+      id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, skin: 1, hair: 0, hc: 0, gear: 0, score: 0, wallet: 0, buffs: {},
+      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, travelUntil: 0, joining: false, device: null, visits: 1, firstAt: 0, profDirty: false, profSavedAt: 0,
       bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
     return id;
@@ -647,6 +834,7 @@ class RoomCore {
   disconnect(id) {
     const p = this.players.get(id);
     if (!p) return;
+    if (p.device && p.joined) this.saveProfile(p, this.now());
     this.players.delete(id);
     if (p.joined) {
       this.broadcast({ t: 'leave', id });
@@ -655,7 +843,7 @@ class RoomCore {
   }
 
   pub(p) {
-    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], g: p.gear, x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
+    return { id: p.id, name: p.name, color: p.color, k: [p.skin, p.hair, p.hc], g: p.gear, bf: Object.keys(p.buffs || {}).filter((k) => p.buffs[k] > this.now()), x: Math.round(p.x), y: Math.round(p.y), d: +p.d.toFixed(2), score: p.score };
   }
 
   broadcast(msg, exceptId) {
@@ -679,7 +867,7 @@ class RoomCore {
     if (++p.bucket > 60) { try { p.conn.close(); } catch {} this.disconnect(id); return; }
 
     if (!p.joined) {
-      if (msg.t === 'hello') this.join(p, msg, now);
+      if (msg.t === 'hello' && !p.joining) { p.joining = true; this.join(p, msg, now); }
       return;
     }
     switch (msg.t) {
@@ -687,15 +875,29 @@ class RoomCore {
       case 'chat': return this.chat(p, msg, now);
       case 'emote': return this.emote(p, msg, now);
       case 'grab': return this.grab(p, msg);
+      case 'forget': return this.forget(p);
+      case 'catch': return this.catchThief(p, now);
       case 'sign': return this.sign(p, msg, now);
       case 'travel': return this.travel(p, msg, now);
       case 'gear': return this.setGear(p, msg);
       case 'board': return this.board(p, msg, now);
+      case 'buy': return this.buy(p, msg, now);
+      case 'admin': return this.admin(p, msg, now);
       case 'ping': return p.conn.send({ t: 'pong', ts: msg.ts });
     }
   }
 
   join(p, msg, now) {
+    const device = typeof msg.device === 'string' && DEVICE_RE.test(msg.device) ? msg.device : null;
+    if (!device) return this.finishJoin(p, msg, now, null, null);
+    // load what this device saved last time, then finish joining (the player may have left while we waited)
+    return Promise.resolve(this.storage.get('p:' + device)).then(
+      (saved) => { if (this.players.get(p.id) === p) this.finishJoin(p, msg, now, saved || null, device); },
+      () => { if (this.players.get(p.id) === p) this.finishJoin(p, msg, now, null, null); },
+    );
+  }
+
+  finishJoin(p, msg, now, saved, device) {
     p.name = this.filterText(cleanText(msg.name, 16)) || 'Visitor';
     const c = Number(msg.color);
     p.color = Number.isInteger(c) && c >= 0 && c < COLORS.length ? c : 0;
@@ -709,15 +911,44 @@ class RoomCore {
       const x = SPAWN.x + Math.cos(a) * r, y = SPAWN.y + Math.sin(a) * r;
       if (!blocked(x, y)) { p.x = x; p.y = y; break; }
     }
+    // one live connection per device: a second tab replaces the first
+    p.device = device;
+    if (device) for (const o of [...this.players.values()]) {
+      if (o !== p && o.device === device) { try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
+    }
+    p.visits = 1; p.firstAt = now;
+    if (saved) {
+      p.score = Math.max(0, Math.min(10_000_000, Math.floor(Number(saved.score)) || 0));
+      p.wallet = Math.max(0, Math.min(10_000_000, Math.floor(Number(saved.wallet ?? saved.score)) || 0));
+      for (const k of Object.keys(BUFFS)) { const u = Number(saved.buffs?.[k]); if (u > now && u < now + 3600_000) p.buffs[k] = u; }
+      p.visits = (Math.floor(Number(saved.joins)) || 0) + 1;
+      p.firstAt = Number(saved.firstAt) || now;
+    }
     p.joined = true;
     p.lastMoveAt = now;
     const others = [...this.players.values()].filter((o) => o.joined && o.id !== p.id).map((o) => this.pub(o));
     p.conn.send({
       t: 'welcome', id: p.id, you: this.pub(p), players: others,
-      weather: this.weather, now, coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
+      wallet: p.wallet, buffs: p.buffs, st: this.settings, weather: this.weather, now, chase: this.chase.id === chaseState(now).id ? { id: this.chase.id, tc: this.chase.tc } : null, returning: !!saved, visits: p.visits, coins: [...this.coins.values()], guestbook: this.guestbook.slice(-40), leaderboard: this.leaderboard,
     });
     this.broadcast({ t: 'join', p: this.pub(p) }, p.id);
     this.broadcast({ t: 'sys', text: `${p.name} joined the lobby` }, p.id);
+    if (p.score > 0) this.updateLeaderboard(p);
+    this.saveProfile(p, now);
+  }
+
+  // What is remembered about a device: look, name and coins. Nothing about who the person is.
+  saveProfile(p, now = this.now()) {
+    if (!p.device) return;
+    this.storage.put('p:' + p.device, { v: 1, name: p.name, color: p.color, skin: p.skin, hair: p.hair, hc: p.hc, gear: p.gear, score: p.score, wallet: p.wallet, buffs: p.buffs, joins: p.visits, firstAt: p.firstAt, lastAt: now });
+    p.profDirty = false; p.profSavedAt = now;
+  }
+
+  // "Forget this device": delete what was saved and start again from nothing.
+  forget(p) {
+    if (p.device) { this.storage.delete?.('p:' + p.device); p.device = null; }
+    p.score = 0; p.wallet = 0; p.buffs = {}; p.visits = 1;
+    p.conn.send({ t: 'forgot' });
   }
 
   move(p, msg, now) {
@@ -725,7 +956,8 @@ class RoomCore {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const dt = Math.min(1, Math.max(0, (now - p.lastMoveAt) / 1000));
     p.lastMoveAt = now;
-    p.budget = Math.min(160, p.budget + SPEED * 1.5 * dt);
+    const sm = buffActive(p, 'speed', now) ? BUFFS.speed.mul : 1;
+    p.budget = Math.min(160 * sm, p.budget + SPEED * sm * 1.5 * dt);
     const dist = Math.hypot(x - p.x, y - p.y);
     if (dist > p.budget || blocked(x, y, PLAYER_R - 3)) {
       p.conn.send({ t: 'correct', x: Math.round(p.x), y: Math.round(p.y) });
@@ -757,14 +989,27 @@ class RoomCore {
   setGear(p, msg) {
     const g = Number(msg.g);
     if (!Number.isInteger(g) || g < 0 || g > 2 || g === p.gear) return;
-    p.gear = g;
+    p.gear = g; p.profDirty = true;
     this.broadcast({ t: 'gear', id: p.id, g });
+  }
+
+  // Catch the thief of the ATM chase. Only the first catcher counts.
+  catchThief(p, now) {
+    const { id, t } = chaseState(now);
+    const known = this.chase.id === id ? this.chase.tc : null;
+    const a = chaseActors(t, known);
+    if (a.phase !== 'run' || known != null) return p.conn.send({ t: 'err', text: known != null ? 'He has already been caught' : 'There is nobody to catch' });
+    if (Math.hypot(a.thief.x - p.x, a.thief.y - p.y) > CHASE.catchRange + 30) return p.conn.send({ t: 'err', text: 'Too far, get closer' });
+    this.chase = { id, tc: t, by: p.id };
+    this.earn(p, CHASE.reward);
+    this.updateLeaderboard(p);
+    this.broadcast({ t: 'caught', id, tc: t, by: p.id, name: p.name, v: CHASE.reward, score: p.score, wallet: p.wallet });
   }
 
   // Public bus: board the bus waiting at the stop you are at, ride to a stop ahead of it.
   board(p, msg, now) {
     if (now < p.travelUntil) return p.conn.send({ t: 'err', text: 'You are already on your way' });
-    const zone = zoneAt(p.x, p.y);
+    const zone = busStopNear(p.x, p.y, now) || zoneAt(p.x, p.y);
     const from = zone && zone.kind === 'busstop' ? BUS_STOPS.findIndex((b) => b.id === zone.id) : -1;
     if (from < 0) return;
     const to = BUS_STOPS.findIndex((b) => b.id === msg.to);
@@ -801,13 +1046,120 @@ class RoomCore {
     this.broadcast({ t: 'ride', id: p.id, path, dur }, p.id);
   }
 
+  // ---- Hidden admin ----
+  // Asked for by typing a command in the chat. The first time on a device needs the secret token; after that the device is
+  // remembered. Every action is checked here on the server, and written to an audit log.
+  async admin(p, msg, now) {
+    const send = (o) => p.conn.send({ t: 'admin', ...o });
+    if (msg.a === 'auth') {
+      if (p.admin) return send({ ok: true, st: this.settings });
+      const key = p.device || p.id;
+      if (this.adminOpen) p.admin = true;
+      else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
+      else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
+        const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
+        if (tries.length >= 5) return send({ ok: false, need: 'token', wait: true });
+        tries.push(now); this.adminTries.set(key, tries);
+        if (msg.token.length === this.adminToken.length && [...msg.token].reduce((a, c, i) => a | (c.charCodeAt(0) ^ this.adminToken.charCodeAt(i)), 0) === 0) {
+          p.admin = true;
+          if (p.device) this.storage.put('admin:' + p.device, 1);
+        }
+      }
+      if (!p.admin) return send({ ok: false, need: 'token' });
+      this.log(p, 'auth', '', now);
+      return send({ ok: true, st: this.settings });
+    }
+    if (!p.admin) return; // anyone else gets silence: the menu is not supposed to exist
+    const by = (id) => [...this.players.values()].find((q) => q.joined && q.id === id);
+    const a = String(msg.a);
+    switch (a) {
+      case 'weather': {
+        if (msg.kind === 'live') { this.weatherLock = 0; this.log(p, a, 'live', now); return send({ note: 'Live weather returns at the next update' }); }
+        if (!WEATHER_KINDS.includes(msg.kind)) return;
+        this.weatherLock = now + 30 * 60_000;
+        this.setWeather({ kind: msg.kind, rain: msg.rain || 2, cloud: msg.kind === 'clear' ? 5 : 80, temp: this.weather.temp }, true);
+        break;
+      }
+      case 'announce': {
+        const text = this.filterText(cleanText(msg.text, 140));
+        if (text) this.broadcast({ t: 'sys', text: 'Announcement: ' + text });
+        break;
+      }
+      case 'give': {
+        const q = msg.to === 'me' ? p : by(msg.to);
+        const n = Math.max(-100000, Math.min(100000, Math.round(Number(msg.n)) || 0));
+        if (!q || !n) return;
+        q.wallet = Math.max(0, q.wallet + n); q.profDirty = true;
+        q.conn.send({ t: 'wallet', wallet: q.wallet });
+        break;
+      }
+      case 'coins': {
+        const n = Math.max(1, Math.min(30, Math.round(Number(msg.n)) || 10));
+        for (let i = 0; i < n; i++) {
+          const [x, y] = randomWalkable(Math.random, 26, { x: p.x, y: p.y, r: 500 });
+          const c = { id: 'c' + (++this.coinSeq).toString(36), x: Math.round(x), y: Math.round(y), v: msg.gold ? 5 : 1 };
+          this.coins.set(c.id, c); this.broadcast({ t: 'coin+', c });
+        }
+        break;
+      }
+      case 'clearcoins': for (const c of [...this.coins.values()]) { this.coins.delete(c.id); this.broadcast({ t: 'coin-', id: c.id, by: null, v: 0, score: 0, wallet: 0 }); } break;
+      case 'go': {
+        const z = ZONES.find((q) => q.id === msg.to);
+        if (!z?.door) return;
+        p.x = z.door[0]; p.y = z.door[1] + 30; p.budget = 120; p.lastMoveAt = now; p.dirty = true;
+        p.conn.send({ t: 'correct', x: p.x, y: p.y });
+        break;
+      }
+      case 'bring': { const q = by(msg.id); if (!q || q === p) return; q.x = p.x + 40; q.y = p.y; q.budget = 120; q.lastMoveAt = now; q.dirty = true; q.conn.send({ t: 'correct', x: q.x, y: q.y }); break; }
+      case 'kick': { const q = by(msg.id); if (!q || q === p || q.admin) return; q.conn.send({ t: 'err', text: 'You were removed from the lobby' }); try { q.conn.close(); } catch {} this.disconnect(q.id); break; }
+      case 'pooram': case 'double': {
+        this.settings[a] = !!msg.on;
+        this.storage.put('settings', this.settings);
+        this.broadcast({ t: 'admin-state', st: this.settings });
+        break;
+      }
+      case 'list': return send({ players: [...this.players.values()].filter((q) => q.joined).map((q) => ({ id: q.id, name: q.name, score: q.score, wallet: q.wallet, admin: !!q.admin })), audit: this.audit.slice(-25) });
+      case 'revoke': p.admin = false; if (p.device) this.storage.delete('admin:' + p.device); return send({ ok: false, note: 'Admin removed from this device' });
+      default: return;
+    }
+    this.log(p, a, JSON.stringify({ ...msg, t: undefined, a: undefined }).slice(0, 120), now);
+    send({ done: a, st: this.settings });
+  }
+
+  log(p, action, detail, now) {
+    this.audit.push({ at: now, who: p.name || p.id, action, detail });
+    if (this.audit.length > 200) this.audit.splice(0, this.audit.length - 200);
+    this.storage.put('audit', this.audit);
+  }
+
+  // Coins you pick up add to your wallet (what you can spend) and to your all-time score (what the board ranks).
+  earn(p, v) {
+    const n = (buffActive(p, 'double', this.now()) ? 2 : 1) * (this.settings.double ? 2 : 1) * v;
+    p.score += n; p.wallet += n; p.profDirty = true;
+    return n;
+  }
+
+  buy(p, msg, now) {
+    const shop = shopAt(p.x, p.y);
+    if (!shop || shop.id !== msg.shop) return p.conn.send({ t: 'err', text: 'Walk up to the shop first' });
+    const item = shop.items.find((i) => i.id === msg.item);
+    if (!item) return;
+    if (p.wallet < item.price) return p.conn.send({ t: 'err', text: `You need ${item.price - p.wallet} more coin${item.price - p.wallet > 1 ? 's' : ''}` });
+    p.wallet -= item.price;
+    p.buffs[item.buff] = Math.max(now, p.buffs[item.buff] || 0) + item.secs * 1000;
+    p.profDirty = true;
+    p.conn.send({ t: 'bought', item: item.id, name: item.name, buff: item.buff, wallet: p.wallet, buffs: p.buffs });
+    this.broadcast({ t: 'buffs', id: p.id, bf: Object.keys(p.buffs).filter((k) => p.buffs[k] > now) }, p.id);
+  }
+
   grab(p, msg) {
     const c = this.coins.get(msg.id);
     if (!c) return;
-    if (Math.hypot(c.x - p.x, c.y - p.y) > PLAYER_R + COIN_R + 40) return;
+    if (Math.hypot(c.x - p.x, c.y - p.y) > PLAYER_R + COIN_R + 40 + (buffActive(p, 'magnet', this.now()) ? BUFFS.magnet.reach : 0)) return;
     this.coins.delete(c.id);
-    p.score += c.v;
-    this.broadcast({ t: 'coin-', id: c.id, by: p.id, v: c.v, score: p.score });
+    this.earn(p, c.v);
+    p.profDirty = true;
+    this.broadcast({ t: 'coin-', id: c.id, by: p.id, v: c.v, score: p.score, wallet: p.wallet });
     this.updateLeaderboard(p);
   }
 
@@ -855,6 +1207,7 @@ class RoomCore {
   // Nearby players get every move; far ones get a catch-up once a second (enough for the minimap).
   tick() {
     const now = this.now();
+    for (const q of this.players.values()) if (q.profDirty && q.device && now - q.profSavedAt > 5000) this.saveProfile(q, now);
     const full = ++this.tickN % 10 === 0;
     const moved = [];
     for (const p of this.players.values()) {
@@ -1230,7 +1583,7 @@ function drawOffice(g, z) {
   g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w + 22, y + h + 6); g.lineTo(x + w + 34, y + h - 6); g.lineTo(x + w + 46, y + h + 6); g.stroke();
 }
 
-const LANDMARKS = { thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
+const LANDMARKS = { tnt: (g, z) => drawTnT(g, z), thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
 const BUILDERS = { oppam: drawOppam, 'club-travalet': drawTravalet, 'finance-app': drawBank, unitide: drawOffice };
 
 function drawWall(g, z) {
@@ -1440,34 +1793,29 @@ function drawBusShelter(g, z) {
   g.fillStyle = '#fff'; g.font = `700 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUS', sx, y - 22);
 }
 
-// A city bus seen from the front (coming toward you) or the back (going away), origin on the ground line.
-function drawBusEnd(g, t, o) {
-  const front = o.view === 'front', moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
-  g.save(); g.translate(0, bump);
-  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 40, 8, 0, 0, 7); g.fill();
-  g.fillStyle = '#14161c'; rr(g, -36, -16, 9, 18, 3); g.fill(); rr(g, 27, -16, 9, 18, 3); g.fill();
-  g.fillStyle = vgrad(g, -60, -6, '#f8fafc', '#d3dbe6'); rr(g, -32, -60, 64, 54, 9); g.fill();
-  g.fillStyle = vgrad(g, -20, -6, '#2d7fd0', '#1a4f8f'); rr(g, -32, -20, 64, 14, [0, 0, 9, 9]); g.fill();
-  g.fillStyle = '#f2c230'; g.fillRect(-32, -21, 64, 3);
-  g.fillStyle = '#c3ccd8'; rr(g, -14, -66, 28, 8, 3); g.fill();
-  if (front) {
-    g.fillStyle = vgrad(g, -52, -26, '#cdeeff', '#6fb4de'); rr(g, -27, -52, 54, 28, 4); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(-25, -50); g.lineTo(-4, -50); g.lineTo(-25, -30); g.closePath(); g.fill();
-    g.fillStyle = '#16202e'; rr(g, -14, -58, 28, 7, 2); g.fill(); g.fillStyle = '#ffd36b'; g.font = `700 6px ${FONT}`; g.textAlign = 'center'; g.fillText('CITY', 0, -52.5);
-    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(-22, -13, 4, 0, 7); g.arc(22, -13, 4, 0, 7); g.fill();
-    g.fillStyle = '#3a4150'; rr(g, -10, -14, 20, 8, 2); g.fill();
-  } else {
-    g.fillStyle = vgrad(g, -52, -26, '#9fc7e0', '#5f93b8'); rr(g, -26, -52, 52, 22, 4); g.fill();
-    for (let k = 0; k < riders; k++) { g.fillStyle = ['#e0ac85', '#c68642', '#f2d1b3', '#a16a3f', '#7a4a2a'][k]; g.beginPath(); g.arc(-18 + k * 9, -36, 4, 0, 7); g.fill(); }
-    g.fillStyle = '#ef4444'; rr(g, -29, -26, 8, 5, 2); g.fill(); rr(g, 21, -26, 8, 5, 2); g.fill();
-    g.fillStyle = '#f8fafc'; rr(g, -10, -14, 20, 8, 2); g.fill(); g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.strokeRect(-9.5, -13.5, 19, 7);
-  }
+// A city bus seen from above, its whole length along the road, rotated to the road's direction (o.ang). Used when the road
+// runs mostly up or down the screen, where a side view would be a flat square.
+function drawBusTop(g, t, o) {
+  const moving = !!o.moving, bump = moving ? Math.sin(t * 26) * 0.5 : 0;
+  g.save(); g.rotate(o.ang || 0); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, -72, -22, 156, 56, 16); g.fill();
+  g.fillStyle = '#14161c'; for (const [wx, wy] of [[-52, -33], [-52, 27], [38, -33], [38, 27]]) { rr(g, wx, wy, 22, 8, 3); g.fill(); }
+  g.fillStyle = vgrad(g, -30, 30, '#2d7fd0', '#1a4f8f'); rr(g, -76, -29, 152, 58, 12); g.fill();
+  g.fillStyle = vgrad(g, -26, 26, '#fbfdff', '#d9e1ec'); rr(g, -74, -24, 148, 48, 10); g.fill();
+  g.fillStyle = '#f2c230'; g.fillRect(-72, -25, 144, 2.5); g.fillRect(-72, 22.5, 144, 2.5);
+  g.fillStyle = '#c3ccd8'; rr(g, -44, -14, 36, 28, 4); g.fill(); rr(g, 0, -14, 22, 28, 4); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let k = -56; k < 44; k += 20) { g.beginPath(); g.moveTo(k, -22); g.lineTo(k, 22); g.stroke(); }
+  g.fillStyle = vgrad(g, -22, 22, '#2e4a66', '#16293b'); rr(g, 52, -21, 20, 42, [3, 8, 8, 3]); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(54, -19); g.lineTo(66, -19); g.lineTo(54, -2); g.closePath(); g.fill();
+  g.fillStyle = vgrad(g, -22, 22, '#7aa9c6', '#4e7a98'); rr(g, -74, -19, 10, 38, [8, 3, 3, 8]); g.fill();
+  g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(75, -17, 3.4, 0, 7); g.arc(75, 17, 3.4, 0, 7); g.fill();
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(-75, -17, 2.8, 0, 7); g.arc(-75, 17, 2.8, 0, 7); g.fill();
   g.restore();
 }
 
 // A city bus, side view, facing right, origin on the ground line. o.view: 'side' (default), 'front' or 'back'.
 function drawBus(g, t, o = {}) {
-  if (o.view === 'front' || o.view === 'back') return drawBusEnd(g, t, o);
+  if (o.view === 'top') return drawBusTop(g, t, o);
   const moving = !!o.moving, riders = Math.min(5, o.riders || 0), bump = moving ? Math.sin(t * 26) * 0.7 : 0;
   g.save(); g.translate(0, bump);
   g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(2, 3, 84, 9, 0, 0, 7); g.fill();
@@ -1491,6 +1839,237 @@ function drawBus(g, t, o = {}) {
     g.strokeStyle = '#4a4f58'; g.lineWidth = 1.4; for (let k = 0; k < 3; k++) { const a = (moving ? t * 12 : 0) + k * 1.047; g.beginPath(); g.moveTo(wx - Math.cos(a) * 5, -6 - Math.sin(a) * 5); g.lineTo(wx + Math.cos(a) * 5, -6 + Math.sin(a) * 5); g.stroke(); }
   }
   g.restore();
+}
+
+// T nd T: a red-themed shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
+function drawTnT(g, z) {
+  const { x, y, w, h } = z, red = '#c62828';
+  softShadow(g, x + w / 2 + 18, y + h + 4, w * 0.62, 24, 0.32);
+  g.fillStyle = vgrad(g, y + 34, y + h, '#d83a34', '#9c1d1d'); rr(g, x, y + 34, w, h - 34, 6); g.fill();
+  g.fillStyle = hgrad(g, x, x + w, 'rgba(255,255,255,.16)', 'rgba(0,0,0,.14)'); g.fillRect(x, y + 34, w, h - 34);
+  g.fillStyle = '#6e1212'; g.fillRect(x, y + 28, w, 10); g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x, y + 28, w, 2);
+  plinth(g, x, y + h - 14, w, 14, '#7d2020');
+  // big sign
+  g.fillStyle = 'rgba(0,0,0,.3)'; rr(g, x + w / 2 - 92, y - 24, 190, 58, 10); g.fill();
+  g.fillStyle = vgrad(g, y - 28, y + 28, '#e53935', '#b71c1c'); rr(g, x + w / 2 - 95, y - 28, 190, 58, 10); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; rr(g, x + w / 2 - 90, y - 23, 180, 48, 7); g.stroke();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 30px ${FONT}`; g.fillText('T nd T', x + w / 2, y - 4);
+  g.fillStyle = '#fde68a'; g.font = `700 11px ${FONT}`; g.fillText('SHAWAYA', x + w / 2, y + 17);
+  // windows, one with the shawaya grill
+  const wy = y + 70;
+  for (const wx of [x + 22, x + w - 112]) {
+    g.fillStyle = '#4a0d0d'; rr(g, wx - 4, wy - 4, 98, 58, 5); g.fill();
+    g.fillStyle = vgrad(g, wy, wy + 50, '#ffe2a6', '#f0a24a'); rr(g, wx, wy, 90, 50, 3); g.fill();
+  }
+  const gx = x + 67; // the grill: a spit with a cone of meat
+  g.fillStyle = '#3b3b44'; g.fillRect(gx - 1.5, wy + 4, 3, 42);
+  g.fillStyle = vgrad(g, wy + 8, wy + 42, '#a4552a', '#6a3416'); g.beginPath(); g.moveTo(gx - 8, wy + 42); g.lineTo(gx - 14, wy + 14); g.lineTo(gx + 14, wy + 14); g.lineTo(gx + 8, wy + 42); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(40,15,5,.5)'; g.lineWidth = 1; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(gx - 13, wy + 17 + k * 4.4); g.lineTo(gx + 13, wy + 17 + k * 4.4); g.stroke(); }
+  g.fillStyle = '#ffb347'; g.beginPath(); g.ellipse(gx + 20, wy + 30, 4, 10, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.moveTo(x + w - 108, wy + 2); g.lineTo(x + w - 70, wy + 2); g.lineTo(x + w - 108, wy + 34); g.fill();
+  // door and striped awning
+  const dx = x + w / 2 - 26;
+  g.fillStyle = '#4a0d0d'; rr(g, dx - 4, y + h - 62, 60, 62, [6, 6, 0, 0]); g.fill();
+  g.fillStyle = vgrad(g, y + h - 58, y + h, '#ffd9a0', '#d98d3c'); rr(g, dx, y + h - 58, 52, 58, [4, 4, 0, 0]); g.fill();
+  g.strokeStyle = '#4a0d0d'; g.lineWidth = 2; g.beginPath(); g.moveTo(dx + 26, y + h - 58); g.lineTo(dx + 26, y + h); g.stroke();
+  g.fillStyle = vgrad(g, y + h, y + h + 8, '#f1e2c4', '#bca57a'); rr(g, dx - 8, y + h, 68, 8, 2); g.fill();
+  const n = 14, aw = (w + 16) / n;
+  for (let i = 0; i < n; i++) {
+    const sx = x - 8 + i * aw; g.fillStyle = i % 2 ? '#ffffff' : red;
+    g.beginPath(); g.moveTo(sx, y + 44); g.lineTo(sx + aw, y + 44); g.lineTo(sx + aw, y + 58); g.quadraticCurveTo(sx + aw / 2, y + 70, sx, y + 58); g.closePath(); g.fill();
+  }
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x - 8, y + 44, w + 16, 4);
+  // OPEN sign on the door, a chalk menu board on the pavement and a glowing price strip under the sign
+  g.fillStyle = '#c62828'; rr(g, dx + 10, y + h - 44, 32, 12, 3); g.fill(); g.fillStyle = '#fff'; g.font = `800 8px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('OPEN', dx + 26, y + h - 38);
+  const mx = x + w / 2 - 88, my = y + h + 14;
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(mx + 16, my + 34, 20, 5, 0, 0, 7); g.fill();
+  g.strokeStyle = '#6a4a2a'; g.lineWidth = 3; g.beginPath(); g.moveTo(mx + 2, my + 34); g.lineTo(mx + 8, my); g.moveTo(mx + 30, my + 34); g.lineTo(mx + 24, my); g.stroke();
+  g.fillStyle = '#26332b'; rr(g, mx + 2, my + 2, 28, 30, 3); g.fill(); g.strokeStyle = '#8a6a3a'; g.lineWidth = 2; rr(g, mx + 2, my + 2, 28, 30, 3); g.stroke();
+  g.fillStyle = '#f5ecd0'; g.font = `700 6px ${FONT}`; g.fillText('MENU', mx + 16, my + 8); g.fillRect(mx + 7, my + 12, 18, 1.2); g.fillRect(mx + 7, my + 18, 14, 1.2); g.fillRect(mx + 7, my + 24, 17, 1.2);
+  // string lights and two outdoor tables
+  g.strokeStyle = 'rgba(40,30,20,.6)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y + 30); g.quadraticCurveTo(x + w / 2, y + 52, x + w, y + 30); g.stroke();
+  for (let k = 1; k < 12; k++) { const q = k / 12, px = x + w * q, py = y + 30 + 18 * 4 * q * (1 - q) * 0.9; g.fillStyle = '#ffd36b'; g.beginPath(); g.arc(px, py, 2.6, 0, 7); g.fill(); }
+  for (const tx of [x + 40, x + w - 40]) {
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(tx + 3, y + h + 14, 16, 5, 0, 0, 7); g.fill();
+    g.fillStyle = '#f5f5f0'; g.beginPath(); g.ellipse(tx, y + h + 8, 14, 6, 0, 0, 7); g.fill(); g.fillStyle = '#b71c1c'; g.fillRect(tx - 1.5, y + h + 8, 3, 8);
+    for (const sx of [-22, 22]) { g.fillStyle = red; g.beginPath(); g.ellipse(tx + sx, y + h + 12, 7, 4, 0, 0, 7); g.fill(); }
+  }
+}
+
+// ---- Kerala Water Authority works: a burst pipe, a trench, barriers, potholes ---------------------
+function drawPothole(g, h) {
+  g.fillStyle = 'rgba(60,45,25,.35)'; g.beginPath(); g.ellipse(h.x, h.y + 2, h.r + 4, h.r * 0.55 + 3, 0, 0, 7); g.fill();
+  g.fillStyle = '#4b3c28'; g.beginPath(); g.ellipse(h.x, h.y, h.r, h.r * 0.5, 0, 0, 7); g.fill();
+  g.fillStyle = vgrad(g, h.y - h.r * 0.4, h.y + h.r * 0.4, '#6fb5ba', '#3d8892'); g.beginPath(); g.ellipse(h.x, h.y + 1, h.r * 0.8, h.r * 0.36, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(h.x - h.r * 0.25, h.y - h.r * 0.1, h.r * 0.25, h.r * 0.08, 0, 0, 7); g.fill();
+}
+
+function cone(g, x, y) {
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x + 3, y + 3, 9, 3, 0, 0, 7); g.fill();
+  g.fillStyle = '#e8541c'; g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x - 2, y - 20); g.lineTo(x + 2, y - 20); g.lineTo(x + 7, y); g.closePath(); g.fill();
+  g.fillStyle = '#fff'; g.fillRect(x - 5, y - 11, 10, 3.5);
+  g.fillStyle = '#3a3a3a'; g.fillRect(x - 9, y - 1, 18, 3);
+}
+
+function drawWorks(g) {
+  const [tr, , bw, be] = WORKS, mx = tr.x + tr.w / 2;
+  // soaked road around the leak
+  g.fillStyle = 'rgba(40,70,80,.22)'; g.beginPath(); g.ellipse(mx + 10, LEAK.y + 22, 120, 34, -0.04, 0, 7); g.fill();
+  // trench with its spoil heaps
+  g.fillStyle = '#7a5d3a'; g.beginPath(); g.ellipse(tr.x - 8, tr.y + 6, 16, 11, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(tr.x + tr.w + 14, tr.y + 24, 20, 12, 0, 0, 7); g.fill();
+  g.fillStyle = '#9a7a52'; g.beginPath(); g.ellipse(tr.x - 8, tr.y + 2, 12, 7, 0, 0, 7); g.fill();
+  g.fillStyle = '#2c2218'; rr(g, tr.x, tr.y, tr.w, tr.h, 3); g.fill();
+  g.fillStyle = vgrad(g, tr.y + 6, tr.y + tr.h, '#4b8f98', '#2a5560'); rr(g, tr.x + 4, tr.y + 8, tr.w - 8, tr.h - 12, 2); g.fill();
+  g.strokeStyle = '#8a6b3a'; g.lineWidth = 3; g.strokeRect(tr.x, tr.y, tr.w, tr.h);
+  // the pipe, broken in the middle
+  g.fillStyle = vgrad(g, tr.y + 10, tr.y + 24, '#7d8a96', '#4c5662');
+  rr(g, tr.x + 4, tr.y + 12, 46, 11, 4); g.fill(); rr(g, tr.x + tr.w - 50, tr.y + 12, 46, 11, 4); g.fill();
+  g.fillStyle = '#2a3038'; g.beginPath(); g.moveTo(tr.x + 50, tr.y + 12); g.lineTo(tr.x + 54, tr.y + 17); g.lineTo(tr.x + 50, tr.y + 22); g.fill(); g.beginPath(); g.moveTo(tr.x + tr.w - 50, tr.y + 12); g.lineTo(tr.x + tr.w - 55, tr.y + 17); g.lineTo(tr.x + tr.w - 50, tr.y + 22); g.fill();
+  // barriers across the road, striped red and white
+  for (const b of [bw, be]) {
+    g.fillStyle = '#3a3a3a'; g.fillRect(b.x, b.y, 3, b.h); g.fillRect(b.x + 5, b.y, 3, b.h);
+    for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#fff' : '#d92d20'; g.fillRect(b.x - 6, b.y + 6 + k * 12, 20, 8); }
+  }
+  for (const [cx, cy] of [[tr.x - 40, tr.y - 8], [tr.x - 40, tr.y + 44], [tr.x + tr.w + 40, tr.y - 8], [tr.x + tr.w + 40, tr.y + 44]]) cone(g, cx, cy);
+  // KWA warning sign
+  g.fillStyle = '#3a4150'; g.fillRect(tr.x + 18, tr.y - 38, 3, 40);
+  g.fillStyle = '#1f6fd0'; rr(g, tr.x + 4, tr.y - 60, 38, 24, 4); g.fill(); g.fillStyle = '#fff'; g.font = `700 12px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KWA', tr.x + 23, tr.y - 48);
+}
+
+// The JCB, side view facing left, ground line at y = 0. The digging arm swings over the trench with t.
+function drawJcb(g, t) {
+  const dig = Math.sin(t * 1.6) * 0.5 + 0.5; // 0 raised, 1 in the trench
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 3, 60, 8, 0, 0, 7); g.fill();
+  // rear hoe arm reaches up and over to the trench
+  g.strokeStyle = '#2a2a30'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  const bx = 34, by = -36, ex = 28 - dig * 4, ey = -74 - (1 - dig) * 10, kx = 18 - dig * 2, ky = -50 - 54 * dig;
+  g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.lineTo(kx, ky + 4); g.stroke();
+  g.strokeStyle = '#f2b200'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.lineTo(kx, ky + 4); g.stroke();
+  g.fillStyle = '#2a2a30'; g.beginPath(); g.moveTo(kx - 8, ky + 4); g.lineTo(kx + 8, ky + 4); g.lineTo(kx + 6, ky + 20); g.lineTo(kx - 10, ky + 16); g.closePath(); g.fill();
+  // body, cab, front loader
+  g.fillStyle = vgrad(g, -40, -6, '#ffcc1a', '#d99a00'); rr(g, -50, -34, 100, 28, 5); g.fill();
+  g.fillStyle = vgrad(g, -66, -34, '#ffcc1a', '#d99a00'); rr(g, -4, -62, 44, 30, 5); g.fill();
+  g.fillStyle = vgrad(g, -60, -38, '#c9ecff', '#6fb4de'); rr(g, 0, -58, 36, 22, 3); g.fill();
+  g.fillStyle = '#1b1b20'; rr(g, -50, -12, 100, 8, 3); g.fill();
+  g.fillStyle = '#2a2a30'; g.beginPath(); g.moveTo(-50, -26); g.lineTo(-76, -22); g.lineTo(-76, -4); g.lineTo(-50, -10); g.closePath(); g.fill();
+  g.fillStyle = '#16161a'; for (const wx of [-26, 30]) { g.beginPath(); g.arc(wx, -8, wx > 0 ? 15 : 11, 0, 7); g.fill(); g.fillStyle = '#9aa3af'; g.beginPath(); g.arc(wx, -8, 5, 0, 7); g.fill(); g.fillStyle = '#16161a'; }
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(2, -66, 3, 0, 7); g.fill();
+}
+
+// A caparisoned temple elephant, side view facing right, ground line at y = 0. k picks the cloth colours;
+// t drives the slow walk, the swinging trunk and the umbrella exchange (kudamattam) on its back.
+function drawElephant(g, t, o = {}) {
+  const k = o.k || 0, walk = o.moving === false ? 0 : t * 2.2;
+  const [cloth, gold] = [['#b3122a', '#f5c542'], ['#1f4d9c', '#f5c542'], ['#0f6b4a', '#f0c040']][k % 3];
+  const skin = (y0, y1) => vgrad(g, y0, y1, '#7b808c', '#565b67');
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,.26)'; g.beginPath(); g.ellipse(4, 3, 78, 10, 0, 0, 7); g.fill();
+  // legs, with gold anklets; the far pair is a little darker
+  for (const [lx, ph, far] of [[-44, 0, 1], [22, Math.PI, 1], [-24, Math.PI, 0], [46, 0, 0]]) {
+    const sw = Math.sin(walk + ph) * 6;
+    g.fillStyle = far ? '#4e535e' : skin(-52, 0); rr(g, lx - 9 + sw * 0.4, -56, 19, 56 + (sw > 0 ? 0 : 0), 8); g.fill();
+    g.fillStyle = gold; g.fillRect(lx - 9 + sw * 0.4, -14, 19, 4);
+    g.fillStyle = '#e8e0d0'; for (const nx of [-5, 0, 5]) g.fillRect(lx - 1 + nx + sw * 0.4, -3, 3, 3);
+  }
+  // body and tail
+  g.fillStyle = skin(-104, -26); g.beginPath(); g.ellipse(0, -66, 66, 42, 0, 0, 7); g.fill();
+  g.strokeStyle = '#4e535e'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-64, -72); g.quadraticCurveTo(-82, -50 + Math.sin(walk) * 4, -76, -30); g.stroke();
+  g.fillStyle = '#3d4049'; g.beginPath(); g.arc(-76, -28, 4, 0, 7); g.fill();
+  // ear, head and trunk
+  const ear = Math.sin(t * 2.6) * 0.08;
+  g.save(); g.translate(48, -86); g.rotate(ear); g.fillStyle = '#6a6f7a'; g.beginPath(); g.ellipse(0, 8, 20, 30, 0.1, 0, 7); g.fill(); g.fillStyle = '#8d8189'; g.beginPath(); g.ellipse(0, 10, 12, 22, 0.1, 0, 7); g.fill(); g.restore();
+  g.fillStyle = skin(-114, -52); g.beginPath(); g.ellipse(72, -78, 30, 32, 0, 0, 7); g.fill();
+  const sway = Math.sin(walk * 0.9) * 7;
+  g.strokeStyle = '#6b707c'; g.lineWidth = 19; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(110 + sway, -46, 104 + sway, -12); g.stroke();
+  g.strokeStyle = '#7b808c'; g.lineWidth = 12; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(110 + sway, -46, 104 + sway, -12); g.stroke();
+  g.strokeStyle = '#f4efe2'; g.lineWidth = 5; g.beginPath(); g.moveTo(86, -56); g.quadraticCurveTo(108, -46, 112, -66); g.stroke();
+  g.fillStyle = '#16161a'; g.beginPath(); g.arc(84, -88, 2.8, 0, 7); g.fill();
+  // nettipattam: the golden headdress down the forehead, with jewels
+  g.fillStyle = vgrad(g, -112, -66, '#ffe38a', '#d99a00'); g.beginPath(); g.moveTo(64, -108); g.lineTo(88, -104); g.lineTo(98, -76); g.lineTo(88, -64); g.lineTo(70, -72); g.closePath(); g.fill();
+  g.strokeStyle = '#a56d00'; g.lineWidth = 1.2; g.stroke();
+  for (const [jx, jy, c] of [[78, -100, '#d92d20'], [84, -88, '#2563eb'], [90, -77, '#d92d20'], [74, -86, '#16a34a']]) { g.fillStyle = c; g.beginPath(); g.arc(jx, jy, 2.4, 0, 7); g.fill(); }
+  // the cloth over the back, with a gold border, medallions and tassels
+  g.fillStyle = cloth; g.beginPath(); g.moveTo(-58, -100); g.quadraticCurveTo(0, -112, 46, -100); g.lineTo(54, -44); for (let q = 0; q < 9; q++) g.lineTo(54 - q * 13 - 6, -44 + (q % 2 ? 0 : 9)); g.lineTo(-64, -44); g.closePath(); g.fill();
+  g.strokeStyle = gold; g.lineWidth = 3; g.stroke();
+  for (let q = 0; q < 5; q++) { g.fillStyle = gold; g.beginPath(); g.arc(-40 + q * 22, -72, 6, 0, 7); g.fill(); g.fillStyle = cloth; g.beginPath(); g.arc(-40 + q * 22, -72, 2.6, 0, 7); g.fill(); }
+  for (let q = 0; q < 8; q++) { g.fillStyle = gold; g.fillRect(-60 + q * 15, -40, 2, 8 + (q % 2) * 3); g.beginPath(); g.arc(-59 + q * 15, -30 + (q % 2) * 3, 2.4, 0, 7); g.fill(); }
+  // bells on the neck rope
+  g.strokeStyle = '#5a3a1a'; g.lineWidth = 2; g.beginPath(); g.moveTo(52, -56); g.quadraticCurveTo(62, -40, 80, -52); g.stroke();
+  for (const [bx, by] of [[58, -46], [68, -42], [77, -47]]) { g.fillStyle = gold; g.beginPath(); g.arc(bx, by + Math.sin(walk * 2 + bx) * 1.5, 3.2, 0, 7); g.fill(); }
+  // the mahout on the neck and three riders with umbrellas on the back
+  const person = (x, y, shirt) => { g.fillStyle = '#f8f8f0'; g.fillRect(x - 6, y + 2, 12, 12); g.fillStyle = shirt; g.fillRect(x - 6, y - 12, 12, 14); g.fillStyle = '#c68642'; g.beginPath(); g.arc(x, y - 18, 6, 0, 7); g.fill(); g.fillStyle = '#1b1512'; g.beginPath(); g.arc(x, y - 20, 6, Math.PI, 2 * Math.PI); g.fill(); };
+  person(48, -102, '#e5e7eb');
+  const flip = Math.floor(t / 2.4) % 2, rise = Math.max(0, Math.sin((t / 2.4) * Math.PI * 2)) * 8;
+  const PAL = ['#d92d20', '#16a34a', '#2563eb', '#f59e0b', '#7c3aed', '#0ea5e9'];
+  [-34, -4, 24].forEach((rx, i) => {
+    person(rx, -104, ['#f59e0b', '#fde68a', '#fb923c'][i]);
+    const top = -158 - rise * (i % 2 ? 1 : 0.6), c = PAL[(i * 2 + flip * 3 + k) % PAL.length];
+    g.strokeStyle = '#6a4a1a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(rx + 6, -100); g.lineTo(rx + 6, top + 4); g.stroke();
+    g.fillStyle = c; g.beginPath(); g.moveTo(rx - 18, top + 6); g.quadraticCurveTo(rx + 6, top - 26, rx + 30, top + 6);
+    for (let f = 4; f >= 0; f--) g.quadraticCurveTo(rx - 18 + (f + 0.5) * 9.6 + 4.8, top + 12, rx - 18 + f * 9.6, top + 6);
+    g.closePath(); g.fill();
+    g.strokeStyle = gold; g.lineWidth = 1.6; g.beginPath(); g.moveTo(rx - 16, top + 7); g.quadraticCurveTo(rx + 6, top + 13, rx + 28, top + 7); g.stroke();
+    g.fillStyle = gold; g.beginPath(); g.arc(rx + 6, top - 15, 2.6, 0, 7); g.fill();
+  });
+  g.restore();
+}
+
+// The temple ground (maidanam): paved with granite slabs, a lighter processional path through the middle, brass lamp towers.
+function lampTower(g, x, y) {
+  softShadow(g, x + 8, y + 4, 22, 6, 0.3);
+  g.fillStyle = hgrad(g, x - 6, x + 6, '#cfc9ba', '#8f897a'); g.fillRect(x - 5, y - 60, 10, 62);
+  g.fillStyle = '#a8a291'; rr(g, x - 10, y - 4, 20, 8, 2); g.fill();
+  for (let k = 0; k < 5; k++) { g.fillStyle = '#d9a840'; g.beginPath(); g.ellipse(x, y - 56 + k * 11, 14 - k * 1.5, 3, 0, 0, 7); g.fill(); g.fillStyle = '#ffd36b'; for (const o of [-9 + k, 0, 9 - k]) { g.beginPath(); g.arc(x + o, y - 58 + k * 11, 1.6, 0, 7); g.fill(); } }
+}
+function drawTempleGround(g) {
+  const { x, y, w, h } = TEMPLE_GROUND;
+  softShadow(g, x + w / 2 + 10, y + h + 6, w * 0.5, 14, 0.18);
+  g.fillStyle = '#8c7556'; rr(g, x - 8, y - 8, w + 16, h + 16, 16); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#e0c9a2', '#c8a97d'); rr(g, x, y, w, h, 12); g.fill();
+  // granite slabs
+  g.save(); rr(g, x, y, w, h, 12); g.clip();
+  g.strokeStyle = 'rgba(110,80,45,.26)'; g.lineWidth = 1.3;
+  for (let r = 0, yy = y; yy < y + h; yy += 36, r++) {
+    g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy); g.stroke();
+    for (let xx = x + (r % 2) * 36; xx < x + w; xx += 72) { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx, yy + 36); g.stroke(); }
+  }
+  g.fillStyle = 'rgba(255,248,225,.3)'; rr(g, x + 20, y + 56, w - 40, 64, 10); g.fill();
+  g.strokeStyle = 'rgba(150,40,30,.4)'; g.lineWidth = 2; g.setLineDash([10, 9]); rr(g, x + 20, y + 56, w - 40, 64, 10); g.stroke(); g.setLineDash([]);
+  g.restore();
+  // stone kerb with a darker edge
+  g.strokeStyle = '#9d8763'; g.lineWidth = 4; rr(g, x + 2, y + 2, w - 4, h - 4, 11); g.stroke();
+  // steps up to the temple's door
+  for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y - 6 + k * 5, y + k * 5 + 4, '#ece6d6', '#b9b09a'); rr(g, 2670 - k * 8, y - 8 + k * 6, 120 + k * 16, 9, 2); g.fill(); }
+  // lamp towers along the temple side, and a lit sanctum lamp row
+  for (const lx of [x + 50, x + w - 60]) lampTower(g, lx, y + 20);
+}
+// the tall flagstaff (kodimaram) and the gateway at the west entrance, drawn over people
+function drawTempleTop(g) {
+  const { x, y } = TEMPLE_GROUND, fx = x + 365, fy = y + 14;
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(fx + 8, fy + 4, 20, 6, 0, 0, 7); g.fill();
+  g.fillStyle = '#a8a291'; rr(g, fx - 12, fy - 6, 24, 10, 2); g.fill();
+  g.fillStyle = hgrad(g, fx - 5, fx + 5, '#f3d27a', '#b98a1c'); g.fillRect(fx - 4, fy - 196, 8, 192);
+  for (let k = 0; k < 6; k++) { g.fillStyle = '#8a5a12'; g.fillRect(fx - 5, fy - 150 + k * 26, 10, 3); }
+  g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(fx, fy - 202, 6, 0, 7); g.fill(); g.fillRect(fx - 1, fy - 224, 2, 18);
+  g.fillStyle = '#d92d20'; g.beginPath(); g.moveTo(fx + 4, fy - 188); g.quadraticCurveTo(fx + 24, fy - 182, fx + 40, fy - 188); g.lineTo(fx + 40, fy - 162); g.quadraticCurveTo(fx + 24, fy - 168, fx + 4, fy - 160); g.closePath(); g.fill();
+}
+
+// Football on the beach: a marked patch of sand with two goals.
+function drawPitch(g) {
+  const { x, y, w, h } = PITCH;
+  g.fillStyle = 'rgba(150,120,70,.25)'; rr(g, x - 6, y - 6, w + 12, h + 12, 14); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#f3e5b8', '#e6d29c'); rr(g, x, y, w, h, 10); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  g.strokeRect(x + 8, y + 8, w - 16, h - 16);
+  g.beginPath(); g.moveTo(x + w / 2, y + 8); g.lineTo(x + w / 2, y + h - 8); g.stroke();
+  g.beginPath(); g.arc(x + w / 2, y + h / 2, 26, 0, 7); g.stroke();
+  for (const side of [0, 1]) {
+    const gx = side ? x + w - 8 : x + 8, dir = side ? 1 : -1;
+    g.strokeRect(side ? x + w - 46 : x + 8, y + h / 2 - 34, 38, 68);
+    g.strokeStyle = '#f4f4f0'; g.lineWidth = 4; g.beginPath(); g.moveTo(gx, y + h / 2 - 22); g.lineTo(gx + dir * 14, y + h / 2 - 22); g.moveTo(gx, y + h / 2 + 22); g.lineTo(gx + dir * 14, y + h / 2 + 22); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; for (let k = -20; k <= 20; k += 6) { g.beginPath(); g.moveTo(gx, y + h / 2 + k); g.lineTo(gx + dir * 14, y + h / 2 + k); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+  }
 }
 
 // ---- Mananchira Tank, the temple compound's neighbour and the old piers ------------
@@ -1568,7 +2147,6 @@ function drawArch(g, a) {
   }
 }
 
-const STALL_NAMES = ['Halwa', 'Bakery', 'Cloth', 'Spices', 'Halwa', 'Banana chips', 'Pathiri', 'Fruit', 'Biryani', 'Halwa', 'Sulaimani', 'Cloth', 'Sweets', 'Bakery', 'Halwa', 'Chips'];
 
 // One rickshaw drawn the same for stands and for rides. Faces right, origin on the ground line.
 function rickshawBody(g, t, passenger) {
@@ -1592,23 +2170,18 @@ function rickshawBody(g, t, passenger) {
   g.fillStyle = 'rgba(186,230,253,.55)'; rr(g, 24, -24, 7, 17, 2); g.fill();
 }
 
-// The rickshaw seen from the front (coming toward you) or the back (going away).
-function rickshawEnd(g, t, front, passenger) {
-  g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(0, 19, 26, 6, 0, 0, 7); g.fill();
-  g.fillStyle = '#14161c';
-  if (front) rr(g, -4, 4, 8, 16, 3); else { rr(g, -22, 2, 7, 17, 3); rr(g, 15, 2, 7, 17, 3); }
-  g.fill();
-  if (passenger) passenger();
-  g.fillStyle = vgrad(g, -12, 14, '#ffd43b', '#e0a300'); rr(g, -19, -10, 38, 24, 8); g.fill();
-  g.fillStyle = '#111827'; g.fillRect(-19, 8, 38, 3);
-  g.fillStyle = '#111827'; g.fillRect(-20, -34, 3, 26); g.fillRect(17, -34, 3, 26);
-  g.fillStyle = vgrad(g, -44, -28, '#2c3748', '#111827'); rr(g, -24, -44, 48, 12, 6); g.fill();
-  if (front) {
-    g.fillStyle = 'rgba(186,230,253,.6)'; rr(g, -15, -32, 30, 20, 3); g.fill();
-    g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(0, -2, 4, 0, 7); g.fill();
-  } else {
-    g.fillStyle = '#ef4444'; rr(g, -15, 2, 6, 4, 1); g.fill(); rr(g, 9, 2, 6, 4, 1); g.fill();
-  }
+// The rickshaw seen from above, rotated to the road's direction (ang), for roads that run up or down the screen.
+function rickshawTop(g, t, ang, withPassenger) {
+  g.save(); g.rotate(ang || 0);
+  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, -34, -15, 76, 36, 14); g.fill();
+  g.fillStyle = '#14161c'; rr(g, -30, -21, 14, 6, 2); g.fill(); rr(g, -30, 15, 14, 6, 2); g.fill(); rr(g, 24, -3, 12, 6, 2); g.fill();
+  g.fillStyle = vgrad(g, -18, 18, '#ffd43b', '#e0a300'); rr(g, -34, -18, 66, 36, [10, 14, 14, 10]); g.fill();
+  g.fillStyle = vgrad(g, -16, 16, '#2c3748', '#111827'); rr(g, -30, -15, 44, 30, 8); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.14)'; rr(g, -28, -13, 30, 8, 4); g.fill();
+  if (withPassenger) { g.fillStyle = '#e0ac85'; g.beginPath(); g.arc(-10, 0, 5.5, 0, 7); g.fill(); g.fillStyle = '#2a1b12'; g.beginPath(); g.arc(-10, 0, 5.5, Math.PI * 0.9, Math.PI * 2.1); g.fill(); }
+  g.fillStyle = 'rgba(186,230,253,.6)'; rr(g, 16, -12, 10, 24, 3); g.fill();
+  g.fillStyle = '#fff7c2'; g.beginPath(); g.arc(31, 0, 3, 0, 7); g.fill();
+  g.restore();
 }
 
 // Auto-rickshaw stand: a parked rickshaw and a small sign.
@@ -1795,6 +2368,7 @@ function getDecor() {
   for (let i = 0; i < 16000 && (out.bushes.length < 170 || out.rocks.length < 90 || out.flowers.length < 110); i++) {
     const x = 70 + rng() * (WORLD.w - 140), y = 90 + rng() * (WORLD.h - 180), pick = rng(), v = Math.floor(rng() * 4), sz = 0.8 + rng() * 0.6;
     if (blocked(x, y, 26)) continue;
+    if (inRect(x, y, PITCH, 40)) continue;
     if (roadD(x, y) < 60) continue;
     if (PADDY.some((p) => inRect(x, y, p, 24))) continue;
     if (waterDist(x, y) < 44) continue;
@@ -1817,15 +2391,30 @@ function getDecor() {
       const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
       for (let d = 30; d < len; d += 90) {
         for (const side of [-1, 1]) {
-          const off = rv.w / 2 + 8 + rng() * 10, x = x1 + ux * d - uy * off * side, y = y1 + uy * d + ux * off * side;
+          const off = riverWidth(rv, x1 + ux * d) / 2 + 8 + rng() * 10, x = x1 + ux * d - uy * off * side, y = y1 + uy * d + ux * off * side;
           if (BRIDGES.some((b) => inRect(x, y, b, 60)) || roadD(x, y) < 50 || blocked(x, y, 6)) continue;
           if (rng() < 0.55) out.reeds.push({ x, y, v: Math.floor(rng() * 3) });
         }
         if (rv.id !== 'korapuzha' && rng() < 0.5) {
-          const cx = x1 + ux * d, cy = y1 + uy * d, off = (rng() - 0.5) * rv.w * 0.5;
+          const cx = x1 + ux * d, cy = y1 + uy * d, off = (rng() - 0.5) * riverWidth(rv, cx) * 0.5;
           const px = cx - uy * off, py = cy + ux * off;
           if (!BRIDGES.some((b) => inRect(px, py, b, 70))) out.pads.push({ x: px, y: py, flower: rng() < 0.35, v: Math.floor(rng() * 4) });
         }
+      }
+    }
+  }
+  // mangroves along both banks where each river opens into the sea
+  out.mangroves = [];
+  for (const rv of RIVERS) {
+    const sm = riverSamples(rv);
+    for (let k = 1; k < sm.length; k++) {
+      const [x, y, w] = sm[k], [px, py] = sm[k - 1];
+      if (x > 1500 || k % 3) continue;
+      const dx = x - px, dy = y - py, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      for (const side of [-1, 1]) {
+        const off = w / 2 + 16 + rng() * 26, mx = x + nx * off * side, my = y + ny * off * side;
+        if (BRIDGES.some((b) => inRect(mx, my, b, 80)) || roadD(mx, my) < 60 || coastX(my) > mx - 30) continue;
+        if (rng() < 0.8) out.mangroves.push({ x: mx, y: my, v: Math.floor(rng() * 3) });
       }
     }
   }
@@ -1838,11 +2427,11 @@ function getDecor() {
       const x = sg[0] + ux * d - uy * 54 * side, y = sg[1] + uy * d + ux * 54 * side;
       if (blocked(x, y, 10) || waterDist(x, y) < 20 || BRIDGES.some((b) => inRect(x, y, b, 20)) || Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 40) continue;
       // keep lamps off the buildings, stalls, stands, shelters and direction boards (the blueprint test checks this)
-      if (ZONES.some((z) => inRect(x, y, z, 60)) || STALLS.some((st) => inRect(x, y, st, 50)) || SIGNS.some((sg) => Math.abs(sg.x - x) < 100 && y > sg.y - 100 && y < sg.y + 80) || ARCHES.some((a) => Math.hypot(a.x - x, a.y - y) < 110)) continue;
+      if (inRect(x, y, TEMPLE_GROUND, 50) || ZONES.some((z) => inRect(x, y, z, 60)) || STALLS.some((st) => inRect(x, y, st, 50)) || SIGNS.some((sg) => Math.abs(sg.x - x) < 100 && y > sg.y - 100 && y < sg.y + 80) || ARCHES.some((a) => Math.hypot(a.x - x, a.y - y) < 110)) continue;
       out.lamps.push({ x, y });
     }
   }
-  for (const [x, y] of [[1150, 1930], [1190, 2060], [1130, 2300], [1210, 2400]]) if (onSand(x, y)) out.parasols.push({ x, y });
+  for (const [x, y] of [[1150, 1930], [1190, 2060], [1130, 2300], [1210, 2400]]) if (onSand(x, y) && !inRect(x, y, PITCH, 70)) out.parasols.push({ x, y });
   DECOR = out;
   return out;
 }
@@ -2047,17 +2636,54 @@ function paintSea(g, t) {
   g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < coast.length; i++) { const x = coast[i][0] - 24 + 4 * Math.sin(coast[i][1] / 30); if (i) g.lineTo(x, coast[i][1]); else g.moveTo(x, coast[i][1]); } g.stroke();
 }
 
+const RIVER_SAMPLES = new Map();
+// The river's smooth centre line, sampled, with its width at each point.
+function riverSamples(rv) {
+  if (RIVER_SAMPLES.has(rv.id)) return RIVER_SAMPLES.get(rv.id);
+  const pts = rv.pts, out = [];
+  const push = (x, y) => out.push([x, y, riverWidth(rv, x)]);
+  let cx = pts[0][0], cy = pts[0][1];
+  push(cx, cy);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    for (let k = 1; k <= 10; k++) {
+      const q = k / 10;
+      push((1 - q) * (1 - q) * cx + 2 * (1 - q) * q * pts[i][0] + q * q * mx, (1 - q) * (1 - q) * cy + 2 * (1 - q) * q * pts[i][1] + q * q * my);
+    }
+    cx = mx; cy = my;
+  }
+  push(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  RIVER_SAMPLES.set(rv.id, out);
+  return out;
+}
+
+function strokeRiver(g, rv, grow, scale, style) {
+  const sm = riverSamples(rv);
+  g.strokeStyle = style; g.lineCap = 'round';
+  for (let k = 1; k < sm.length; k++) {
+    g.lineWidth = (sm[k][2] + sm[k - 1][2]) / 2 * scale + grow;
+    g.beginPath(); g.moveTo(sm[k - 1][0], sm[k - 1][1]); g.lineTo(sm[k][0], sm[k][1]); g.stroke();
+  }
+}
+
+function drawMangrove(g, m) {
+  softShadow(g, m.x + 12, m.y + 8, 30, 8, 0.28);
+  g.strokeStyle = '#5a4026'; g.lineWidth = 2; g.lineCap = 'round';
+  for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(m.x + k * 4, m.y - 6); g.quadraticCurveTo(m.x + k * 6, m.y + 6, m.x + k * 8, m.y + 12); g.stroke(); }
+  const cols = ['#2f6b3a', '#38783f', '#285f34'];
+  for (const [dx, dy, r] of [[-10, -12, 13], [10, -10, 12], [0, -20, 14]]) blob(g, m.x + dx, m.y + dy, r, cols[m.v], 0.16, -0.2);
+}
+
 function paintRivers(g, t, layer) {
   for (const rv of RIVERS) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [x, y] of rv.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     if (!hit(x0 - 100, y0 - 100, x1 - x0 + 200, y1 - y0 + 200, t)) continue;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    if (layer === 'bank') { g.strokeStyle = 'rgba(70,55,30,.22)'; g.lineWidth = rv.w + 48; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#d6bf8a'; g.lineWidth = rv.w + 34; smoothPath(g, rv.pts); g.stroke(); g.strokeStyle = '#ead8a6'; g.lineWidth = rv.w + 20; smoothPath(g, rv.pts); g.stroke(); continue; }
-    g.strokeStyle = '#2a7686'; g.lineWidth = rv.w; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = '#36909d'; g.lineWidth = rv.w * 0.72; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = 'rgba(150,228,232,.32)'; g.lineWidth = rv.w * 0.34; smoothPath(g, rv.pts); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([26, 40]); smoothPath(g, rv.pts); g.stroke(); g.setLineDash([]);
+    if (layer === 'bank') { strokeRiver(g, rv, 48, 1, 'rgba(70,55,30,.2)'); strokeRiver(g, rv, 34, 1, '#d2bb86'); strokeRiver(g, rv, 20, 1, '#e8d6a4'); strokeRiver(g, rv, 6, 1, '#7da560'); continue; }
+    // deeper in the middle, paler and shallow towards the banks
+    strokeRiver(g, rv, 6, 1, '#4f9fa5'); strokeRiver(g, rv, 0, 1, '#2a7686'); strokeRiver(g, rv, 0, 0.72, '#36909d'); strokeRiver(g, rv, 0, 0.36, '#58aeb3');
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.setLineDash([26, 40]); smoothPath(g, rv.pts); g.stroke(); g.setLineDash([]);
   }
 }
 
@@ -2106,6 +2732,10 @@ function paintBottom(g, t, rng) {
   road(78, 'rgba(60,45,20,.2)'); road(72, '#b99a62'); road(64, '#d6c08c'); road(52, '#e7d5a8');
   for (let i = 0; i < 110; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; g.fillStyle = rng() < 0.5 ? 'rgba(150,120,70,.22)' : 'rgba(255,245,210,.3)'; g.fillRect(x, y, 2 + rng() * 2, 2); }
   for (const b of BRIDGES) if (hit(b.x - 14, b.y - 14, b.w + 28, b.h + 28, t)) drawBridge(g, b);
+  for (const h of POTHOLES) if (hit(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, t)) drawPothole(g, h);
+  if (hit(WORKS[0].x - 60, WORKS[0].y - 60, 260, 160, t)) drawWorks(g);
+  if (hit(PITCH.x - 10, PITCH.y - 10, PITCH.w + 20, PITCH.h + 20, t)) drawPitch(g);
+  if (hit(TEMPLE_GROUND.x - 20, TEMPLE_GROUND.y - 20, TEMPLE_GROUND.w + 40, TEMPLE_GROUND.h + 40, t)) drawTempleGround(g);
 
   // plaza
   if (hit(SPAWN.x - PLAZA_R - 10, SPAWN.y - PLAZA_R - 10, PLAZA_R * 2 + 20, PLAZA_R * 2 + 20, t)) {
@@ -2129,6 +2759,7 @@ function paintBottom(g, t, rng) {
   for (const f of D.flowers) if (hit(f.x - 24, f.y - 16, 48, 32, t)) drawFlowers(g, f);
   for (const s of D.shells) if (hit(s.x - 6, s.y - 6, 12, 12, t)) drawShell(g, s);
   for (const r of D.reeds) if (hit(r.x - 16, r.y - 50, 32, 56, t)) drawReeds(g, r);
+  for (const m of D.mangroves) if (hit(m.x - 40, m.y - 50, 80, 70, t)) drawMangrove(g, m);
   for (const r of D.rocks) if (hit(r.x - 28, r.y - 20, 56, 34, t)) drawRock(g, r);
   for (const s of STALLS) if (hit(s.x, s.y, s.w, s.h, t, 24)) drawStallRow(g, s);
   for (const b of BOATS) if (hit(b.x - 90, b.y - 60, 180, 100, t)) drawBoat(g, b);
@@ -2154,6 +2785,7 @@ function paintTop(g, t) {
   const D = getDecor();
   for (const l of D.lamps) if (hit(l.x - 30, l.y - 80, 60, 40, t)) drawLampHead(g, l);
   for (const a of ARCHES) if (hit(a.x - 60, a.y - 200, 120, 360, t)) drawArch(g, a);
+  if (hit(TEMPLE_GROUND.x - 40, TEMPLE_GROUND.y - 260, TEMPLE_GROUND.w + 80, 320, t)) drawTempleTop(g);
   for (const tr of TREES) if (hit(tr.x - 80, tr.y - 140, 160, 150, t)) treeTop(g, tr);
 }
 
@@ -2221,6 +2853,9 @@ function blueprint() {
 
   for (const z of ZONES) { const b = zoneBox(z); add(z.id, z.small ? 'board' : z.kind, b.x, b.y, b.w, b.h); }
   SIGNS.forEach((s, i) => { const b = signBox(s); add('sign-' + (i + 1) + ' ' + s.lines[0], 'sign', b.x, b.y, b.w, b.h); });
+  add('pitch', 'pitch', PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  add('temple-ground', 'ground', TEMPLE_GROUND.x, TEMPLE_GROUND.y, TEMPLE_GROUND.w, TEMPLE_GROUND.h);
+  WORKS.forEach((w) => add('works-' + w.id, 'works', w.x - 14, w.y - 14, w.w + 28, w.h + 28));
   STALLS.forEach((s, i) => add('stall-' + i, 'stall', s.x - 5, s.y - 2, s.w + 10, s.h + 12));
   ARCHES.forEach((a, i) => {
     add('arch-' + i + '-north', 'arch', a.x - 12, a.y - 70 - 100, 24, 106);
@@ -2250,7 +2885,7 @@ function blueprint() {
     return ox * oy;
   };
   // A road under a road, the plaza under the road and the rickshaw stand at the plaza's edge are all meant.
-  const ALLOWED = new Set(['road|road', 'plaza|road', 'lamp|road', 'plaza|stand', 'plaza|lamp', 'plaza|sign', 'lamp|tree', 'road|tree', 'plaza|tree']);
+  const ALLOWED = new Set(['ground|road', 'ground|plaza', 'ground|tree', 'works|works', 'road|works', 'road|pitch', 'plaza|pitch', 'road|road', 'plaza|road', 'lamp|road', 'plaza|stand', 'plaza|lamp', 'plaza|sign', 'lamp|tree', 'road|tree', 'plaza|tree']);
   const overlaps = [];
   const pairKey = (a, b) => [a.kind, b.kind].sort().join('|');
   for (let i = 0; i < items.length; i++) {
@@ -2263,7 +2898,7 @@ function blueprint() {
     // roads: everything solid should sit beside them, not on them (stalls, boards, buildings, shelters, stands, arches)
     for (const r of roads) {
       const a = items[i];
-      if (['plaza', 'lamp', 'water', 'tree'].includes(a.kind)) continue;
+      if (['plaza', 'lamp', 'water', 'tree', 'works', 'ground', 'pitch'].includes(a.kind)) continue; // the works and the temple ground are on the road on purpose
       if (['arch'].includes(a.kind)) continue; // pillars are tall: only their footings sit beside the road
       if (r.short && ['project', 'landmark', 'guestbook', 'about', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
       const area = overlap(a, r);
@@ -2273,10 +2908,15 @@ function blueprint() {
   return { items, roads, overlaps };
 }
 
-// Does the box cross the lane of this road? (the strip within ROAD_HALF of its centre line, with the box's whole extent)
+// Does the box touch the lane of this road (the strip within ROAD_HALF of its centre line)? Roads can bend and slope.
 function roadLane(a, [x1, y1, x2, y2]) {
-  if (x1 === x2) { const lx = x1 - ROAD_HALF; return a.x < x1 + ROAD_HALF - 2 && a.x + a.w > lx + 2 && a.y < Math.max(y1, y2) + ROAD_HALF - 2 && a.y + a.h > Math.min(y1, y2) - ROAD_HALF + 2; }
-  return a.y < y1 + ROAD_HALF - 2 && a.y + a.h > y1 - ROAD_HALF + 2 && a.x < Math.max(x1, x2) + ROAD_HALF - 2 && a.x + a.w > Math.min(x1, x2) - ROAD_HALF + 2;
+  const len = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.ceil(len / 20));
+  for (let k = 0; k <= steps; k++) {
+    const px = x1 + ((x2 - x1) * k) / steps, py = y1 + ((y2 - y1) * k) / steps;
+    const dx = Math.max(a.x - px, 0, px - (a.x + a.w)), dy = Math.max(a.y - py, 0, py - (a.y + a.h));
+    if (Math.hypot(dx, dy) < ROAD_HALF - 2) return true;
+  }
+  return false;
 }
 
 function describe(o) {
@@ -2416,6 +3056,33 @@ function createFireflies() {
   };
 }
 
+// Fireworks (vedikettu) over the temple while the pooram is on, once it is dark. Sparks live in world coordinates.
+function createFireworks() {
+  const sparks = [];
+  let next = 0;
+  return function drawFireworks(ctx, dt, t, view, active, dark, ax, ay) {
+    if (active && dark > 0.1 && t > next) {
+      next = t + 0.9 + Math.random() * 1.2;
+      const x = ax + (Math.random() - 0.5) * 760, y = ay - 230 - Math.random() * 230, hue = Math.floor(Math.random() * 360);
+      for (let i = 0; i < 34; i++) { const a = (i / 34) * Math.PI * 2, sp = 70 + Math.random() * 90; sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.7, max: 1.7, hue }); }
+    }
+    if (!sparks.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.life -= dt;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      s.vx *= 0.985; s.vy = s.vy * 0.985 + 60 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.x < view.x0 - 60 || s.x > view.x1 + 60 || s.y < view.y0 - 60 || s.y > view.y1 + 60) continue;
+      const a = s.life / s.max;
+      ctx.fillStyle = `hsla(${s.hue},100%,80%,${a * 0.3})`; ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = `hsla(${s.hue},95%,62%,${a})`; ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
 // Rain, clouds, fog and lightning in screen space.
 function createWeatherFx() {
   const drops = [];
@@ -2482,6 +3149,7 @@ function createWeatherFx() {
 
 
 
+
 const DEFAULT_INFO = {
   oppam: {
     tag: 'Work · Dec 2025 – now', role: 'Software Developer',
@@ -2512,6 +3180,11 @@ const LANDMARK_INFO = {
   thali: { tag: 'Thali Temple', text: 'A 14th-century temple dedicated to Lord Shiva, in the middle of the city.' },
   mishkal: { tag: 'Kuttichira', text: 'Mishkal Mosque is also called the Kuttichira Mosque. It has a square tank, similar to those found at temples.' },
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
+  tnt: { tag: 'Shawaya', text: 'T nd T is a red-fronted shawaya restaurant on Mavoor Road, with the grill turning in the window and tables out front.' },
+  football: { tag: 'Football in Kozhikode', text: 'Kozhikode is often called the second Mecca of football in India, after Kolkata. Seven-a-side football, known as Sevens, is the local favourite, played on beaches, fields and muddy grounds.', more: 'Open playing fields are getting scarcer as land is built over.' },
+  ulsavam: { tag: 'Temple festivals', text: 'Kerala temple festivals such as the Thrissur Pooram bring caparisoned elephants wearing golden nettipattam headdresses, the colourful umbrella exchange called kudamattam, and a melam of drums and cymbals.', more: 'Shinkari melam is a newer, livelier style of chenda drumming. Fireworks (vedikettu) close the night. Here a pooram-style procession gathers at Thali Temple every 15 minutes.' },
+  foodstreet: { tag: 'Kozhikode food', text: 'The city is known for Mappila cooking, with Arab, Persian and Kerala roots.', items: [['Halwa', 'Made from flour, jaggery and coconut oil. Its story begins with chefs the Zamorin invited from Gujarat for a royal feast.'], ['Biryani', 'The Kozhikode style is cooked on dum and is often called kacchi biryani.'], ['Sulaimani', 'A spiced tea with cardamom, cinnamon and a few drops of lemon, served after a heavy meal.']] },
+  kwa: { tag: 'Kerala Water Authority', text: 'A water main has burst under the road. A crew has dug a trench to reach the pipe, so mind the potholes and the water.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
 };
 
@@ -2538,6 +3211,19 @@ const BOT_SIGNS = ['Coolest portfolio I’ve seen this year!', 'Came for the CV,
 // ---------------------------------------------------------------------------
 // Transports
 // ---------------------------------------------------------------------------
+// The browser's random device ID. It is what lets the lobby recognise you next time without a password.
+function deviceId() {
+  try {
+    let d = localStorage.getItem('amegh-lobby-device');
+    if (!/^[0-9a-f]{32}$/.test(d || '')) {
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      d = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('amegh-lobby-device', d);
+    }
+    return d;
+  } catch { return null; }
+}
+
 function wsTransport(url) {
   let ws, h, stopped = false, retry = 0, timer;
   const open = () => {
@@ -2566,7 +3252,7 @@ function localStore() {
 }
 
 function demoTransport() {
-  const core = new RoomCore(localStore());
+  const core = new RoomCore(localStore(), { adminOpen: true });
   let h, myId, stopped = false;
   const timers = [];
   const bots = new Map();
@@ -2750,6 +3436,13 @@ const CSS = `
 .lb-swatches button.lb-text[aria-pressed=true]{background:#f2f2f0;color:#111;outline:0}
 .lb-label{font-size:12px;color:var(--text3);margin-bottom:4px;display:block}
 .lb-help{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;font-size:12px;color:var(--text2);margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.lb-buffs{display:flex;flex-direction:column;gap:4px;align-items:flex-end;position:absolute;right:0;top:calc(100% + 6px)}
+.lb-buff{font-size:12px;padding:4px 9px;border-radius:999px;background:rgba(20,16,10,.78);color:#fde68a;border:1px solid rgba(251,191,36,.35);display:flex;gap:6px}
+.lb-buff small{opacity:.7}
+.lb-shop{margin-top:14px;display:grid;gap:8px}
+.lb-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);text-align:left}
+.lb-item b{display:block;font-size:14px}.lb-item small{opacity:.65;font-size:12px}.lb-item .lb-price{font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-item[disabled]{opacity:.45;cursor:not-allowed}
 .lb-badge{display:block;font-size:12px;color:var(--text3);margin-bottom:12px}
 .lb-list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;margin-bottom:16px}
 .lb-entry{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font-size:13px}
@@ -2760,6 +3453,13 @@ const CSS = `
 .lb-row .lb-n{display:inline-flex;align-items:center;gap:4px}
 .lb-toast{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:6;padding:8px 12px;font-size:13px;pointer-events:none;transition:opacity .3s}
 .lb-hidden{display:none!important}
+.lb-mapcard{width:min(1160px,96%);padding:16px}
+.lb-mapcard canvas{width:100%;height:auto;display:block;border-radius:8px;cursor:pointer;margin-top:8px}
+.lb-maplegend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--text2);margin-top:12px}
+.lb-maplegend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.lb-maplegend i.sq{border-radius:2px}
+.lb-linkbtn{appearance:none;background:none;border:0;padding:0;color:var(--text2);font:inherit;text-decoration:underline;cursor:pointer}
+.lb-linkbtn:hover{color:#fff}
 .lb-travel{display:flex;flex-direction:column;gap:8px;margin:16px 0 0}
 .lb-travel button{display:flex;justify-content:space-between;align-items:baseline;text-align:left;width:100%}
 .lb-travel small{color:var(--text3);font-size:12px}
@@ -2870,8 +3570,8 @@ function drawRickshaw(g, p, t, col) {
   g.save();
   g.translate(p.rx, p.ry + bump);
   const passenger = (face) => () => { g.save(); g.translate(face === 'side' ? -6 : 0, -3); g.scale(0.72, 0.72); drawCharacter(g, 0, 0, p.k, col, face === 'back' ? -Math.PI / 2 : face === 'front' ? Math.PI / 2 : 0, false, t, p.phase || 0, false); g.restore(); };
-  // side view on a horizontal road; front view coming toward you and rear view going away on a vertical road
-  if (r.view === 'front' || r.view === 'back') rickshawEnd(g, t, r.view === 'front', passenger(r.view));
+  // side view on a mostly horizontal road; from above, rotated to the road, when it runs up or down the screen
+  if (r.top) rickshawTop(g, t, r.ang, true);
   else { g.scale(r.dir, 1); rickshawBody(g, t, passenger('side')); }
   g.restore();
 }
@@ -2921,7 +3621,8 @@ function mountLobby(root, opts = {}) {
       <div class="lb-pill lb-glass" title="Where you are, Kozhikode time and weather"><span class="lb-live" data-live></span><span><span data-online>–</span> online</span><span class="lb-muted lb-hide-sm">·</span><b class="lb-hide-sm" data-district>Mananchira Square</b><span class="lb-muted lb-hide-sm">·</span><span class="lb-hide-sm" data-sky>–</span></div>
     </div>
     <div class="lb-right">
-      <div class="lb-mini lb-glass" title="Click to travel"><canvas width="400" height="266"></canvas></div>
+      <div class="lb-buffs" data-buffs></div>
+      <div class="lb-mini lb-glass" title="Open the full map (M)"><canvas width="400" height="266"></canvas></div>
       <div style="display:flex;gap:6px">
         <button class="lb-btn lb-glass" data-act="scores"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg><b data-score>0</b></button>
         <a class="lb-btn lb-glass lb-hide-sm" href="${esc(o.exitHref)}" style="text-decoration:none">Exit</a>
@@ -2936,6 +3637,11 @@ function mountLobby(root, opts = {}) {
     <div class="lb-prompt lb-glass lb-hidden"></div>
     <div class="lb-overlay lb-hidden" data-panel></div>
     <div class="lb-overlay" data-join></div>
+    <div class="lb-overlay lb-hidden" data-map><div class="lb-card lb-glass lb-mapcard"><button class="lb-x" data-map-close aria-label="Close map"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <span class="lb-tag">Map of Kozhikode. Click a place to walk there</span>
+      <canvas width="1200" height="800" aria-label="Map of Kozhikode"></canvas>
+      <div class="lb-maplegend"><span><i style="background:#fff;border:2px solid #111"></i>You</span><span><i style="background:#f97316"></i>Other visitors</span><span><i class="sq" style="background:#38bdf8"></i>Bus stop</span><span><i style="background:#facc15"></i>Auto stand</span><span><i class="sq" style="background:#e5e7eb"></i>City bus</span><span><i style="background:#8b5cf6"></i>Places to visit</span></div>
+    </div></div>
     <div class="lb-toast lb-glass" style="opacity:0"></div>`;
 
   const $ = (s) => root.querySelector(s);
@@ -2955,7 +3661,7 @@ function mountLobby(root, opts = {}) {
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
-    skew: 0, rainHinted: false, profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
+    skew: 0, chase: null, rainHinted: false, profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
     pointerDown: false, district: null, zoomMul: 1, explored: loadExplored(), exploredDirty: false, exploredSaved: 0, flash: 0,
   };
   let raf = 0, last = performance.now(), destroyed = false, toastTimer = 0;
@@ -2963,13 +3669,18 @@ function mountLobby(root, opts = {}) {
   // ---------- time of day and weather ----------
   // Kerala time. ?time=21.5 and ?weather=rain&intensity=3 force a look, for testing.
   const qs = new URLSearchParams(location.search);
-  const forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
+  let forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
   const forcedWeather = qs.has('weather') ? { kind: qs.get('weather'), rain: Number(qs.get('intensity')) || 2, cloud: 80, temp: 27 } : null;
   S.weather = forcedWeather || { kind: 'clear', rain: 0, cloud: 0, temp: null };
   const bp = qs.has('blueprint') ? blueprint() : null; // ?blueprint draws the map plan over the world
   const weatherFx = createWeatherFx();
   const nightFx = createNightFx();
   const fireflies = createFireflies();
+  const fireworks = createFireworks();
+  // ?event=pooram and ?event=chase force the festival procession or the ATM chase on, for testing
+  const urlPooram = (qs.get('event') || '').includes('pooram');
+  let forcePooram = urlPooram;
+  const forceChase = (qs.get('event') || '').includes('chase');
   const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
   const lights = [
     { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
@@ -2977,13 +3688,26 @@ function mountLobby(root, opts = {}) {
     ...ZONES.filter((z) => z.kind !== 'stand').map((z) => ({ x: z.door[0], y: z.door[1] - 24, r: 190, a: 0.5 })),
     ...ZONES.filter((z) => z.id === 'lighthouse').map((z) => ({ x: z.x + z.w / 2, y: z.y - 152, r: 220, a: 0.7, beam: true })),
   ];
-  let skyHudAt = 0, lastRender = 0;
+  let skyHudAt = 0, lastRender = 0, lastFw = 0;
   function updateSkyHud(now) {
     if (now - skyHudAt < 3000) return;
     skyHudAt = now;
     const w = S.weather, h = hourNow();
     if (S.joined) syncGear();
-    $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}`;
+    const ps = pooramState(busNow(), forcePooram);
+    $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}${ps.active ? ' · Pooram at Thali' : ''}`;
+    if (S.joined) eventWatch(ps);
+  }
+  // Short announcements when the pooram starts and when the ATM chase starts or ends.
+  const seen = { pooram: false, soon: false, alarm: -9, over: -9 };
+  function eventWatch(ps) {
+    if (ps.active && !seen.pooram) { seen.pooram = true; toast('The pooram has begun at Thali Temple', 4200); }
+    if (!ps.active) { seen.pooram = false; if (ps.nextInMs < 60000 && !seen.soon) { seen.soon = true; toast('Pooram at Thali Temple in about a minute', 4200); } if (ps.nextInMs > 70000) seen.soon = false; }
+    const a = S.chaseNow;
+    if (!a) return;
+    const id = S.chaseId;
+    if (a.phase === 'alarm' && seen.alarm !== id) { seen.alarm = id; toast('Alarm at the Finance App ATM. A thief is running with the cash', 5200); }
+    if (a.phase === 'held' && a.state === 'arrested' && seen.over !== id && !(S.chase && S.chase.id === id)) { seen.over = id; toast('The police caught the thief', 3600); }
   }
 
   // ---------- join screen ----------
@@ -3016,6 +3740,7 @@ function mountLobby(root, opts = {}) {
         <span class="lb-key">E</span><span>Use whatever you stand near (Enter works too)</span>
         <span class="lb-key">↵</span><span>Chat, or use a nearby place</span>
         <span class="lb-key">T</span><span>Chat from anywhere</span>
+        <span class="lb-key">M</span><span>Full map (or click the minimap)</span>
         <span class="lb-key">1–6</span><span>Emotes</span>
       </div>
     </form>`;
@@ -3041,7 +3766,7 @@ function mountLobby(root, opts = {}) {
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
     S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
-    if (S.connected) transport.send({ t: 'hello', ...S.profile });
+    if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
     else toast('Connecting');
   });
   setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
@@ -3079,7 +3804,7 @@ function mountLobby(root, opts = {}) {
     open() {
       S.connected = true;
       root.querySelector('[data-live]').classList.remove('off');
-      if (S.profile) transport.send({ t: 'hello', ...S.profile });
+      if (S.profile) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
     },
     close() {
       S.connected = false;
@@ -3100,6 +3825,7 @@ function mountLobby(root, opts = {}) {
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
         if (m.weather && !forcedWeather) { S.weather = m.weather; skyHudAt = 0; }
         if (m.now) S.skew = m.now - Date.now();
+        S.chase = m.chase || null;
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
         reveal(S.me.x, S.me.y);
@@ -3108,10 +3834,13 @@ function mountLobby(root, opts = {}) {
         $('.lb-emotes').classList.remove('lb-hidden');
         syncGear();
         rainHint();
-        $('[data-score]').textContent = S.me.score;
+        S.buffs = m.buffs || {};
+        if (m.st) forcePooram = urlPooram || !!m.st.pooram;
+        setCoins(m.wallet ?? S.me.score);
         updateOnline();
         if (!rejoin) {
           const n = S.players.size;
+          if (m.returning) addLog(`Welcome back${m.visits > 2 ? `, visit ${m.visits}` : ''}. You have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}.`, true);
           addLog(`You joined. ${n ? `${n} other visitor${n > 1 ? 's' : ''} here, say hi` : 'Nobody else is here yet.'}`, true);
           addLog('Tip: walk up to a building and press <b>E</b>.', true);
         }
@@ -3162,7 +3891,7 @@ function mountLobby(root, opts = {}) {
         if (p) p.score = m.score;
         if (c) S.fx.push({ kind: 'pop', x: c.x, y: c.y, text: '+' + m.v, gold: m.v > 1, t0: performance.now(), dur: 900 });
         if (m.by === S.myId) {
-          $('[data-score]').textContent = m.score;
+          setCoins(m.wallet);
           if (m.v > 1) toast('Golden coin, +' + m.v);
         }
         if (S.panel === 'scores') openPanel('scores');
@@ -3172,6 +3901,29 @@ function mountLobby(root, opts = {}) {
       case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook'); break;
       case 'unsign': S.guestbook = S.guestbook.filter((e) => e.id !== m.id); break;
       case 'weather': if (!forcedWeather) { S.weather = m.w; skyHudAt = 0; rainHint(); syncGear(); } break;
+      case 'forgot': {
+        try { localStorage.removeItem('amegh-lobby-device'); localStorage.removeItem('amegh-lobby-profile'); } catch {}
+        if (S.me) S.me.score = 0;
+        setCoins(0); S.buffs = {};
+        toast('This device is forgotten. Your coins are reset', 3600);
+        break;
+      }
+      case 'caught': {
+        S.chase = { id: m.id, tc: m.tc };
+        const p = playerById(m.by); if (p) p.score = m.score;
+        if (m.by === S.myId) { setCoins(m.wallet); toast(`You caught the thief, +${m.v} coins`, 3600); } else toast(`${m.name} caught the thief`, 3000);
+        break;
+      }
+      case 'admin': admin.handle(m); break;
+      case 'admin-state': forcePooram = urlPooram || !!m.st.pooram; admin.state(m.st); break;
+      case 'wallet': setCoins(m.wallet); break;
+      case 'bought': {
+        S.buffs = m.buffs; setCoins(m.wallet);
+        toast(`${m.name}: ${BUFFS[m.buff].label}`, 2600);
+        if (S.panel) { openPanel(S.panel, S.panelZone); const c = panelEl.querySelector('.lb-card'); if (c) c.style.animation = 'none'; }
+        break;
+      }
+      case 'buffs': { const p = playerById(m.id); if (p) p.bf = m.bf; break; }
       case 'gear': { const p = playerById(m.id); if (p) p.g = m.g; break; }
       case 'bus': {
         if (!S.me) break;
@@ -3229,6 +3981,33 @@ function mountLobby(root, opts = {}) {
     return { key: sch.map((x) => x.bus + (x.dwelling ? 'd' : 'w') + x.towards).join('|') + '#' + dests.map((d) => d.st.id).join(','), html, etas };
   }
   function closePanel() { S.panel = null; clearInterval(busTimer); panelEl.classList.add('lb-hidden'); panelEl.innerHTML = ''; canvas.focus?.(); }
+  const admin = createAdmin({
+    root, send: (m) => transport.send(m),
+    zones: ZONES.filter((z) => z.door && z.kind !== 'busstop').map((z) => ({ id: z.id, label: z.label })),
+    getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null),
+    setTime: (h) => { forcedTime = h === null ? null : h; },
+  });
+  const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+  const stallZones = new Map();
+  function stallZone(x, y) {
+    const sh = shopAt(x, y);
+    if (!sh || !sh.id.startsWith('stall')) return null;
+    if (!stallZones.has(sh.id)) stallZones.set(sh.id, { id: sh.id, kind: 'shop', label: sh.label, shop: sh, accent: '#f97316' });
+    return stallZones.get(sh.id);
+  }
+  function setCoins(n) { S.wallet = n || 0; $('[data-score]').textContent = S.wallet; }
+  const buffLeft = (k) => Math.max(0, ((S.buffs?.[k] || 0) - busNow()) / 1000);
+  function shopHtml(zone) {
+    const sh = SHOP_ZONES.includes(zone.id) || zone.kind === 'shop' ? (zone.shop || SHOPS[zone.id]) : null;
+    if (!sh) return '';
+    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < i.price ? 'disabled' : ''}><span><b>${esc(i.name)}</b><small>${esc(i.text)} · ${esc(BUFFS[i.buff].hint)}, ${i.secs}s</small></span><span class="lb-price">${i.price}</span></button>`).join('')}</div>`;
+  }
+  function buffHud() {
+    const host = $('[data-buffs]'); if (!host) return;
+    const html = Object.keys(BUFFS).filter((k) => buffLeft(k) > 0).map((k) => `<span class="lb-buff">${BUFFS[k].label}<small>${Math.ceil(buffLeft(k))}s</small></span>`).join('');
+    if (host.dataset.h !== html) { host.dataset.h = html; host.innerHTML = html; }
+  }
+  setInterval(buffHud, 500);
   function openPanel(kind, zone) {
     S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
@@ -3254,7 +4033,7 @@ function mountLobby(root, opts = {}) {
       const L = LANDMARK_INFO[zone.id] || {};
       html = `<span class="lb-tag">${esc(L.tag || 'Kozhikode')}</span>
         <h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(zone.label)}</h2>
-        <p>${esc(L.text || '')}</p>${L.more ? `<p>${esc(L.more)}</p>` : ''}
+        <p>${esc(L.text || '')}</p>${L.items ? `<div class="lb-list" style="max-height:none">${L.items.map(([t, x]) => `<div class="lb-entry"><b>${esc(t)}</b>${esc(x)}</div>`).join('')}</div>` : ''}${L.more ? `<p>${esc(L.more)}</p>` : ''}
         <div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
     } else if (kind === 'busstop') {
       const idx = BUS_STOPS.findIndex((x) => x.id === zone.id), body = busBody(idx);
@@ -3290,11 +4069,17 @@ function mountLobby(root, opts = {}) {
         <span class="lb-label" style="margin-top:8px">All time</span>
         <div style="margin-bottom:16px">${S.leaderboard.map((e, i) => `<div class="lb-row ${S.me && e.name === S.me.name ? 'me' : ''}"><span>${i + 1}. <b style="color:${COLORS[e.color]}">${esc(e.name)}</b></span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${e.score}</span></div>`).join('') || '<p>No scores yet.</p>'}</div>
         <span class="lb-label">Online now</span>
-        <div>${online.map((p) => `<div class="lb-row ${p === S.me ? 'me' : ''}"><span><b style="color:${COLORS[p.color]}">${esc(p.name)}</b>${p === S.me ? ' (you)' : ''}</span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${p.score}</span></div>`).join('')}</div>`;
+        <div>${online.map((p) => `<div class="lb-row ${p === S.me ? 'me' : ''}"><span><b style="color:${COLORS[p.color]}">${esc(p.name)}</b>${p === S.me ? ' (you)' : ''}</span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${p.score}</span></div>`).join('')}</div>
+        <p class="lb-muted" style="font-size:12px;margin:16px 0 0">Your coins are saved to this browser, so you can pick up where you left off. No account or password. <button type="button" class="lb-linkbtn" data-forget>Forget this device</button></p>`;
     }
+    if (kind === 'shop') {
+      html = `<span class="lb-tag">Market</span><h2><span class="lb-accent" style="background:${zone.accent || '#f97316'}"></span>${esc(zone.label)}</h2><p>Spend the coins you collect. Everything here gives a short boost.</p><div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
+    }
+    if (kind === 'landmark' || kind === 'about' || kind === 'shop') html = html.replace(/<div class="lb-actions">/, shopHtml(zone) + '<div class="lb-actions">');
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
     panelEl.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
+    panelEl.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'buy', shop: zone.id, item: b.dataset.buy })));
     panelEl.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'travel', to: b.dataset.to })));
     const f = panelEl.querySelector('[data-sign]');
     if (f) f.addEventListener('submit', (e) => {
@@ -3304,8 +4089,12 @@ function mountLobby(root, opts = {}) {
     });
   }
   panelEl.addEventListener('pointerdown', (e) => { if (e.target === panelEl) closePanel(); });
-  panelEl.addEventListener('click', (e) => { const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board }); });
+  panelEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board });
+    if (e.target.closest('[data-forget]')) { transport.send({ t: 'forget' }); closePanel(); }
+  });
   function interact() {
+    if (S.nearThief) { transport.send({ t: 'catch' }); return; }
     const z = S.nearZone;
     if (!z || S.me?.ride || S.me?.busRide) return;
     openPanel(z.kind, z);
@@ -3316,8 +4105,10 @@ function mountLobby(root, opts = {}) {
   const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
   function onKeyDown(e) {
     if (!S.joined) return;
-    if (e.key === 'Escape') { if (S.panel) closePanel(); else if (typing()) chatInput.blur(); return; }
-    if (typing() || S.panel) return;
+    if (e.key === 'Escape') { if (S.mapOpen) toggleMap(false); else if (S.panel) closePanel(); else if (typing()) chatInput.blur(); return; }
+    if (typing()) return;
+    if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMap(); return; }
+    if (S.panel || S.mapOpen) return;
     if (KEYMAP[e.code]) { S.keys.add(KEYMAP[e.code]); S.target = null; e.preventDefault(); return; }
     if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
@@ -3340,7 +4131,9 @@ function mountLobby(root, opts = {}) {
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = chatInput.value.trim();
-    if (v) transport.send({ t: 'chat', text: v });
+    const cmd = v.match(/^\/pointbreak(?:\s+(\S+))?$/i);
+    if (cmd) admin.command(cmd[1]);
+    else if (v) transport.send({ t: 'chat', text: v });
     chatInput.value = '';
     chatInput.blur();
   });
@@ -3375,10 +4168,72 @@ function mountLobby(root, opts = {}) {
   const up = () => { S.pointerDown = false; };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
-  mini.addEventListener('pointerdown', (e) => {
-    if (!S.joined) return;
-    const r = mini.getBoundingClientRect();
-    S.target = { x: ((e.clientX - r.left) / r.width) * WORLD.w, y: ((e.clientY - r.top) / r.height) * WORLD.h };
+  mini.addEventListener('pointerdown', () => { if (S.joined) toggleMap(true); });
+
+  // ---------- full map ----------
+  const mapEl = $('[data-map]'), mapCv = mapEl.querySelector('canvas'), mapCtx = mapCv.getContext('2d');
+  let mapBase = null, mapTimer = 0, mapPlaces = [];
+  const PLACE_KINDS = ['project', 'landmark', 'about', 'guestbook', 'leaderboard'];
+  function drawMap() {
+    const W = mapCv.width, H = mapCv.height, sx = W / WORLD.w, sy = H / WORLD.h, g = mapCtx;
+    if (!mapBase) mapBase = buildMiniBase(W, H);
+    g.drawImage(mapBase, 0, 0);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    // districts, quietly
+    g.font = '600 15px ui-sans-serif,system-ui,sans-serif';
+    for (const d of DISTRICTS) {
+      const x = (d.x + d.w / 2) * sx, y = (d.y + d.h / 2) * sy;
+      if (d.id === 'hills') { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText('Western Ghats', 1090, 120); continue; }
+      g.fillStyle = 'rgba(255,255,255,.34)'; g.fillText(d.name, Math.max(70, Math.min(W - 70, x)), y);
+    }
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 18px ui-sans-serif,system-ui,sans-serif'; g.fillText('Arabian Sea', 105, 100);
+    // bus stops and auto stands
+    for (const z of ZONES) {
+      const cx = (z.x + z.w / 2) * sx, cy = (z.y + z.h / 2) * sy;
+      if (z.kind === 'busstop') { g.fillStyle = '#38bdf8'; g.strokeStyle = '#0b2a3c'; g.lineWidth = 1.5; g.fillRect(cx - 5, cy - 5, 10, 10); g.strokeRect(cx - 5, cy - 5, 10, 10); }
+      else if (z.kind === 'stand') { g.fillStyle = '#facc15'; g.strokeStyle = '#3a2f00'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.stroke(); }
+    }
+    // places to visit, labelled without overlapping
+    const placed = [];
+    mapPlaces = [];
+    const places = ZONES.filter((z) => PLACE_KINDS.includes(z.kind)).sort((a, b) => (a.small ? 1 : 0) - (b.small ? 1 : 0));
+    g.font = '600 12px ui-sans-serif,system-ui,sans-serif';
+    for (const z of places) {
+      const cx = (z.x + z.w / 2) * sx, cy = (z.y + z.h / 2) * sy, label = z.label;
+      g.fillStyle = z.accent; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, z.small ? 5 : 7, 0, 7); g.fill(); g.stroke();
+      const tw = g.measureText(label).width + 8, box = { x: cx - tw / 2, y: cy - 24, w: tw, h: 14 };
+      mapPlaces.push({ z, cx, cy });
+      if (placed.some((b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y)) continue;
+      placed.push(box);
+      g.strokeStyle = 'rgba(10,12,20,.85)'; g.lineWidth = 4; g.strokeText(label, cx, cy - 17);
+      g.fillStyle = '#fff'; g.fillText(label, cx, cy - 17);
+    }
+    // buses and people
+    for (let i = 0; i < BUS.count; i++) { const st = busState(busNow(), i); g.fillStyle = '#e5e7eb'; g.strokeStyle = '#1d4ed8'; g.lineWidth = 2; g.fillRect(st.x * sx - 7, st.y * sy - 4, 14, 8); g.strokeRect(st.x * sx - 7, st.y * sy - 4, 14, 8); }
+    for (const p of S.players.values()) { g.fillStyle = COLORS[p.color] || '#f97316'; g.strokeStyle = '#111'; g.lineWidth = 1.5; g.beginPath(); g.arc(p.rx * sx, p.ry * sy, 4.5, 0, 7); g.fill(); g.stroke(); }
+    if (S.me) {
+      const x = S.me.rx * sx, y = S.me.ry * sy;
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 13 + Math.sin(performance.now() / 300) * 2, 0, 7); g.stroke();
+      g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke();
+      g.font = '700 12px ui-sans-serif,system-ui,sans-serif'; g.strokeStyle = 'rgba(10,12,20,.9)'; g.lineWidth = 4; g.strokeText('You', x, y + 24); g.fillStyle = '#fff'; g.fillText('You', x, y + 24);
+    }
+  }
+  function toggleMap(open = !S.mapOpen) {
+    S.mapOpen = open;
+    mapEl.classList.toggle('lb-hidden', !open);
+    clearInterval(mapTimer);
+    if (open) { S.keys.clear(); S.target = null; closePanel(); drawMap(); mapTimer = setInterval(drawMap, 400); }
+  }
+  mapEl.querySelector('[data-map-close]').addEventListener('click', () => toggleMap(false));
+  mapEl.addEventListener('pointerdown', (e) => { if (e.target === mapEl) toggleMap(false); });
+  mapCv.addEventListener('click', (e) => {
+    const r = mapCv.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * mapCv.width, py = ((e.clientY - r.top) / r.height) * mapCv.height;
+    let best = null, bd = 26;
+    for (const m of mapPlaces) { const d = Math.hypot(m.cx - px, m.cy - py); if (d < bd) { bd = d; best = m; } }
+    if (!best) return;
+    S.target = { x: best.z.door[0], y: best.z.door[1] };
+    toggleMap(false);
+    toast('Walking to ' + best.z.label);
   });
 
   // ---------- fog of war ----------
@@ -3446,7 +4301,8 @@ function mountLobby(root, opts = {}) {
     p.rx = ax + (bx - ax) * f; p.ry = ay + (by - ay) * f;
     p.moving = false;
     if (Math.abs(bx - ax) > 0.5) r.dir = bx > ax ? 1 : -1;
-    r.view = Math.abs(by - ay) > Math.abs(bx - ax) * 1.2 ? (by > ay ? 'front' : 'back') : 'side';
+    r.top = Math.abs(by - ay) > Math.abs(bx - ax) * 0.8;
+    r.ang = Math.atan2(by - ay, bx - ax);
     if (q < 1 && now - r.dust > 60) { r.dust = now; S.fx.push({ kind: 'dust', x: p.rx - r.dir * 40, y: p.ry + 16, t0: now, dur: 650 }); }
     if (q >= 1) { p.rideLabel = r.label; p.ride = null; return true; }
     return false;
@@ -3481,7 +4337,7 @@ function mountLobby(root, opts = {}) {
       me.moving = false;
       if (len > 0 && !S.panel) {
         vx /= len; vy /= len;
-        const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y));
+        const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y)) * (buffLeft('speed') > 0 ? BUFFS.speed.mul : 1);
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
         if (nx !== me.x || ny !== me.y) me.moving = true;
         else if (S.target && !S.pointerDown) S.target = null;
@@ -3494,15 +4350,15 @@ function mountLobby(root, opts = {}) {
         transport.send({ t: 'm', x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, d: +me.d.toFixed(2) });
       }
       for (const c of S.coins.values()) {
-        if (!c.pending && Math.hypot(c.x - me.x, c.y - me.y) < PLAYER_R + COIN_R + (c.v > 1 ? 4 : 0)) {
+        if (!c.pending && Math.hypot(c.x - me.x, c.y - me.y) < PLAYER_R + COIN_R + (c.v > 1 ? 4 : 0) + (buffLeft('magnet') > 0 ? BUFFS.magnet.reach - 10 : 0)) {
           c.pending = true; transport.send({ t: 'grab', id: c.id });
         }
       }
-      const z = zoneAt(me.x, me.y);
+      const z = busStopNear(me.x, me.y, busNow()) || zoneAt(me.x, me.y) || stallZone(me.x, me.y);
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'shop' ? `Shop at <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
@@ -3513,6 +4369,7 @@ function mountLobby(root, opts = {}) {
         if (dist) { $('[data-district]').textContent = dist.name; if (S.joined && S.districtSeen) toast(dist.name + ' · ' + dist.blurb, 2600); S.districtSeen = true; }
       }
       reveal(me.x, me.y);
+      thiefPrompt();
       // camera
       const k = 1 - Math.exp(-dt * 8);
       S.cam.x += (me.x - S.cam.x) * k; S.cam.y += (me.y - S.cam.y) * k;
@@ -3534,17 +4391,157 @@ function mountLobby(root, opts = {}) {
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
+  // ---------- town life: the JCB at the water works, kids playing football on the beach ----------
+  const KID_LOOKS = [[2, 4, 1], [1, 0, 3], [3, 2, 0], [0, 3, 2], [2, 1, 4], [1, 4, 0]];
+  const KID_BASE = [[-100, -42], [-62, 8], [-112, 44], [100, 40], [64, -8], [112, -44]];
+  const PASS = 1.5;
+  function kidAt(i, t) {
+    const [bx, by] = KID_BASE[i], cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
+    return [cx + bx + Math.cos(t * 0.9 + i * 1.3) * 24, cy + by + Math.sin(t * 1.1 + i * 1.7) * 18];
+  }
+  function footballBall(t) {
+    const k = Math.floor(t / PASS), f = (t / PASS) % 1, a = k % 6, b = (k * 5 + 1) % 6 === a ? (a + 3) % 6 : (k * 5 + 1) % 6;
+    const [ax, ay] = kidAt(a, k * PASS), [bx, by] = kidAt(b, (k + 1) * PASS);
+    const goal = k % 9 === 8, gx = (b >= 3 ? PITCH.x + 12 : PITCH.x + PITCH.w - 12), gy = PITCH.y + PITCH.h / 2;
+    const tx = goal ? gx : bx, ty = goal ? gy : by;
+    return { x: ax + (tx - ax) * f, y: ay + (ty - ay) * f, z: Math.sin(f * Math.PI) * (goal ? 22 : 14), goalAt: goal ? (k + 1) * PASS : -1 };
+  }
+  function pushNpcs(all, t, view) {
+    pushEvents(all, t, view);
+    // the JCB, with its arm digging at the trench
+    const jx = WORKS[1].x + WORKS[1].w / 2, jy = WORKS[1].y + WORKS[1].h;
+    if (jx > view.x0 - 120 && jx < view.x1 + 120 && jy > view.y0 - 40 && jy < view.y1 + 160) {
+      all.push({ draw: (tt) => { ctx.save(); ctx.translate(jx, jy); drawJcb(ctx, tt); ctx.restore(); }, rx: jx, ry: jy });
+    }
+    // kids on the beach pitch: two teams of three and one ball
+    const cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
+    if (cx > view.x0 - 220 && cx < view.x1 + 220 && cy > view.y0 - 160 && cy < view.y1 + 160) {
+      const ball = footballBall(t), cheering = ball.goalAt > 0 && (t - 0) % (PASS * 9) > PASS * 8.0;
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = kidAt(i, t), d = Math.atan2(ball.y - y, ball.x - x), hop = cheering ? Math.abs(Math.sin(t * 9 + i)) * 7 : 0;
+        all.push({ draw: (tt) => { ctx.save(); ctx.translate(x, y - hop); ctx.scale(0.74, 0.74); drawCharacter(ctx, 0, 0, KID_LOOKS[i], i < 3 ? '#ef4444' : '#3b82f6', d, !cheering, tt, i * 1.7, false); ctx.restore(); }, rx: x, ry: y });
+      }
+      all.push({ draw: () => {
+        ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(ball.x + 2, ball.y + 3, 6, 2.4, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.z - 4, 5, 0, 7); ctx.fill();
+        ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(ball.x + 1, ball.y - ball.z - 4, 2, 0, 7); ctx.fill();
+      }, rx: ball.x, ry: ball.y + 2 });
+    }
+  }
+  // ---------- timed events: the pooram at Thali Temple and the ATM robbery chase ----------
+  const DRUM_LOOKS = [[2, 0, 0], [3, 3, 1], [1, 1, 3], [4, 4, 2], [2, 2, 0], [3, 0, 4], [1, 3, 1], [2, 4, 3]];
+  function drawDrummer(dir, i, t, moving) {
+    ctx.scale(0.9, 0.9);
+    drawCharacter(ctx, 0, 0, DRUM_LOOKS[i % 8], '#f4f4ee', dir > 0 ? 0 : Math.PI, moving, t, i * 1.3, false);
+    ctx.fillStyle = '#d92d20'; ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-2, -26); ctx.lineTo(8, -6); ctx.lineTo(2, -6); ctx.closePath(); ctx.fill();
+    ctx.scale(dir, 1);
+    const hit = Math.sin(t * 18 + i * 1.7) * 0.5 + 0.5; // the sticks keep the beat
+    ctx.fillStyle = '#7a4a24'; rr(ctx, 6, -12, 22, 12, 4); ctx.fill(); ctx.fillStyle = '#f1e2c4'; ctx.beginPath(); ctx.ellipse(28, -6, 3, 6, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#e8c070'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(26, -14 - hit * 8); ctx.stroke();
+  }
+  function drawFlagBearer(dir, k, t) {
+    ctx.save(); ctx.scale(0.9, 0.9);
+    drawCharacter(ctx, 0, 0, [2, 1, k], '#f4f4ee', dir > 0 ? 0 : Math.PI, false, t, k * 2.1, false);
+    ctx.restore();
+    ctx.strokeStyle = '#6a4a1a'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(10, -120); ctx.stroke();
+    const wave = Math.sin(t * 5 + k);
+    ctx.fillStyle = k ? '#16a34a' : '#d92d20'; ctx.beginPath(); ctx.moveTo(10, -118); ctx.quadraticCurveTo(26, -112 + wave * 4, 44 * dir, -108 + wave * 6); ctx.lineTo(10 + 30 * dir, -88 + wave * 3); ctx.lineTo(10, -92); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f5c542'; ctx.beginPath(); ctx.arc(10, -122, 3, 0, 7); ctx.fill();
+  }
+  function pushEvents(all, t, view) {
+    const inView = (x, y, m = 220) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m * 0.6;
+    const ps = pooramState(busNow(), forcePooram);
+    if (ps.active) {
+      for (const m of POORAM_CAST) {
+        const pos = pooramAt(ps.into, m);
+        if (!inView(pos.x, pos.y)) continue;
+        all.push({ rx: pos.x, ry: pos.y + (m.kind === 'elephant' ? 2 : 0), draw: (tt) => {
+          ctx.save(); ctx.translate(pos.x, pos.y);
+          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); drawElephant(ctx, tt, { k: m.k, moving: pos.moving }); }
+          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving);
+          else drawFlagBearer(pos.dir, m.k, tt);
+          ctx.restore();
+        } });
+      }
+    }
+    // the ATM chase
+    const cs = chaseState(busNow()), ct = forceChase ? (busNow() / 1000) % 45 : cs.t;
+    S.chaseId = forceChase ? -2 : cs.id;
+    const known = !forceChase && S.chase && S.chase.id === cs.id ? S.chase.tc : null;
+    const a = chaseActors(ct, known);
+    S.chaseNow = a.phase === 'idle' ? null : a;
+    if (a.phase === 'idle') return;
+    const flash = Math.floor(t * 4) % 2;
+    const person = (pos, look, col, moving, extra) => {
+      if (!inView(pos.x, pos.y)) return;
+      all.push({ rx: pos.x, ry: pos.y, draw: (tt) => { ctx.save(); ctx.translate(pos.x, pos.y); ctx.scale(0.92, 0.92); drawCharacter(ctx, 0, 0, look, col, pos.dir > 0 ? 0 : Math.PI, moving, tt, 3.1, false); if (extra) extra(); ctx.restore(); } });
+    };
+    person(a.thief, [2, 0, 3], '#2b2b33', a.state === 'run', () => {
+      ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('₹', 15, -1);
+    });
+    a.police.forEach((p, i) => person(p, [1, 4, 0], '#b8a15a', a.phase !== 'held', () => {
+      ctx.fillStyle = (flash + i) % 2 ? '#ef4444' : '#3b82f6'; ctx.beginPath(); ctx.arc(0, -50, 4, 0, 7); ctx.fill();
+      ctx.fillStyle = (flash + i) % 2 ? 'rgba(239,68,68,.3)' : 'rgba(59,130,246,.3)'; ctx.beginPath(); ctx.arc(0, -50, 11, 0, 7); ctx.fill();
+    }));
+  }
+  // bunting over the temple road while the pooram is on, and the ATM alarm light
+  function drawFestival(t, view) {
+    if (pooramState(busNow(), forcePooram).active && view.x1 > 2500 && view.x0 < 3620 && view.y1 > 2600 && view.y0 < 2900) {
+      const cols = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#f97316'];
+      for (const gy of [2650]) {
+        ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.4;
+        for (let x = 2600; x < 3560; x += 116) {
+          const mx = x + 58;
+          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 116, gy); ctx.stroke();
+          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 116 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 116 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
+        }
+        ctx.fillStyle = '#6a4a1a'; for (const px of [2600, 3564]) ctx.fillRect(px - 2, gy - 6, 4, 30);
+      }
+    }
+    const a = S.chaseNow;
+    if (a && (a.phase === 'alarm' || (a.phase === 'run' && a.thief.x > ATM.x - 400)) && view.x1 > ATM.x - 200 && view.x0 < ATM.x + 200 && view.y1 > ATM.y - 200 && view.y0 < ATM.y + 200) {
+      const p = Math.floor(t * 4) % 2;
+      const gr = ctx.createRadialGradient(ATM.x, ATM.y - 36, 4, ATM.x, ATM.y - 36, 90); gr.addColorStop(0, p ? 'rgba(255,60,50,.55)' : 'rgba(255,60,50,.2)'); gr.addColorStop(1, 'rgba(255,60,50,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ATM.x, ATM.y - 36, 90, 0, 7); ctx.fill();
+    }
+  }
+  // you can catch the thief by getting close to him and pressing E
+  function thiefPrompt() {
+    const a = S.chaseNow, me = S.me;
+    const near = !!(a && me && !me.ride && !me.busRide && a.phase === 'run' && a.state === 'run' && Math.hypot(me.x - a.thief.x, me.y - a.thief.y) < CHASE.catchRange);
+    if (near === !!S.nearThief) return;
+    S.nearThief = near;
+    if (near) { promptEl.innerHTML = '<span class="lb-key">E</span><span>Catch the <b>thief</b></span>'; promptEl.classList.remove('lb-hidden'); }
+    else { S.nearZone = undefined; promptEl.classList.add('lb-hidden'); }
+  }
+
+  // the leak: a jet from the burst pipe and ripples spreading on the road
+  function drawLeak(t, view) {
+    if (LEAK.x < view.x0 - 160 || LEAK.x > view.x1 + 160 || LEAK.y < view.y0 - 160 || LEAK.y > view.y1 + 160) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200,235,245,.65)'; ctx.lineWidth = 1.6;
+    for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k / 3) % 1; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(LEAK.x + 6, LEAK.y + 14, 14 + q * 96, 5 + q * 26, 0, 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = 1; ctx.lineCap = 'round';
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 10 - 0.5) * 1.5, h = 58 + Math.sin(t * 7 + k * 1.7) * 14, sp = 30 + (k % 3) * 9;
+      ctx.strokeStyle = `rgba(215,240,250,${0.55 + 0.3 * Math.sin(t * 9 + k)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(LEAK.x, LEAK.y + 4); ctx.quadraticCurveTo(LEAK.x + Math.sin(a) * sp * 0.6, LEAK.y - h, LEAK.x + Math.sin(a) * sp, LEAK.y + 12); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(235,250,255,.9)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(LEAK.x, LEAK.y + 4); ctx.lineTo(LEAK.x, LEAK.y - 54 - Math.sin(t * 8) * 6); ctx.stroke();
+    ctx.restore();
+  }
+
   const busDir = [1, 1];
   function drawBusEntity(e, t) {
     let riders = 0;
     for (const p of S.players.values()) if (p.onBus && p.onBus.bus === e.bus) riders++;
     if (S.me?.busRide?.bus === e.bus) riders++;
-    // side view on a horizontal road, front view coming toward you, rear view going away
+    // side view on a mostly horizontal road; from above, rotated to the road, when it runs up or down the screen
     const dx = Math.cos(e.st.ang), dy = Math.sin(e.st.ang);
-    const view = Math.abs(dy) > Math.abs(dx) * 1.2 ? (dy > 0 ? 'front' : 'back') : 'side';
-    ctx.save(); ctx.translate(e.st.x, e.st.y + 6);
+    const view = Math.abs(dy) > Math.abs(dx) * 0.8 ? 'top' : 'side';
+    ctx.save(); ctx.translate(e.st.x, e.st.y + (view === 'top' ? 0 : 6));
     if (view === 'side') ctx.scale(busDir[e.bus], 1);
-    drawBus(ctx, t, { moving: e.st.state === 'move', riders: Math.min(5, riders), view });
+    drawBus(ctx, t, { moving: e.st.state === 'move', riders: Math.min(5, riders), view, ang: e.st.ang });
     ctx.restore();
   }
 
@@ -3674,6 +4671,8 @@ function mountLobby(root, opts = {}) {
       }
     }
 
+    drawLeak(t, view);
+
     // lamp flame
     ctx.fillStyle = `rgba(255,190,60,${0.8 + Math.sin(t * 9) * 0.15})`;
     ctx.beginPath(); ctx.ellipse(SPAWN.x, SPAWN.y - 42, 4, 8 + Math.sin(t * 11) * 1.5, 0, 0, 7); ctx.fill();
@@ -3758,6 +4757,7 @@ function mountLobby(root, opts = {}) {
     if (S.me) all.push(S.me);
     // the two city buses are drawn in the same depth order as the people
     const nowBus = busNow();
+    pushNpcs(all, t, view);
     for (let i = 0; i < BUS.count; i++) {
       const st = busState(nowBus, i);
       const dirx = Math.cos(st.ang);
@@ -3765,18 +4765,21 @@ function mountLobby(root, opts = {}) {
       all.push({ isBus: true, bus: i, st, rx: st.x, ry: st.y + 6 });
     }
     all.sort((a, b) => a.ry - b.ry);
-    for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else drawAvatar(p, t, p === S.me); }
+    for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else if (p.draw) p.draw(t); else drawAvatar(p, t, p === S.me); }
+    drawFestival(t, view);
     world.top(ctx, view);
     // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
     const dark = S.dark;
     drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
     nightFx(ctx, dark, t, view, lights);
     fireflies(ctx, t, dark, view, TREES, S.weather);
+    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramState(busNow(), forcePooram).active, dark, 2860, 2600);
+    lastFw = t;
     if (bp) drawBlueprint(ctx, view, bp);
     weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);
     lastRender = t;
     updateSkyHud(performance.now());
-    for (const p of all) if (!p.isBus && !p.onBus && !p.busRide && p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
+    for (const p of all) if (!p.isBus && !p.draw && !p.onBus && !p.busRide && p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
 
     const now = performance.now();
     for (const f of S.fx) {

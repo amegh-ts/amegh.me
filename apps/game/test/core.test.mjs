@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -15,8 +15,9 @@ assert.equal(wb.players.length, 1);
 assert(inbox.a.some(m => m.t === 'join'));
 // legit move
 const pa = core.players.get(a);
+pa.x = SPAWN.x; pa.y = SPAWN.y; // the random spawn can land beside an obstacle, so start from the open middle of the plaza
 now += 100; core.handle(a, { t: 'm', x: pa.x + 20, y: pa.y, d: 0 });
-assert.equal(Math.round(pa.x), Math.round(wa.you.x + 20));
+assert.equal(Math.round(pa.x), Math.round(SPAWN.x + 20));
 // teleport rejected
 now += 100; core.handle(a, { t: 'm', x: 100, y: 100, d: 0 });
 assert(inbox.a.some(m => m.t === 'correct'));
@@ -55,7 +56,50 @@ assert(blocked(2600, 1062), 'Korapuzha blocks');
 assert(blocked(2300, 3280), 'Kallai blocks');
 assert(blocked(3000, 3740), 'Chaliyar blocks');
 const crossing = (x, y0, y1) => { let ok = true; for (let y = y0; y <= y1; y += 8) if (blocked(x, y, 14)) ok = false; return ok; };
-assert(crossing(1450, 500, 3800), 'Beach Road crosses all three rivers on bridges');
+// every road can be walked end to end, rivers included (bridges), however much it bends
+const walkRoad = (id) => {
+  const pts = ROADS.find((r) => r.id === id).pts;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8);
+    for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (blocked(x, y, 14) && !WORKS.some((w) => x > w.x - 40 && x < w.x + w.w + 40 && y > w.y - 60 && y < w.y + w.h + 80)) return `${id} blocked near ${Math.round(x)},${Math.round(y)}`; }
+  }
+  return null;
+};
+for (const r of ROADS) assert.equal(walkRoad(r.id), null, r.id + ' is not walkable');
+// the water works close the middle of the Elathur road, but you can always walk round them
+{
+  const cell = 16, x0 = 2500, x1 = 3100, y0 = 1100, y1 = 1400;
+  const seen = new Set(), q = [[2540, 1245]];
+  const key = (x, y) => x + ',' + y;
+  seen.add(key(2540, 1245));
+  let reached = false;
+  while (q.length && !reached) {
+    const [cx, cy] = q.pop();
+    if (cx >= 3040) reached = true;
+    for (const [dx, dy] of [[cell, 0], [-cell, 0], [0, cell], [0, -cell]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < x0 || nx > x1 || ny < y0 || ny > y1 || seen.has(key(nx, ny)) || blocked(nx, ny, 14)) continue;
+      seen.add(key(nx, ny)); q.push([nx, ny]);
+    }
+  }
+  assert(reached, 'you can walk round the water works');
+  assert(blocked(2800, 1229, 14), 'the trench is solid');
+}
+// roads branch like real ones: no two roads run side by side (within 220 px and pointing the same way) for long
+{
+  const seg = (r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]);
+  const roads = ROADS.map((r) => ({ id: r.id, segs: seg(r) }));
+  const nearest = (px, py, r) => { let best = { d: 1e9, dir: [1, 0] }; for (const [x1, y1, x2, y2] of r.segs) { const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (l * l))); const d = Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t)); if (d < best.d) best = { d, dir: [dx / l, dy / l] }; } return best; };
+  for (const a of roads) for (const b of roads) {
+    if (a.id >= b.id) continue;
+    let run = 0;
+    for (const [x1, y1, x2, y2] of a.segs) {
+      const l = Math.hypot(x2 - x1, y2 - y1), n = Math.ceil(l / 40), dir = [(x2 - x1) / (l || 1), (y2 - y1) / (l || 1)];
+      for (let k = 0; k < n; k++) { const q = nearest(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, b); if (q.d < 220 && q.d > 40 && Math.abs(dir[0] * q.dir[0] + dir[1] * q.dir[1]) > 0.92) run++; }
+    }
+    assert(run < 12, `${a.id} runs alongside ${b.id} for about ${run * 40} px`);
+  }
+}
 assert(crossing(3600, 400, 3400), 'the highway crosses the Korapuzha and the Kallai on bridges');
 assert(BRIDGES.length >= 5, 'bridges where roads meet rivers: ' + BRIDGES.length);
 { let peaks = 0, walk = 0; for (let x = 5000; x < 5990; x += 40) for (let y = 40; y < 3960; y += 40) { if (blocked(x, y, 10)) peaks++; else walk++; } assert(peaks > 40 && walk > 300, `hills have blocked peaks and walkable slopes (${peaks}/${walk})`); }
@@ -81,9 +125,7 @@ for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked
   assert(at('lighthouse').y < at('beypore').y, 'the beach is north of Beypore');
 }
 // walking south along the beach road reaches Beypore without snagging
-let [rx, ry] = [1450, 640];
-for (let i = 0; i < 700; i++) [rx, ry] = moveWithCollision(rx, ry, 0, 6);
-assert(ry > 3500, 'Beach Road is blocked at y=' + ry);
+// (walking each road end to end is checked above)
 // travel: stand to stand, cooldown, must be at a stand
 {
   now += 10000;
@@ -226,5 +268,174 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
 {
   const bp = blueprint();
   assert.equal(bp.overlaps.length, 0, 'map overlaps:\n' + bp.overlaps.map(describe).join('\n'));
+}
+// a returning device is recognised: coins and look come back, a new device starts fresh, one tab per device
+{
+  const dev = 'a'.repeat(32), other = 'b'.repeat(32);
+  assert(DEVICE_RE.test(dev) && !DEVICE_RE.test('not a device id') && !DEVICE_RE.test('A'.repeat(32)), 'device id format');
+  const store = memoryStorage();
+  let clock = 5_000_000;
+  const room = new RoomCore(store, { now: () => clock });
+  await room.load();
+  const inbox = [];
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const join = async (device, name = 'Ret') => {
+    const out = [];
+    const id = room.connect({ send: (m) => out.push(m), close() {} });
+    room.handle(id, { t: 'hello', name, color: 2, skin: 3, hair: 1, hc: 2, gear: 1, device });
+    await flush();
+    return { id, out, p: room.players.get(id) };
+  };
+  const a = await join(dev);
+  const w1 = a.out.find((m) => m.t === 'welcome');
+  assert(w1 && w1.returning === false && w1.visits === 1, 'first visit');
+  a.p.score = 7; a.p.profDirty = true; clock += 6000; room.tick(); await flush();
+  room.disconnect(a.id); await flush();
+  const b = await join(dev, 'Renamed');
+  const w2 = b.out.find((m) => m.t === 'welcome');
+  assert(w2.returning === true && w2.visits === 2 && w2.you.score === 7, 'coins come back for the same device');
+  assert.equal(w2.you.name, 'Renamed', 'the name you give now wins');
+  const c = await join(other);
+  assert(c.out.find((m) => m.t === 'welcome').you.score === 0, 'another device starts fresh');
+  // second tab for the same device replaces the first
+  const d = await join(dev);
+  assert(!room.players.has(b.id) && room.players.has(d.id), 'one live connection per device');
+  assert(b.out.some((m) => m.t === 'err' && /another tab/.test(m.text)), 'the old tab is told');
+  assert.equal(d.out.find((m) => m.t === 'welcome').you.score, 7, 'the new tab keeps the coins');
+  // the stored record holds no name of a real person, only the game state, under a key that is the hash given
+  const rec = await store.get('p:' + dev);
+  assert(rec && rec.score === 7 && rec.v === 1 && !('device' in rec), 'saved record');
+  // forget wipes it
+  room.handle(d.id, { t: 'forget' });
+  assert(d.out.some((m) => m.t === 'forgot') && (await store.get('p:' + dev)) === undefined, 'forget deletes the record');
+  // bad or missing ids still join, just without saving
+  const e = await join('nonsense');
+  assert(e.out.some((m) => m.t === 'welcome') && e.p.device === null, 'bad id joins unsaved');
+}
+// pooram: every 15 minutes, 5 minutes long, three elephants, everyone walks the temple road
+{
+  assert.equal(POORAM_CAST.filter((m) => m.kind === 'elephant').length, 3, 'three elephants');
+  assert(POORAM_CAST.filter((m) => m.kind === 'drummer').length >= 8, 'a melam of drummers');
+  const t0 = 1_000_000 * 900 * 1000; // a moment at the start of a cycle
+  assert(pooramState(t0 + 10_000).active && !pooramState(t0 + 400_000).active, 'on for 5 minutes of every 15');
+  assert(pooramState(t0 + 400_000).nextInMs > 0 && pooramState(t0 + 400_000).nextInMs <= 900_000, 'the next one is announced');
+  assert(pooramState(t0 + 400_000, true).active, 'a test override can force it on');
+  // the cast walks in, stands well apart and walks out: nobody overlaps nobody else once everyone is in place
+  for (let into = 0; into < POORAM.duration; into += 5) for (const m of POORAM_CAST) {
+    const q = pooramAt(into, m);
+    assert(Math.abs(q.y - POORAM.y - m.row) < 0.01, 'pooram members stay on the temple road');
+    assert(q.x >= Math.min(m.x, m.start) - 1 && q.x <= Math.max(m.x, m.start) + 1, 'pooram members walk straight in');
+  }
+  const stand = POORAM_CAST.map((m) => ({ m, q: pooramAt(150, m) }));
+  for (const a of stand) { assert(!a.q.moving, 'everyone is in place in the middle of the pooram'); assert(a.q.dir === a.m.dir, 'facing as arranged'); }
+  const el = stand.filter((a) => a.m.kind === 'elephant').map((a) => a.q.x).sort((x, y) => x - y);
+  for (let i = 1; i < el.length; i++) assert(el[i] - el[i - 1] >= 230, 'elephants stand at least 230 px apart, not on top of each other');
+  assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length === 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length === 1, 'two elephants face the third');
+  assert(pooramAt(2, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 2, POORAM_CAST[2]).moving, 'they walk in and out');
+  // the drummers stand between the facing elephants
+  const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = stand.find((a) => a.m.kind === 'elephant' && a.m.dir === -1).q.x;
+  for (const d of stand.filter((a) => a.m.kind === 'drummer')) assert(d.q.x > e2 + 100 && d.q.x < e3 - 100, 'the melam is between the elephants');
+}
+// the ATM chase: one event every 5 minutes, the thief ends on the road, only the first catcher is paid
+{
+  const per = CHASE.period * 1000;
+  const start = (n) => CHASE.offset * 1000 + n * per; // the moment event n begins
+  const a0 = chaseActors(0, null);
+  assert(a0.phase === 'alarm' && a0.thief.x === ATM.x && a0.thief.y === ATM.y, 'the alarm goes at the ATM');
+  assert(chaseActors(CHASE.alarm + 5, null).phase === 'run' && chaseActors(200, null).phase === 'idle', 'run then idle');
+  const onRoad2 = (x, y) => Math.min(...PATHS.map((q) => { const dx = q[2] - q[0], dy = q[3] - q[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / l)); return Math.hypot(x - (q[0] + t * dx), y - (q[1] + t * dy)); })) < 8;
+  for (let t = CHASE.alarm + 1; t < 24; t += 0.5) { const a = chaseActors(t, null); assert(onRoad2(a.thief.x, a.thief.y) || a.thief.y > 640 && a.thief.y < 700, `the thief left the road at ${t}s`); for (const p of a.police) assert(onRoad2(p.x, p.y), 'the police left the road'); }
+  const room = new RoomCore(memoryStorage(), { now: () => clockC });
+  let clockC = start(5000) + 14_000; // 14 s into an event: the thief is running
+  const out = [], other = [];
+  const p1 = room.connect({ send: (m) => out.push(m), close() {} }), p2 = room.connect({ send: (m) => other.push(m), close() {} });
+  room.handle(p1, { t: 'hello', name: 'Runner', color: 0 }); room.handle(p2, { t: 'hello', name: 'Slow', color: 1 });
+  const t14 = chaseState(clockC).t, th = chaseActors(t14, null).thief;
+  const a = room.players.get(p1), b = room.players.get(p2);
+  a.x = th.x; a.y = th.y; b.x = th.x + 700; b.y = th.y;
+  room.handle(b.id, { t: 'catch' });
+  assert(other.some((m) => m.t === 'err' && /Too far/.test(m.text)), 'too far to catch');
+  room.handle(p1, { t: 'catch' });
+  const caught = out.find((m) => m.t === 'caught');
+  assert(caught && caught.v === CHASE.reward && a.score === CHASE.reward && caught.by === a.id, 'the catcher is paid');
+  assert(other.some((m) => m.t === 'caught'), 'everyone hears about it');
+  b.x = th.x; b.y = th.y; room.handle(b.id, { t: 'catch' });
+  assert(b.score === 0 && other.some((m) => m.t === 'err' && /already/.test(m.text)), 'only the first catcher is paid');
+  // a late joiner is told the thief was caught
+  const late = []; const p3 = room.connect({ send: (m) => late.push(m), close() {} }); room.handle(p3, { t: 'hello', name: 'Late', color: 2 });
+  assert(late.find((m) => m.t === 'welcome').chase?.tc > 0, 'welcome carries the caught state');
+  // nothing to catch when it is quiet, and a caught thief frozen where he was caught
+  clockC = start(5001) + 150_000; room.handle(p1, { t: 'catch' });
+  assert(out.filter((m) => m.t === 'err').some((m) => /nobody/.test(m.text)), 'nobody to catch between events');
+  const frozen = chaseActors(25, 14.0).thief, early = chaseActors(14.0, 14.0).thief;
+  assert(Math.hypot(frozen.x - early.x, frozen.y - early.y) < 1, 'a caught thief stays where he was caught');
+}
+// you can board a bus that is standing at a stop from a few steps away
+{
+  let found = null;
+  for (let t = 0; t < 4000 && !found; t += 1) { const st = busState(t * 1000, 0); if (st.state === 'dwell') found = st; }
+  assert(found, 'the bus dwells somewhere');
+  const t0 = (() => { for (let t = 0; t < 4000; t++) if (busState(t * 1000, 0).state === 'dwell') return t * 1000; })();
+  assert(busStopNear(found.x + BUS_REACH - 20, found.y, t0), 'close to a standing bus offers its stop');
+  assert(!busStopNear(found.x + BUS_REACH + 200, found.y, t0), 'far from it does not');
+}
+// shops: spend coins for a boost, server-checked
+{
+  let clk = 9_000_000;
+  const room = new RoomCore(null, { now: () => clk, adminToken: 'sesame' });
+  await room.load();
+  const out = [];
+  const id = room.connect({ send: (m) => out.push(m), close() {} });
+  room.handle(id, { t: 'hello', name: 'Buyer', color: 1 });
+  const p = room.players.get(id), chai = ZONES.find((z) => z.id === 'chai');
+  p.x = chai.door[0]; p.y = chai.door[1] - 20; p.wallet = 10; p.score = 10;
+  const shop = shopAt(p.x, p.y);
+  assert(shop && shop.id === 'chai', 'standing at the tea shop door is at the shop');
+  room.handle(id, { t: 'buy', shop: 'tnt', item: 'shawaya' });
+  assert(out.some((m) => m.t === 'err'), 'cannot buy from a shop you are not at');
+  room.handle(id, { t: 'buy', shop: 'chai', item: 'sulaimani' });
+  assert(out.find((m) => m.t === 'bought') && p.wallet === 7 && p.score === 10, 'buying spends the wallet, not the lifetime score');
+  assert(p.buffs.speed > clk, 'speed boost is running');
+  p.wallet = 1; room.handle(id, { t: 'buy', shop: 'chai', item: 'unnak' });
+  assert(p.wallet === 1 && !p.buffs.double, 'cannot buy without enough coins');
+  // double coins pays twice
+  p.wallet = 10; room.handle(id, { t: 'buy', shop: 'chai', item: 'unnak' });
+  const before = p.wallet; room.earn(p, 1);
+  assert.equal(p.wallet, before + 2, 'double coins counts twice');
+  clk += 60_000; assert.equal(room.earn(p, 1), 1, 'the boost runs out');
+  // every market stall has a menu
+  for (const s of STALLS) { const sh = shopAt(s.x + s.w / 2, s.y + s.h + 30); assert(sh && sh.items.length, 'stall ' + s.i + ' sells something'); }
+  for (const k of Object.keys(SHOPS)) for (const i of SHOPS[k].items) assert(BUFFS[i.buff] && i.price > 0, 'item ' + i.id);
+}
+// admin: silence for everyone without the token, the token once, then the device is remembered
+{
+  let clk = 9_500_000;
+  const store = memoryStorage();
+  const room = new RoomCore(store, { now: () => clk, adminToken: 'sesame' });
+  await room.load();
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const dev = 'c'.repeat(32);
+  const join = async () => { const out = []; const id = room.connect({ send: (m) => out.push(m), close() {} }); room.handle(id, { t: 'hello', name: 'Op', color: 1, device: dev }); await flush(); return { id, out, p: room.players.get(id) }; };
+  const x = await join();
+  room.handle(x.id, { t: 'admin', a: 'weather', kind: 'storm' });
+  assert(room.weather.kind !== 'storm' && !x.out.some((m) => m.t === 'admin'), 'no token, no answer, no effect');
+  room.handle(x.id, { t: 'admin', a: 'auth', token: 'wrong' }); await flush();
+  assert(x.out.find((m) => m.t === 'admin')?.ok === false && !x.p.admin, 'wrong token fails');
+  room.handle(x.id, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  assert(x.p.admin, 'right token works');
+  room.handle(x.id, { t: 'admin', a: 'weather', kind: 'storm' });
+  assert.equal(room.weather.kind, 'storm'); room.setWeather({ kind: 'clear' });
+  assert.equal(room.weather.kind, 'storm', 'live weather does not undo an admin choice');
+  room.handle(x.id, { t: 'admin', a: 'give', to: 'me', n: 500 }); assert.equal(x.p.wallet, 500);
+  room.handle(x.id, { t: 'admin', a: 'pooram', on: true }); assert(room.settings.pooram);
+  assert(room.audit.length >= 3, 'actions are logged');
+  room.disconnect(x.id); await flush();
+  const y = await join(); room.handle(y.id, { t: 'admin', a: 'auth' }); await flush();
+  assert(y.p.admin, 'the same device is remembered without the token');
+  // a stranger cannot guess forever
+  const z = room.connect({ send() {}, close() {} }); room.handle(z, { t: 'hello', name: 'Z', color: 0, device: 'd'.repeat(32) }); await flush();
+  for (let i = 0; i < 7; i++) room.handle(z, { t: 'admin', a: 'auth', token: 'guess' + i });
+  room.handle(z, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
+  assert(!room.players.get(z).admin, 'too many tries are refused');
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');

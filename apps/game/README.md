@@ -69,11 +69,39 @@ Each district has an auto-rickshaw stand: press **E** at one to ride to any othe
 
 Light follows Kerala time (IST). Mornings are warm, noon is bright, evenings turn orange and nights are dark with lamps, doors and the lighthouse lit. The server asks Open-Meteo (free, no key) for the current weather in Kozhikode at most every 10 minutes while someone is in the lobby, sends only the city's coordinates, and shares the result with everyone: clear, cloudy, rain (three intensities), thunderstorm or fog. If the service is down the last weather is kept. Add `?time=21.5` and `?weather=rain&intensity=3` to the page URL to force a look while testing.
 
+## Roads, rivers and the map
+
+- **Roads** are bending polylines that branch off each other, not a grid (`ROADS` in `src/lobby/room-core.js`). Beach Road follows the coast, Mavoor Road runs east from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the Elathur, temple, Project lane, Work street, Kuttichira and Beypore roads are spurs. A test fails if two roads run side by side.
+- **Rivers** vary in width and open into broad estuaries at the sea, with mangroves at the mouths (`riverWidth`). Bridges appear wherever a road crosses a river.
+- **Full map:** press **M** or click the minimap. It shows the terrain, roads, rivers, labelled places, bus stops, auto stands, the buses and people. Click a place to walk there.
+
+## Saved progress (no password)
+
+Your coins and look are remembered next time. The browser keeps a random device ID (`amegh-lobby-device` in local storage); the Worker stores only a salted SHA-256 of it, with your name, look, gear and coins, in the same Durable Object storage as the guestbook (`p:<hash>`). There is no account and nothing that identifies a person. Opening the lobby in a second tab replaces the first. "Forget this device" (in the scoreboard) deletes the record. Clearing the browser's site data, or using another browser, starts a new player. A true browser fingerprint was deliberately not used: it is unreliable (it changes with updates), collides between identical devices, can be spoofed and is a privacy problem.
+
+## Town life
+
+- **Pooram at Thali Temple:** every 15 minutes, for 5 minutes, three caparisoned elephants with gold nettipattam headdresses, a melam of eight drummers and flag bearers walk the temple road under bunting. The umbrellas on the elephants change colour (kudamattam), and at night fireworks go off. Positions are a pure function of the clock (`pooramAt`). Add `?event=pooram` to the URL to see it any time.
+- **ATM robbery chase:** every 5 minutes an alarm sounds at the Finance App ATM and a thief runs down the roads with the police behind him. Get close and press **E** to catch him for 10 coins; the server checks the distance and pays only the first catcher. If nobody does, the police catch him at the plaza. `?event=chase` shows it on a loop.
+- **Water works:** a Kerala Water Authority crew has a burst pipe on the Elathur road, with a trench, a JCB digging, barriers, cones, a spraying leak and potholes. The works are solid, you can walk round them, and rickshaw rides avoid that stretch of road.
+- **Kids' football** on the beach sand, two teams and a ball, and **T nd T**, a red-fronted shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
+- Info boards (football, temple festivals, Kozhikode food, water works) only state facts from sources.
+
+## Shops and boosts
+
+Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street, the temple festival or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:
+
+- **Quick feet:** walk 35% faster
+- **Coin magnet:** grab coins from further away
+- **Double coins:** every coin counts twice
+
+The Worker checks every purchase (you must be at the shop, and you must be able to pay), and the wallet and running boosts are saved with your device. Bus stops can now be used from a few steps away while a bus is standing there.
+
 ## Night, rain gear and the bus
 
 - **Night:** after dark the whole map takes a soft moonlit tint you can still see in. Lamps, doors and the lighthouse add smooth warm glows (`src/lobby/sky.js`). There are no dark layers, shadows or drifting cloud blobs: patches of darkness looked bad. On dry nights fireflies drift around the trees; rain and storms switch them off.
 - **Rain gear:** press **U** for an umbrella or **R** for a raincoat (or use the buttons above the emotes); press again to put it away. In rain without gear a character looks soaked and hunched. Your choice is saved and everyone sees it. The server only stores and shares the number (0 none, 1 umbrella, 2 raincoat).
-- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on horizontal roads, from the front when they come toward you down a vertical road, and from behind when they go away (`drawBus` and `rickshawEnd` in `src/lobby/world-paint.js`).
+- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on mostly horizontal roads and from above, rotated to the road, on roads that run up or down the screen (`drawBus` and `rickshawTop` in `src/lobby/world-paint.js`).
 - **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/lobby/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
 
 ## The blueprint
