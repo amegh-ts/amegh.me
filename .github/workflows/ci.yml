@@ -24,11 +24,13 @@ jobs:
       run:
         working-directory: apps/site
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4 # version from packageManager
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -62,11 +64,13 @@ jobs:
       run:
         working-directory: apps/lobby
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4 # version from packageManager
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -85,8 +89,9 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Only develop merges into main
@@ -98,6 +103,17 @@ jobs:
             echo "::error::Pull requests into main must come from develop (got $HEAD_REF)."
             exit 1
           fi
+
+      # Merging to main releases every app whose version changed (release.yml),
+      # so an app with changed files must bump its version.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.base_ref == 'main'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Changed apps bump their version
+        if: github.base_ref == 'main'
+        run: node scripts/check-versions.mjs origin/main
 
       - name: Commits are by the amegh-ts account, with no AI co-author lines
         env:

@@ -13,6 +13,8 @@ const MAX_MSG_BYTES = 1024;
 
 function allowedOrigin(req, env) {
   const origin = req.headers.get('Origin');
+  // The page itself is served by this Worker, so same-origin requests are always allowed.
+  if (origin && URL.canParse(origin) && new URL(req.url).host === new URL(origin).host) return origin;
   const list = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!list.length || !origin) return origin || '*';
   return list.includes(origin) ? origin : null;

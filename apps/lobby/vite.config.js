@@ -1,4 +1,4 @@
-// Vite build for lobby.amegh.me: one page that mounts the canvas game.
+// Vite build for the lobby: one page that mounts the canvas game.
 //
 //   pnpm dev           page only, demo mode with simulated visitors (no server)
 //   pnpm dev:worker    build + wrangler dev: real multiplayer on http://localhost:8787

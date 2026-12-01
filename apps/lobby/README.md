@@ -1,0 +1,71 @@
+# amegh.me Live Lobby (`apps/lobby`)
+
+A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and colour, walk around a small Kerala-themed map, see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
+
+One Worker does everything: it serves the game page (static assets from `dist/`) and runs the multiplayer server on `/lobby/*` (one Durable Object holds the whole room).
+
+```
+index.html               page shell
+src/main.js              mounts the game; same-origin wss://<host>/lobby/ws in production
+src/lobby/room-core.js   world layout + authoritative room logic (shared by client and Worker)
+src/lobby/lobby-client.js canvas game client (no dependencies)
+worker/index.js          Worker + Durable Object (the multiplayer server)
+public/                  favicon, robots.txt, 404.html
+test/core.test.mjs       room logic tests
+scripts/build-demo.mjs   writes demo/lobby-demo.html, a standalone demo with simulated visitors
+wrangler.jsonc           Worker config: Durable Object, vars, workers.dev only
+```
+
+## Run locally
+
+```bash
+pnpm dev           # http://localhost:5174, page only, demo mode with simulated visitors
+pnpm dev:worker    # build + wrangler dev, real multiplayer on http://localhost:8787
+pnpm test          # room logic tests
+```
+
+To run the Vite dev server against the local Worker: `VITE_LOBBY_WS_URL=ws://localhost:8787/lobby/ws pnpm dev` while `pnpm dev:worker` runs.
+
+## Routes
+
+```
+GET    /                      the game page
+GET    /lobby/ws              WebSocket upgrade (the game)
+GET    /lobby/stats           { online } for a "N people in the lobby" badge
+DELETE /lobby/guestbook/:id   remove a guestbook note (Authorization: Bearer ADMIN_TOKEN)
+```
+
+Same-origin requests are always allowed; other origins must be in `ALLOWED_ORIGINS` (`wrangler.jsonc`), so amegh.me can read `/lobby/stats`.
+
+## Release and deploy
+
+Bump `version` in `apps/lobby/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` tests, builds, deploys and tags `lobby-v<version>`. See [docs/releasing.md](../../docs/releasing.md).
+
+Once, after the first deploy, set the admin secret (any long random string, used to delete guestbook notes):
+
+```bash
+pnpm wrangler login
+pnpm wrangler secret put ADMIN_TOKEN
+```
+
+To give it a subdomain later, add `"routes": [{ "pattern": "lobby.amegh.me", "custom_domain": true }]` to `wrangler.jsonc`. Durable Objects with SQLite storage work on the Workers free plan; limits in [docs/cloudflare.md](../../docs/cloudflare.md).
+
+## Controls
+
+WASD / arrows to move, or click / tap to walk there · **E** interacts · **Enter** to chat · **1–6** emotes · **Esc** closes panels. The minimap is clickable.
+
+## Editing content
+
+- Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
+- Map layout (buildings, roads, lake): `ZONES`, `PATHS` and `LAKE` in `src/lobby/room-core.js`. Collision is derived from these, so the server stays in sync.
+- Adding a project: add a zone with `kind: 'project'` plus a matching `DEFAULT_INFO` entry.
+
+## Safety built in
+
+- Server checks every move (speed budget + collision), so teleport/speed hacks get snapped back.
+- Coin pickups are verified by distance on the server.
+- Rate limits: chat (0.7 s), emotes, guestbook (1 per minute), and a 60 messages/second flood kick.
+- Names capped at 16 chars, chat at 140, notes at 80; control characters stripped; all text is HTML-escaped on render.
+- Origin allow-list (`ALLOWED_ORIGINS`), max players (`MAX_PLAYERS`), 1 KB message cap.
+- Delete a guestbook note:
+  `curl -X DELETE https://<lobby host>/lobby/guestbook/<id> -H "Authorization: Bearer $ADMIN_TOKEN"`

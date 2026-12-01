@@ -1,66 +1,75 @@
 # amegh.me
 
-Personal portfolio of Amegh T S, full-stack developer. Built with [Vite](https://vite.dev), React and TypeScript, and served by Cloudflare Workers.
+Monorepo for amegh.me: pnpm workspaces + Turborepo. Every app in `apps/` is its own Cloudflare Worker with its own version, release and deploy.
 
-Pages are React components rendered to plain HTML at build time, so every page reaches search engines as complete HTML. The only JavaScript that ships is the small hero hover effect (about 1 kB); there is no client-side React.
-
-## Structure
+| App | Package | Worker | URL | Docs |
+| --- | --- | --- | --- | --- |
+| `apps/site` | `@amegh/site` | `misty-union-683c` | https://amegh.me | [apps/site/README.md](apps/site/README.md) |
+| `apps/lobby` | `@amegh/lobby` | `amegh-lobby` | `amegh-lobby.<account>.workers.dev` (no custom domain yet) | [apps/lobby/README.md](apps/lobby/README.md) |
 
 ```
-index.html            HTML template (head tags and page body are filled in at build time)
-public/               copied as-is: fonts, images, icons, _headers, _redirects, robots.txt, llms.txt, site.webmanifest, og-image.png
-src/
-  main.ts             browser entry: stylesheet + hover effect
-  entry-server.tsx    build-time entry: route -> head tags and body HTML
-  pages/              one component per page (Home, About, Work, NotFound, work/*)
-  components/         shared pieces: Nav, Crumbs, Footer, SkipLink
-  data/               site.ts (URL), person.ts (JSON-LD Person), pages.ts (title, description, breadcrumbs, dates per page)
-  lib/                head.ts (meta, Open Graph, Twitter, icons), jsonld.ts (structured data), hover.ts (browser)
-  styles/site.css     all styles, inlined into every page at build time
-  types.ts
-worker/index.ts       Cloudflare Worker: 301s every http:// or www. request to https://amegh.me/...
-scripts/              prerender.mjs (build step), check-site.mjs, check-live.mjs
-design/               LinkedIn banner sources and renders, the old "Coming soon" page
-vite.config.ts        dev server that renders pages on request, preview clean URLs
-dist/, dist-ssr/      build output (ignored by git); dist/ is deployed
+apps/
+  site/            portfolio: Vite + React + TypeScript, prerendered to static HTML
+  lobby/           live multiplayer lobby: canvas game + Worker + Durable Object
+scripts/           repo scripts: release-plan.mjs, check-versions.mjs
+docs/              releasing.md, cloudflare.md, adding-an-app.md
+design/            LinkedIn banner sources and renders, the old "Coming soon" page
+.github/workflows/ ci.yml (pull requests), release.yml (main), deploy-check.yml (live site)
+turbo.json         task pipeline (build, typecheck, test, dev)
+pnpm-workspace.yaml
 ```
 
-## Run locally
+## Getting started
+
+Needs Node 24 (see `.nvmrc`) and pnpm. pnpm comes through Corepack, at the version pinned in `package.json` (`packageManager`).
 
 ```bash
-npm install
-npm run dev
+nvm use               # or any Node 24
+corepack enable       # once per machine: provides pnpm
+pnpm install          # installs every app
+pnpm dev              # runs every app (Turborepo TUI; switch panes with arrow keys)
 ```
 
-Opens http://localhost:8765/ with live reload. Clean URLs (`/about`, `/work/oppam`) work as in production. `npm run build` type-checks, builds and prerenders into `dist/`; `npm run preview` serves the built site on the same port. `npm run typecheck` runs TypeScript alone.
+Or one app at a time:
 
-## Deploy (Cloudflare Workers Builds)
+```bash
+pnpm dev:site         # http://localhost:8765
+pnpm dev:lobby        # http://localhost:5174, demo mode with simulated visitors
+pnpm --filter @amegh/lobby dev:worker   # real multiplayer on http://localhost:8787
+```
 
-`wrangler.jsonc` runs `npm run build` before every deploy and branch preview (`build.command`) and serves `dist/`. Merging to `main` deploys amegh.me.
+## Commands
 
-## Checks (CI)
+From the repo root:
 
-- **Before merge** (`.github/workflows/ci.yml`, every pull request into develop or main, and pushes to develop): installs, type-checks, builds, runs `npm run check` and confirms the build is reproducible. Pull requests also check that only `develop` merges into `main` and that every commit is by the amegh-ts account with no co-author lines.
-- `npm run check` (`scripts/check-site.mjs`) fails on: missing or wrong canonical / `og:url` / robots, titles over 60 or descriptions outside 70–160 characters, duplicate titles or descriptions, missing Open Graph, Twitter or article tags, invalid JSON-LD or dates, Person data that differs from `src/data/person.ts`, more or fewer than one `h1`, images without alt or size, broken links, anchors or assets, `.html` links, pages not reachable from home, case studies not linking to each other, the same sentence on two pages, sitemap not matching the pages, missing `_redirects` 301s, third-party scripts or stylesheets.
-- **After merge** (`.github/workflows/deploy-check.yml`, pushes to main): waits until amegh.me serves this commit's build, then `npm run check:live` checks every page's status and HTML, the 404, http/www/`.html`/slash 301s, HSTS, sitemap, robots, `llms.txt` noindex and asset caching. It warns when Cloudflare injects scripts into the pages.
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | every app's dev server |
+| `pnpm build` | builds every app (cached by Turborepo) |
+| `pnpm typecheck` | TypeScript, in apps that have it |
+| `pnpm test` | tests, in apps that have them |
+| `pnpm check` | typecheck + tests + site build + site SEO check: run before opening a PR |
 
-Run both locally: `npm run build && npm run check`, and `npm run check:live` after a deploy.
+One app: `pnpm --filter @amegh/<app> <script>`, or `cd apps/<app>` and `pnpm <script>`.
+Add a dependency to one app: `pnpm --filter @amegh/<app> add <package>` (`-D` for dev).
 
-## Adding or changing a page
+## Working on a change
 
-1. Add or edit the component in `src/pages/` (copy an existing page) and register it in `src/entry-server.tsx`.
-2. Add or update its entry in `src/data/pages.ts`, and bump `modified` when the content changes. The sitemap, `dateModified` and `article:modified_time` follow.
-3. Update `public/llms.txt` if pages, role or stack change.
+1. Work on `develop`. Pull requests into `develop` or `main` run CI (`ci.yml`): one job per app plus the repository rules.
+2. Bump the `version` in `apps/<app>/package.json` for every app you changed (patch for fixes, minor for features, major for big changes). CI fails a pull request into `main` if an app's files changed and its version didn't.
+3. Open a pull request from `develop` into `main`. Merging it releases and deploys each bumped app, and nothing else.
 
-## SEO rules for new pages
+Full details: [docs/releasing.md](docs/releasing.md).
 
-- Canonical tag: absolute `https://amegh.me/<path>`, no trailing slash, no `.html`, no query string. It must match the sitemap `<loc>` and `og:url`.
-- Link internally with clean paths (`/about`, `/work/oppam`), never `.html`.
-- Add the page to `src/data/pages.ts` (the sitemap is generated from it) and add its `.html`/slash variants to `public/_redirects`.
-- Write each page's text for that page only. The home page carries short teasers; full details live on /about and the case studies.
+## Deploy and Cloudflare
 
-## Performance rules
+Deploys run from GitHub Actions with Wrangler, never from a laptop and not from Cloudflare Workers Builds. One-time setup (API token, secrets, turning off Workers Builds) and the free plan limits: [docs/cloudflare.md](docs/cloudflare.md).
 
-- No third-party requests on page load: fonts and images are served from amegh.me.
-- Every page has a Speculation Rules block, so Chrome prerenders internal pages on hover and clicks open instantly.
-- Keep the profile photo small where it's displayed small (`amegh-ts-144.webp` with `srcset`).
+## Adding an app
+
+See [docs/adding-an-app.md](docs/adding-an-app.md).
+
+## Repository rules
+
+- Branches: `develop` and `main` only; only `develop` merges into `main`.
+- Commits only by the amegh-ts account, no co-author or "generated with" lines (checked by local git hooks and CI).

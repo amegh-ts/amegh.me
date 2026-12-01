@@ -1,5 +1,6 @@
 {
   "name": "@amegh/lobby",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +9,7 @@
     "build": "vite build",
     "test": "node test/core.test.mjs",
     "build:demo": "node scripts/build-demo.mjs",
-    "deploy": "wrangler deploy",
+    "deploy": "vite build && wrangler deploy",
     "wrangler": "wrangler"
   },
   "devDependencies": {
