@@ -16,13 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  site:
-    name: Build and check site
+  profile:
+    name: Build and check profile
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: apps/site
+        working-directory: apps/profile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,13 +56,13 @@ jobs:
           pnpm run build
           diff -r dist-first dist
 
-  lobby:
-    name: Test and build lobby
+  game:
+    name: Test and build game
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: apps/lobby
+        working-directory: apps/game
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -7,12 +7,12 @@
   },
   "scripts": {
     "dev": "turbo run dev --ui tui",
-    "dev:site": "pnpm --filter @amegh/site dev",
-    "dev:lobby": "pnpm --filter @amegh/lobby dev",
+    "dev:profile": "pnpm --filter @amegh/profile dev",
+    "dev:game": "pnpm --filter @amegh/game dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "turbo run typecheck test && pnpm --filter @amegh/site build && pnpm --filter @amegh/site check"
+    "check": "turbo run typecheck test && pnpm --filter @amegh/profile build && pnpm --filter @amegh/profile check"
   },
   "devDependencies": {
     "turbo": "2.11.11"

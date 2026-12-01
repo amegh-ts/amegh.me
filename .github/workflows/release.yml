@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
-      site: ${{ steps.plan.outputs.site }}
+      profile: ${{ steps.plan.outputs.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +43,7 @@ jobs:
         run: |
           apps=$(node scripts/release-plan.mjs)
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
-          echo "site=$(echo "$apps" | jq 'any(.app == "site")')" >> "$GITHUB_OUTPUT"
+          echo "profile=$(echo "$apps" | jq 'any(.app == "profile")')" >> "$GITHUB_OUTPUT"
           if [ "$apps" = "[]" ]; then
             echo "No app has a new version: nothing to release." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -122,10 +122,10 @@ jobs:
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$APP $VERSION" --notes-file "$notes"
           echo "Released and deployed $TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  # After a site release: wait for amegh.me to serve this build, then check it.
-  site-live:
+  # After a profile release: wait for amegh.me to serve this build, then check it.
+  profile-live:
     name: Check live site
     needs: [plan, release]
-    # Also after a lobby failure: the site may still have deployed.
-    if: ${{ !cancelled() && needs.plan.outputs.site == 'true' }}
+    # Also after a game failure: the profile may still have deployed.
+    if: ${{ !cancelled() && needs.plan.outputs.profile == 'true' }}
     uses: ./.github/workflows/deploy-check.yml

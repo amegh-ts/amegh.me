@@ -1,6 +1,6 @@
 # Releasing
 
-Each app releases on its own. The version lives in `apps/<app>/package.json` and the release tag is `<app>-v<version>`, e.g. `site-v1.2.0`, `lobby-v0.3.1`.
+Each app releases on its own. The version lives in `apps/<app>/package.json` and the release tag is `<app>-v<version>`, e.g. `profile-v1.2.0`, `game-v0.3.1`.
 
 ## How a release happens
 
@@ -12,7 +12,7 @@ Each app releases on its own. The version lives in `apps/<app>/package.json` and
 3. Merge. `release.yml` runs on `main`:
    - **plan**: `scripts/release-plan.mjs` lists the apps whose version has no tag yet.
    - **release** (one job per app, in parallel): install, typecheck, test, build, check, `wrangler deploy`, then create the tag and a GitHub release whose notes list that app's commits since its previous tag.
-   - **site-live** (only when the site was released): `deploy-check.yml` waits for amegh.me to serve the new build and checks every page, redirect and header.
+   - **profile-live** (only when the profile was released): `deploy-check.yml` waits for amegh.me to serve the new build and checks every page, redirect and header.
 
 Apps whose version didn't change are not built or deployed.
 

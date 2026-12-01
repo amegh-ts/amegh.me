@@ -1,4 +1,4 @@
-# amegh.me site (`apps/site`)
+# amegh.me profile (`apps/profile`)
 
 Personal portfolio of Amegh T S, full-stack developer. Built with [Vite](https://vite.dev), React and TypeScript, and served by Cloudflare Workers.
 
@@ -28,14 +28,14 @@ dist/, dist-ssr/      build output (ignored by git); dist/ is deployed
 
 ```bash
 pnpm install        # from the repo root
-pnpm dev:site       # or: cd apps/site && pnpm dev
+pnpm dev:profile       # or: cd apps/profile && pnpm dev
 ```
 
 Opens http://localhost:8765/ with live reload. Clean URLs (`/about`, `/work/oppam`) work as in production. `pnpm run build` type-checks, builds and prerenders into `dist/`; `pnpm run preview` serves the built site on the same port. `pnpm run typecheck` runs TypeScript alone.
 
 ## Release and deploy
 
-Worker `misty-union-683c`, custom domains `amegh.me` and `www.amegh.me` (`wrangler.jsonc`). To release, bump `version` in `apps/site/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` builds, checks, deploys and tags `site-v<version>`, then runs the live check. See [docs/releasing.md](../../docs/releasing.md).
+Worker `misty-union-683c`, custom domains `amegh.me` and `www.amegh.me` (`wrangler.jsonc`). To release, bump `version` in `apps/profile/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` builds, checks, deploys and tags `profile-v<version>`, then runs the live check. See [docs/releasing.md](../../docs/releasing.md).
 
 ## Checks (CI)
 

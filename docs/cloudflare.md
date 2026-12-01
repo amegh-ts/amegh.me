@@ -11,7 +11,7 @@ Both apps are Cloudflare Workers on one account. GitHub Actions deploys them wit
 3. **Turn off Workers Builds for the site**. Workers & Pages -> `misty-union-683c` -> Settings -> Build -> disconnect the Git repository. Otherwise every push to `main` deploys twice, from two places.
 4. **Lobby secret**, once, after the lobby's first deploy:
    ```bash
-   cd apps/lobby
+   cd apps/game
    pnpm wrangler login
    pnpm wrangler secret put ADMIN_TOKEN   # any long random string; deletes guestbook notes
    ```
@@ -20,10 +20,10 @@ Both apps are Cloudflare Workers on one account. GitHub Actions deploys them wit
 
 | Worker | Domains |
 | --- | --- |
-| `misty-union-683c` (site) | `amegh.me`, `www.amegh.me` (custom domains in `apps/site/wrangler.jsonc`) |
-| `amegh-lobby` (lobby) | `amegh-lobby.<account>.workers.dev` only, for now |
+| `misty-union-683c` (profile) | `amegh.me`, `www.amegh.me` (custom domains in `apps/profile/wrangler.jsonc`) |
+| `amegh-lobby` (game) | `amegh-lobby.<account>.workers.dev` only, for now |
 
-To give the lobby its own subdomain later, add `"routes": [{ "pattern": "lobby.amegh.me", "custom_domain": true }]` to `apps/lobby/wrangler.jsonc` and bump the lobby version. Deploying creates the DNS record and certificate.
+To give the lobby its own subdomain later, add `"routes": [{ "pattern": "lobby.amegh.me", "custom_domain": true }]` to `apps/game/wrangler.jsonc` and bump the game version. Deploying creates the DNS record and certificate.
 
 ## Free plan
 

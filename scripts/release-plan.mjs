@@ -1,5 +1,5 @@
 // Prints the apps whose package.json version has no release tag yet, as JSON:
-//   [{ "app": "lobby", "dir": "apps/lobby", "version": "0.2.0", "tag": "lobby-v0.2.0", "previous": "lobby-v0.1.0" }]
+//   [{ "app": "lobby", "dir": "apps/game", "version": "0.2.0", "tag": "game-v0.2.0", "previous": "game-v0.1.0" }]
 // The release workflow builds, deploys and tags exactly these apps.
 // Needs the tags fetched (actions/checkout with fetch-depth: 0).
 import { execFileSync } from "node:child_process";

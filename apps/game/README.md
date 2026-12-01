@@ -1,4 +1,4 @@
-# amegh.me Live Lobby (`apps/lobby`)
+# amegh.me game: Live Lobby (`apps/game`)
 
 A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and colour, walk around a small Kerala-themed map, see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
 
@@ -39,7 +39,7 @@ Same-origin requests are always allowed; other origins must be in `ALLOWED_ORIGI
 
 ## Release and deploy
 
-Bump `version` in `apps/lobby/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` tests, builds, deploys and tags `lobby-v<version>`. See [docs/releasing.md](../../docs/releasing.md).
+Bump `version` in `apps/game/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` tests, builds, deploys and tags `game-v<version>`. See [docs/releasing.md](../../docs/releasing.md).
 
 Once, after the first deploy, set the admin secret (any long random string, used to delete guestbook notes):
 

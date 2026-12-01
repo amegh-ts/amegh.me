@@ -4,13 +4,13 @@ Monorepo for amegh.me: pnpm workspaces + Turborepo. Every app in `apps/` is its 
 
 | App | Package | Worker | URL | Docs |
 | --- | --- | --- | --- | --- |
-| `apps/site` | `@amegh/site` | `misty-union-683c` | https://amegh.me | [apps/site/README.md](apps/site/README.md) |
-| `apps/lobby` | `@amegh/lobby` | `amegh-lobby` | `amegh-lobby.<account>.workers.dev` (no custom domain yet) | [apps/lobby/README.md](apps/lobby/README.md) |
+| `apps/profile` | `@amegh/profile` | `misty-union-683c` | https://amegh.me | [apps/profile/README.md](apps/profile/README.md) |
+| `apps/game` | `@amegh/game` | `amegh-lobby` | `amegh-lobby.<account>.workers.dev` (no custom domain yet) | [apps/game/README.md](apps/game/README.md) |
 
 ```
 apps/
-  site/            portfolio: Vite + React + TypeScript, prerendered to static HTML
-  lobby/           live multiplayer lobby: canvas game + Worker + Durable Object
+  profile/         portfolio: Vite + React + TypeScript, prerendered to static HTML
+  game/            live multiplayer lobby: canvas game + Worker + Durable Object
 scripts/           repo scripts: release-plan.mjs, check-versions.mjs
 docs/              releasing.md, cloudflare.md, adding-an-app.md
 design/            LinkedIn banner sources and renders, the old "Coming soon" page
@@ -33,9 +33,9 @@ pnpm dev              # runs every app (Turborepo TUI; switch panes with arrow k
 Or one app at a time:
 
 ```bash
-pnpm dev:site         # http://localhost:8765
-pnpm dev:lobby        # http://localhost:5174, demo mode with simulated visitors
-pnpm --filter @amegh/lobby dev:worker   # real multiplayer on http://localhost:8787
+pnpm dev:profile      # http://localhost:8765
+pnpm dev:game         # http://localhost:5174, demo mode with simulated visitors
+pnpm --filter @amegh/game dev:worker   # real multiplayer on http://localhost:8787
 ```
 
 ## Commands
@@ -48,7 +48,7 @@ From the repo root:
 | `pnpm build` | builds every app (cached by Turborepo) |
 | `pnpm typecheck` | TypeScript, in apps that have it |
 | `pnpm test` | tests, in apps that have them |
-| `pnpm check` | typecheck + tests + site build + site SEO check: run before opening a PR |
+| `pnpm check` | typecheck + tests + profile build + SEO check: run before opening a PR |
 
 One app: `pnpm --filter @amegh/<app> <script>`, or `cd apps/<app>` and `pnpm <script>`.
 Add a dependency to one app: `pnpm --filter @amegh/<app> add <package>` (`-D` for dev).
