@@ -301,10 +301,18 @@ const CSS = `
 .lb-buffs{display:flex;flex-direction:column;gap:4px;align-items:flex-end;position:absolute;right:0;top:calc(100% + 6px)}
 .lb-buff{font-size:12px;padding:4px 9px;border-radius:999px;background:rgba(20,16,10,.78);color:#fde68a;border:1px solid rgba(251,191,36,.35);display:flex;gap:6px}
 .lb-buff small{opacity:.7}
-.lb-shop{margin-top:14px;display:grid;gap:8px}
-.lb-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);text-align:left}
-.lb-item b{display:block;font-size:14px}.lb-item small{opacity:.65;font-size:12px}.lb-item .lb-price{font-variant-numeric:tabular-nums;white-space:nowrap}
-.lb-item[disabled]{opacity:.45;cursor:not-allowed}
+.lb-shop{margin-top:16px;display:grid;gap:8px}
+.lb-shop .lb-label{font-size:13px;color:#fff;font-weight:600}
+.lb-item{appearance:none;width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 14px;align-items:center;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.22);color:#fff;text-align:left;font:inherit;cursor:pointer;transition:background-color .15s,border-color .15s}
+.lb-item:hover:not([disabled]){background:rgba(240,176,74,.22);border-color:var(--accent)}
+.lb-item b{grid-column:1;font-size:15px;font-weight:600;color:#fff}
+.lb-item .lb-d{grid-column:1;font-size:13px;line-height:1.35;color:rgba(255,255,255,.82)}
+.lb-item .lb-boost{grid-column:1;font-size:12px;font-weight:600;color:var(--accent)}
+.lb-item .lb-price{grid-column:2;grid-row:1 / span 3;align-self:center;background:var(--accent);color:#1a1205;font-weight:700;font-size:15px;border-radius:999px;padding:6px 13px;font-variant-numeric:tabular-nums}
+.lb-item[disabled]{cursor:not-allowed;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
+.lb-item[disabled] b,.lb-item[disabled] .lb-d{color:rgba(255,255,255,.6)}
+.lb-item[disabled] .lb-boost{color:rgba(255,255,255,.7)}
+.lb-item[disabled] .lb-price{background:rgba(255,255,255,.2);color:rgba(255,255,255,.85)}
 .lb-badge{display:block;font-size:12px;color:var(--text3);margin-bottom:12px}
 .lb-list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;margin-bottom:16px}
 .lb-entry{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font-size:13px}
@@ -880,7 +888,8 @@ export function mountLobby(root, opts = {}) {
   function shopHtml(zone) {
     const sh = SHOP_ZONES.includes(zone.id) || zone.kind === 'shop' ? (zone.shop || SHOPS[zone.id]) : null;
     if (!sh) return '';
-    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < i.price ? 'disabled' : ''}><span><b>${esc(i.name)}</b><small>${esc(i.text)} · ${esc(BUFFS[i.buff].hint)}, ${i.secs}s</small></span><span class="lb-price">${i.price}</span></button>`).join('')}</div>`;
+    const miss = (i) => i.price - S.wallet;
+    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < i.price ? 'disabled' : ''}><b>${esc(i.name)}</b><span class="lb-d">${esc(i.text)}</span><span class="lb-boost">${S.wallet < i.price ? `Need ${miss(i)} more ${miss(i) === 1 ? 'coin' : 'coins'}` : `${esc(BUFFS[i.buff].hint)} for ${i.secs}s`}</span><span class="lb-price">${i.price}</span></button>`).join('')}</div>`;
   }
   function buffHud() {
     const host = $('[data-buffs]'); if (!host) return;
