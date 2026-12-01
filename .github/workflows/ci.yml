@@ -16,45 +16,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  site:
-    name: Build and check site
+  profile:
+    name: Build and check profile
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/profile
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
-      - name: Syntax check build and check scripts
-        run: |
-          node --check vite.config.js
-          for f in site/*.js site/scripts/*.js scripts/*.mjs src/*.js; do node --check "$f"; done
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Syntax check scripts
+        run: for f in scripts/*.mjs; do node --check "$f"; done
 
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
       - name: Check SEO, structured data, links, sitemap and duplicate content
-        run: npm run check
+        run: pnpm run check
 
       - name: Build is reproducible
         run: |
           mv dist dist-first
-          npm run build
+          pnpm run build
           diff -r dist-first dist
+
+  game:
+    name: Test and build game
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/game
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Room logic tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
 
   rules:
     name: Repository rules
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Only develop merges into main
@@ -66,6 +103,17 @@ jobs:
             echo "::error::Pull requests into main must come from develop (got $HEAD_REF)."
             exit 1
           fi
+
+      # Merging to main releases every app whose version changed (release.yml),
+      # so an app with changed files must bump its version.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.base_ref == 'main'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Changed apps bump their version
+        if: github.base_ref == 'main'
+        run: node scripts/check-versions.mjs origin/main
 
       - name: Commits are by the amegh-ts account, with no AI co-author lines
         env:

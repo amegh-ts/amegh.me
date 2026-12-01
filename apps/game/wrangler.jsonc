@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Live lobby. One Worker serves the game page (static, from dist/) and the
+  // multiplayer server (/lobby/*, a Durable Object).
+  // dist/ must be built first (pnpm run build). Deploys run from GitHub Actions on
+  // release (.github/workflows/release.yml).
+  "name": "amegh-lobby",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  // No custom domain yet: only https://amegh-lobby.<account>.workers.dev.
+  // To go public later, add: "routes": [{ "pattern": "lobby.amegh.me", "custom_domain": true }]
+  // and add that origin to ALLOWED_ORIGINS if another site reads /lobby/stats.
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    // Only the multiplayer routes reach the Worker; everything else is the static page.
+    "run_worker_first": ["/lobby/*"],
+    "not_found_handling": "404-page"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }]
+  },
+  // SQLite-backed Durable Objects are available on the Workers free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }],
+  "vars": {
+    // The Worker's own origin is always allowed. These are extra origins (local dev).
+    "ALLOWED_ORIGINS": "http://localhost:8787,http://localhost:5174",
+    "MAX_PLAYERS": "80"
+  },
+  // Secret (not in this file): pnpm wrangler secret put ADMIN_TOKEN
+  "observability": { "enabled": true }
+}

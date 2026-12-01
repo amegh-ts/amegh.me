@@ -1,11 +1,11 @@
-# Post-merge check. After a merge to main, Cloudflare Workers Builds deploys
-# amegh.me. This waits until the live site serves this commit's build, then
-# checks every page, the redirects, headers, sitemap and 404 handling.
+# Live site check. Called by the release workflow after a profile release, or run
+# by hand (Actions -> Deploy check -> Run workflow). Waits until amegh.me serves
+# this commit's build, then checks every page, the redirects, headers, sitemap
+# and 404 handling.
 name: Deploy check
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,20 +21,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Build (to compare against what is live)
-        run: npm run build
+        working-directory: apps/profile
+        run: pnpm run build
 
       - name: Wait for deploy and check amegh.me
+        working-directory: apps/profile
         env:
           LIVE_WAIT_SECONDS: 600
-        run: npm run check:live
+        run: pnpm run check:live

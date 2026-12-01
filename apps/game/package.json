@@ -1,0 +1,19 @@
+{
+  "name": "@amegh/game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "vite build && wrangler dev",
+    "build": "vite build",
+    "test": "node test/core.test.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "deploy": "vite build && wrangler deploy",
+    "wrangler": "wrangler"
+  },
+  "devDependencies": {
+    "vite": "8.3.7",
+    "wrangler": "^4.169.0"
+  }
+}
