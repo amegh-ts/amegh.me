@@ -64,7 +64,7 @@ export class Lobby {
       get: (k) => ctx.storage.get(k),
       put: (k, v) => ctx.storage.put(k, v),
       delete: (k) => ctx.storage.delete(k),
-    }, { adminToken: env.ADMIN_TOKEN });
+    }, { adminToken: env.GAME_ADMIN_TOKEN || env.ADMIN_TOKEN });
     this.timer = null;
     this.weatherAt = 0;
     ctx.blockConcurrencyWhile(() => this.core.load());

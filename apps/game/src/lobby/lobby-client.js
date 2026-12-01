@@ -7,9 +7,9 @@
 import { createAdmin } from './admin-ui.js';
 import {
   WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, WORKS, LEAK, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
-  moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
+  moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
 } from './room-core.js';
-import { createWorldPainter, rr, rickshawBody, rickshawTop, drawBus, drawJcb, drawElephant, lampPositions } from './world-paint.js';
+import { createWorldPainter, rr, rickshawBody, rickshawTop, drawBus, drawJcb, drawElephant, drawJeepTop, drawBikeTop, drawRoadworkGround, drawRoadworkProps, lampPositions } from './world-paint.js';
 import { blueprint, drawBlueprint } from './blueprint.js';
 import { istHour, partOfDay, weatherLabel, skyAt, darkness, drawTint, createNightFx, createFireflies, createFireworks, createWeatherFx } from './sky.js';
 
@@ -40,12 +40,11 @@ const DEFAULT_INFO = {
 const LANDMARK_INFO = {
   mananchira: { tag: 'Mananchira Square', text: 'An artificial pond that was once the Zamorins’ private bath. Today it sits at the heart of a public square, with a musical fountain.' },
   smstreet: { tag: 'SM Street · Mittayi Theruvu', text: 'Sweet Meat Street starts at Mananchira Square. The halwa shops here trace back to chefs the Zamorin invited from Gujarat for a royal feast.', more: 'Halwa was once shipped from Beypore in uru boats to the Gulf.' },
+  church: { tag: 'Church and churchyard', text: 'A small parish church with a bell tower, and the churchyard beside it. Kozhikode has churches of several denominations; this one is our own drawing.', more: 'The story at the gate: on foggy or moonless nights, some say the churchyard is not empty. That is game folklore, not history.' },
   thali: { tag: 'Thali Temple', text: 'A 14th-century temple dedicated to Lord Shiva, in the middle of the city.' },
   mishkal: { tag: 'Kuttichira', text: 'Mishkal Mosque is also called the Kuttichira Mosque. It has a square tank, similar to those found at temples.' },
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
   tnt: { tag: 'Shawaya', text: 'T nd T is a red-fronted shawaya restaurant on Mavoor Road, with the grill turning in the window and tables out front.' },
-  football: { tag: 'Football in Kozhikode', text: 'Kozhikode is often called the second Mecca of football in India, after Kolkata. Seven-a-side football, known as Sevens, is the local favourite, played on beaches, fields and muddy grounds.', more: 'Open playing fields are getting scarcer as land is built over.' },
-  ulsavam: { tag: 'Temple festivals', text: 'Kerala temple festivals such as the Thrissur Pooram bring caparisoned elephants wearing golden nettipattam headdresses, the colourful umbrella exchange called kudamattam, and a melam of drums and cymbals.', more: 'Shinkari melam is a newer, livelier style of chenda drumming. Fireworks (vedikettu) close the night. Here a pooram-style procession gathers at Thali Temple every 15 minutes.' },
   foodstreet: { tag: 'Kozhikode food', text: 'The city is known for Mappila cooking, with Arab, Persian and Kerala roots.', items: [['Halwa', 'Made from flour, jaggery and coconut oil. Its story begins with chefs the Zamorin invited from Gujarat for a royal feast.'], ['Biryani', 'The Kozhikode style is cooked on dum and is often called kacchi biryani.'], ['Sulaimani', 'A spiced tea with cardamom, cinnamon and a few drops of lemon, served after a heavy meal.']] },
   kwa: { tag: 'Kerala Water Authority', text: 'A water main has burst under the road. A crew has dug a trench to reach the pipe, so mind the potholes and the water.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
@@ -544,6 +543,21 @@ export function mountLobby(root, opts = {}) {
   const urlPooram = (qs.get('event') || '').includes('pooram');
   let forcePooram = urlPooram;
   const forceChase = (qs.get('event') || '').includes('chase');
+  // The pooram is held in fair weather and daylight: rain or night calls it off. If it is called off with the elephants already
+  // standing, they walk out; an admin or ?event=pooram override still forces it on.
+  function pooramNow() {
+    const base = pooramState(busNow(), forcePooram);
+    if (forcePooram) return base;
+    const cyc = Math.floor(busNow() / 1000 / POORAM.period);
+    if (S.poCyc !== cyc) { S.poCyc = cyc; S.poOff = null; }
+    if (!base.active) return base;
+    const h = hourNow(), wk = S.weather?.kind;
+    if (S.poOff == null && (wk === 'rain' || wk === 'storm' || h < 6 || h >= 18.5)) S.poOff = base.into;
+    if (S.poOff == null) return base;
+    if (S.poOff < POORAM.enter) return { ...base, active: false };
+    const into = Math.max(S.poOff, POORAM.duration - POORAM.enter) + (base.into - S.poOff);
+    return into >= POORAM.duration ? { ...base, active: false } : { ...base, into };
+  }
   const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
   const lights = [
     { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
@@ -557,13 +571,16 @@ export function mountLobby(root, opts = {}) {
     skyHudAt = now;
     const w = S.weather, h = hourNow();
     if (S.joined) syncGear();
-    const ps = pooramState(busNow(), forcePooram);
+    const ps = pooramNow();
     $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}${ps.active ? ' · Pooram at Thali' : ''}`;
     if (S.joined) eventWatch(ps);
   }
   // Short announcements when the pooram starts and when the ATM chase starts or ends.
   const seen = { pooram: false, soon: false, alarm: -9, over: -9 };
   function eventWatch(ps) {
+    const rawP = pooramState(busNow(), false);
+    if (rawP.active && !ps.active && !seen.post) { seen.post = true; toast('The pooram is called off for now: rain or night', 4200); }
+    if (!rawP.active) seen.post = false;
     if (ps.active && !seen.pooram) { seen.pooram = true; toast('The pooram has begun at Thali Temple', 4200); }
     if (!ps.active) { seen.pooram = false; if (ps.nextInMs < 60000 && !seen.soon) { seen.soon = true; toast('Pooram at Thali Temple in about a minute', 4200); } if (ps.nextInMs > 70000) seen.soon = false; }
     const a = S.chaseNow;
@@ -629,7 +646,7 @@ export function mountLobby(root, opts = {}) {
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
     S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
-    if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
+    if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
   });
   setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
@@ -667,7 +684,7 @@ export function mountLobby(root, opts = {}) {
     open() {
       S.connected = true;
       root.querySelector('[data-live]').classList.remove('off');
-      if (S.profile) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
+      if (S.profile) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     },
     close() {
       S.connected = false;
@@ -850,7 +867,7 @@ export function mountLobby(root, opts = {}) {
     getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null),
     setTime: (h) => { forcedTime = h === null ? null : h; },
   });
-  const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+  const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
   const stallZones = new Map();
   function stallZone(x, y) {
     const sh = shopAt(x, y);
@@ -1293,11 +1310,18 @@ export function mountLobby(root, opts = {}) {
   }
   // ---------- timed events: the pooram at Thali Temple and the ATM robbery chase ----------
   const DRUM_LOOKS = [[2, 0, 0], [3, 3, 1], [1, 1, 3], [4, 4, 2], [2, 2, 0], [3, 0, 4], [1, 3, 1], [2, 4, 3]];
-  function drawDrummer(dir, i, t, moving) {
+  function drawDrummer(dir, i, t, moving, inst) {
     ctx.scale(0.9, 0.9);
     drawCharacter(ctx, 0, 0, DRUM_LOOKS[i % 8], '#f4f4ee', dir > 0 ? 0 : Math.PI, moving, t, i * 1.3, false);
     ctx.fillStyle = '#d92d20'; ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-2, -26); ctx.lineTo(8, -6); ctx.lineTo(2, -6); ctx.closePath(); ctx.fill();
     ctx.scale(dir, 1);
+    if (inst === 'kombu') {
+      // a curved brass horn, raised and blown in phrases
+      const up = Math.max(0, Math.sin(t * 0.9 + i)) * 6;
+      ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(6, -22); ctx.quadraticCurveTo(30, -26 - up, 32, -46 - up); ctx.stroke();
+      ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(32, -47 - up, 5, 0, 7); ctx.fill();
+      return;
+    }
     const hit = Math.sin(t * 18 + i * 1.7) * 0.5 + 0.5; // the sticks keep the beat
     ctx.fillStyle = '#7a4a24'; rr(ctx, 6, -12, 22, 12, 4); ctx.fill(); ctx.fillStyle = '#f1e2c4'; ctx.beginPath(); ctx.ellipse(28, -6, 3, 6, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#e8c070'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(26, -14 - hit * 8); ctx.stroke();
@@ -1313,19 +1337,27 @@ export function mountLobby(root, opts = {}) {
   }
   function pushEvents(all, t, view) {
     const inView = (x, y, m = 220) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m * 0.6;
-    const ps = pooramState(busNow(), forcePooram);
+    const ps = pooramNow();
     if (ps.active) {
       for (const m of POORAM_CAST) {
         const pos = pooramAt(ps.into, m);
         if (!inView(pos.x, pos.y)) continue;
         all.push({ rx: pos.x, ry: pos.y + (m.kind === 'elephant' ? 2 : 0), draw: (tt) => {
           ctx.save(); ctx.translate(pos.x, pos.y);
-          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); drawElephant(ctx, tt, { k: m.k, moving: pos.moving }); }
-          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving);
+          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); const bt = busNow() / 1000; drawElephant(ctx, tt, { k: m.k, moving: pos.moving, kuda: bt % 20 >= 12 && !pos.moving, kt: bt }); }
+          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving, m.inst);
           else drawFlagBearer(pos.dir, m.k, tt);
           ctx.restore();
         } });
       }
+    }
+    // PWD road works on the bus route: the crew comes, digs or patches, and goes; buses wait for them to finish
+    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: qs.get('work') === 'patch' ? 'patch' : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch shows one for testing
+    for (const w of works) {
+      if (!inView(w.x, w.y, 260)) continue;
+      const tn = busNow() / 1000, fade = Math.max(0, Math.min(1, (tn - (w.w0 - 8)) / 5, (w.w1 + 8 - tn) / 5));
+      all.push({ rx: w.x, ry: view.y0 + 0.5, draw: (tt) => drawRoadworkGround(ctx, tt, w, fade) }); // on the road, so under everything else
+      all.push({ rx: w.x, ry: w.y + 20, draw: (tt) => drawRoadworkProps(ctx, tt, w, fade) });
     }
     // the ATM chase
     const cs = chaseState(busNow()), ct = forceChase ? (busNow() / 1000) % 45 : cs.t;
@@ -1335,30 +1367,124 @@ export function mountLobby(root, opts = {}) {
     S.chaseNow = a.phase === 'idle' ? null : a;
     if (a.phase === 'idle') return;
     const flash = Math.floor(t * 4) % 2;
+    const angs = (S.angs ||= new Map());
+    // vehicles turn toward where the road goes, easing round the corners
+    const turn = (key, target) => {
+      const prev = angs.get(key);
+      if (!prev) { angs.set(key, { a: target, t }); return target; }
+      let d = target - prev.a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      prev.a += d * Math.min(1, (t - prev.t) * 7); prev.t = t; return prev.a;
+    };
     const person = (pos, look, col, moving, extra) => {
       if (!inView(pos.x, pos.y)) return;
       all.push({ rx: pos.x, ry: pos.y, draw: (tt) => { ctx.save(); ctx.translate(pos.x, pos.y); ctx.scale(0.92, 0.92); drawCharacter(ctx, 0, 0, look, col, pos.dir > 0 ? 0 : Math.PI, moving, tt, 3.1, false); if (extra) extra(); ctx.restore(); } });
     };
-    person(a.thief, [2, 0, 3], '#2b2b33', a.state === 'run', () => {
-      ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('₹', 15, -1);
+    const th = a.thief, riding = a.state === 'run' || a.phase === 'alarm';
+    if (inView(th.x, th.y)) {
+      if (riding) {
+        all.push({ rx: th.x, ry: th.y, draw: (tt) => { ctx.save(); ctx.translate(th.x, th.y - 6); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0), moving: a.phase === 'run', bag: true }); ctx.restore(); } });
+      } else {
+        // caught: off the bike, which lies where he left it, with the bag in his hand
+        all.push({ rx: th.x - 30, ry: th.y - 4, draw: (tt) => { ctx.save(); ctx.translate(th.x - 30, th.y - 4); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0) + 0.5, rider: false }); ctx.restore(); } });
+        person(th, [2, 0, 3], '#2b2b33', false, () => {
+          ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('\u20b9', 15, -1);
+        });
+      }
+    }
+    a.police.forEach((p, i) => {
+      if (!inView(p.x, p.y)) return;
+      all.push({ rx: p.x, ry: p.y, draw: (tt) => { ctx.save(); ctx.translate(p.x, p.y - 4); drawJeepTop(ctx, tt, { ang: turn('jeep' + i, p.ang ?? 0), moving: a.phase !== 'held', flash: (flash + i) % 2 === 0 }); ctx.restore(); } });
     });
-    a.police.forEach((p, i) => person(p, [1, 4, 0], '#b8a15a', a.phase !== 'held', () => {
-      ctx.fillStyle = (flash + i) % 2 ? '#ef4444' : '#3b82f6'; ctx.beginPath(); ctx.arc(0, -50, 4, 0, 7); ctx.fill();
-      ctx.fillStyle = (flash + i) % 2 ? 'rgba(239,68,68,.3)' : 'rgba(59,130,246,.3)'; ctx.beginPath(); ctx.arc(0, -50, 11, 0, 7); ctx.fill();
-    }));
+  }
+  // ---------- the churchyard: drifting mist, candle flames and now and then a ghost ----------
+  const GHOST_LINES = ['A cold breeze moves through the graves', 'Something pale drifts between the stones', 'A faint bell, from a church with no bell-ringer', 'The candle flames all lean the same way'];
+  function drawGhost(g, t) {
+    const x = g.x + Math.sin(g.p * 4 + g.seed * 6) * 26, y = g.y - 8 - g.p * 64 + Math.sin(t * 1.6 + g.seed * 6) * 4;
+    const bias = S.ghostBias || 0, fade = Math.pow(Math.sin(Math.PI * g.p), 0.8), flick = Math.sin(t * 13 + g.seed * 40) > 0.88 ? 0.3 : 1;
+    const a = Math.min(0.85, (0.3 + 0.55 * bias) * fade * flick);
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a;
+    const halo = ctx.createRadialGradient(0, -20, 2, 0, -20, 30); halo.addColorStop(0, 'rgba(190,220,255,.4)'); halo.addColorStop(1, 'rgba(190,220,255,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -20, 30, 0, 7); ctx.fill();
+    // the classic ghost: a rounded head, a sheet that flares and ends in a wavy hem, two black oval eyes and an "oooh" mouth.
+    // three variants: plain, a small one with its arms up, and a tall wobbly one with a wide-open mouth.
+    const sc = g.kind === 1 ? 0.62 : g.kind === 2 ? 0.88 : 0.76, /* about the size of the characters */ tilt = Math.sin(t * 1.3 + g.seed * 9) * 0.07;
+    ctx.scale(sc, sc * (g.kind === 2 ? 1.08 : 1)); ctx.rotate(tilt);
+    const hw = 17, top = -52, hem = 4, wave = (k) => Math.sin(t * 4 + k * 1.7 + g.seed * 6) * 2.2;
+    const body = () => {
+      ctx.beginPath(); ctx.moveTo(-hw, hem);
+      ctx.bezierCurveTo(-hw - 3, top + 14, -hw + 2, top, 0, top); ctx.bezierCurveTo(hw - 2, top, hw + 3, top + 14, hw, hem);
+      const n = 5, w = (2 * hw) / n;
+      for (let k = 0; k < n; k++) { const x1 = hw - (k + 1) * w, xm = hw - (k + 0.5) * w; ctx.quadraticCurveTo(xm, hem + 9 + wave(k), x1, hem + (k % 2 ? 1 : -1) * 1.5); }
+      ctx.closePath();
+    };
+    // arms: stubby rounded sleeves of the sheet, hanging, or raised for a "boo"
+    const arm = (side) => {
+      ctx.save(); ctx.translate(side * (hw - 2), top + 26); ctx.rotate(side * (g.kind === 1 ? -2.3 : -0.55 + Math.sin(t * 2 + side) * 0.25));
+      ctx.beginPath(); ctx.ellipse(0, 9, 6, 13, 0, 0, 7); ctx.fill(); ctx.restore();
+    };
+    ctx.fillStyle = 'rgba(244,250,255,.96)'; arm(-1); arm(1); body(); ctx.fill();
+    const sh = ctx.createLinearGradient(-hw, 0, hw, 0); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(1, 'rgba(120,160,210,.35)');
+    ctx.fillStyle = sh; body(); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,220,255,.8)'; ctx.lineWidth = 1.4; body(); ctx.stroke();
+    // face
+    ctx.fillStyle = 'rgba(12,14,28,.92)';
+    ctx.beginPath(); ctx.ellipse(-6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.ellipse(6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.fill();
+    const mo = g.kind === 2 ? 8.5 : 5.5 + Math.sin(t * 3 + g.seed * 5) * 1.2;
+    ctx.beginPath(); ctx.ellipse(0, top + 33, 4.2, mo, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-7.4, top + 18, 1, 1.6, 0, 0, 7); ctx.ellipse(5.6, top + 18, 1, 1.6, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function drawGraveyardLife(t, view) {
+    const G = GRAVEYARD;
+    if (G.x > view.x1 + 260 || G.x + G.w < view.x0 - 260 || G.y > view.y1 + 260 || G.y + G.h < view.y0 - 260) return;
+    const wk = S.weather?.kind, dk = S.dark || 0;
+    const bias = qs.has('ghost') ? 1 : Math.min(1, dk + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
+    S.ghostBias = bias;
+    ctx.save();
+    // mist lying low over the graves
+    const mist = 0.07 + 0.3 * bias;
+    for (let k = 0; k < 9; k++) {
+      const px = G.x - 50 + ((k * 83 + t * (5 + (k % 3) * 3)) % (G.w + 100)), py = G.y + 30 + ((k * 37) % (G.h - 40)) + Math.sin(t * 0.4 + k) * 6;
+      ctx.save(); ctx.translate(px, py); ctx.scale(1, 0.26);
+      const m = ctx.createRadialGradient(0, 0, 4, 0, 0, 74); const q = mist * (0.55 + 0.45 * Math.sin(t * 0.3 + k * 1.7));
+      m.addColorStop(0, `rgba(225,238,248,${q})`); m.addColorStop(1, 'rgba(225,238,248,0)');
+      ctx.fillStyle = m; ctx.beginPath(); ctx.arc(0, 0, 74, 0, 7); ctx.fill(); ctx.restore();
+    }
+    // candles left on a few graves
+    for (let i = 0; i < GRAVES.length; i += 5) {
+      const gr = GRAVES[i], fl = 0.7 + 0.3 * Math.sin(t * 9 + i * 3) + (Math.sin(t * 23 + i) > 0.9 ? -0.3 : 0);
+      ctx.fillStyle = '#f1e7c9'; ctx.fillRect(gr.x + 9, gr.y - 1, 3, 6);
+      ctx.fillStyle = `rgba(255,190,80,${0.55 + 0.35 * fl})`; ctx.beginPath(); ctx.ellipse(gr.x + 10.5, gr.y - 4, 2, 3.4 * fl, 0, 0, 7); ctx.fill();
+      const gl = ctx.createRadialGradient(gr.x + 10, gr.y - 3, 1, gr.x + 10, gr.y - 3, 22 + 14 * bias); gl.addColorStop(0, `rgba(255,190,90,${0.22 + 0.3 * bias})`); gl.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(gr.x + 10, gr.y - 3, 22 + 14 * bias, 0, 7); ctx.fill();
+    }
+    // the ghosts, if any are about
+    const me = S.me;
+    for (const gh of ghostsAt(busNow(), bias)) {
+      drawGhost(gh, t);
+      if (me && !S.ghostSeen?.has(gh.id) && Math.hypot(me.x - gh.x, me.y - gh.y) < 420) {
+        (S.ghostSeen ||= new Set()).add(gh.id);
+        toast(GHOST_LINES[Math.floor(hash01(gh.id, 31) * GHOST_LINES.length)], 3400);
+      }
+    }
+    // a faint chill over the whole yard when someone walks in at night
+    if (me && bias > 0.5 && me.x > G.x && me.x < G.x + G.w && me.y > G.y && me.y < G.y + G.h + 30) {
+      ctx.fillStyle = `rgba(120,160,230,${0.07 * bias})`; ctx.fillRect(G.x - 40, G.y - 40, G.w + 80, G.h + 100);
+    }
+    ctx.restore();
   }
   // bunting over the temple road while the pooram is on, and the ATM alarm light
   function drawFestival(t, view) {
-    if (pooramState(busNow(), forcePooram).active && view.x1 > 2500 && view.x0 < 3620 && view.y1 > 2600 && view.y0 < 2900) {
+    if (pooramNow().active && view.x1 > 2540 && view.x0 < 3380 && view.y1 > 2600 && view.y0 < 2900) {
       const cols = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#f97316'];
-      for (const gy of [2650]) {
+      for (const gy of [2644]) {
         ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.4;
-        for (let x = 2600; x < 3560; x += 116) {
-          const mx = x + 58;
-          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 116, gy); ctx.stroke();
-          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 116 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 116 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
+        for (let x = 2574; x < 3344; x += 110) {
+          const mx = x + 55;
+          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 110, gy); ctx.stroke();
+          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 110 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 110 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
         }
-        ctx.fillStyle = '#6a4a1a'; for (const px of [2600, 3564]) ctx.fillRect(px - 2, gy - 6, 4, 30);
+        ctx.fillStyle = '#6a4a1a'; for (const px of [2574, 3344]) ctx.fillRect(px - 2, gy - 6, 4, 30);
       }
     }
     const a = S.chaseNow;
@@ -1630,13 +1756,14 @@ export function mountLobby(root, opts = {}) {
     all.sort((a, b) => a.ry - b.ry);
     for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else if (p.draw) p.draw(t); else drawAvatar(p, t, p === S.me); }
     drawFestival(t, view);
+    drawGraveyardLife(t, view);
     world.top(ctx, view);
     // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
     const dark = S.dark;
     drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
     nightFx(ctx, dark, t, view, lights);
     fireflies(ctx, t, dark, view, TREES, S.weather);
-    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramState(busNow(), forcePooram).active, dark, 2860, 2600);
+    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramNow().active, dark, 2860, 2600);
     lastFw = t;
     if (bp) drawBlueprint(ctx, view, bp);
     weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);

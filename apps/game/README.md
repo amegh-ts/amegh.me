@@ -81,15 +81,18 @@ Your coins and look are remembered next time. The browser keeps a random device 
 
 ## Town life
 
-- **Pooram at Thali Temple:** every 15 minutes, for 5 minutes, three caparisoned elephants with gold nettipattam headdresses, a melam of eight drummers and flag bearers walk the temple road under bunting. The umbrellas on the elephants change colour (kudamattam), and at night fireworks go off. Positions are a pure function of the clock (`pooramAt`). Add `?event=pooram` to the URL to see it any time.
-- **ATM robbery chase:** every 5 minutes an alarm sounds at the Finance App ATM and a thief runs down the roads with the police behind him. Get close and press **E** to catch him for 10 coins; the server checks the distance and pays only the first catcher. If nobody does, the police catch him at the plaza. `?event=chase` shows it on a loop.
+- **Pooram at Thali Temple:** every 15 minutes, for 5 minutes, two teams of caparisoned elephants with gold nettipattam headdresses face each other across the temple ground, with a melam of horns and chenda drummers between them and flag bearers at the corners, under bunting. Every 20 seconds the riders raise their umbrellas together and swap colours (kudamattam); in between they wave fans. The elephants walk in a four-beat gait and, standing, flap their ears, sway and raise the trunk. It is our own Thali-style take, inspired by the Thrissur Pooram.
+- **Weather and the pooram:** the pooram is only held in fair weather and daylight. If it rains or gets dark the elephants walk out and it is called off until the next one.
+- **PWD road works:** every few minutes a crew turns up at a random spot on the bus route and digs or patches potholes for 30-70 seconds, with barricades, cones, a board and sometimes a JCB. Buses wait short of the barricade until the crew has gone; the delay comes out of the long layover at the end of the line, so the timetable is back on the next trip. Auto-rickshaws take their own way and are not held up.
+- **Church and churchyard:** a church with a bell tower and a walled churchyard east of the highway at the south end. The churchyard has drifting mist and candles, and now and then, mostly at night and in fog or rain, a ghost rises from a grave. It is game folklore, not history. `?ghost` forces night-time odds.
+- **ATM robbery chase:** every 5 minutes an alarm sounds at the Finance App ATM and a thief on a bicycle pedals down the roads with two police jeeps behind him, lights flashing. Get close and press **E** to catch him for 10 coins; the server checks the distance and pays only the first catcher. If nobody does, the police catch him at the plaza. `?event=chase` shows it on a loop.
 - **Water works:** a Kerala Water Authority crew has a burst pipe on the Elathur road, with a trench, a JCB digging, barriers, cones, a spraying leak and potholes. The works are solid, you can walk round them, and rickshaw rides avoid that stretch of road.
-- **Kids' football** on the beach sand, two teams and a ball, and **T nd T**, a red-fronted shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
-- Info boards (football, temple festivals, Kozhikode food, water works) only state facts from sources.
+- **Kids' football** on the beach sand (no sign, just the game: two teams and a ball), and **T nd T**, a red-fronted shawaya restaurant on Mavoor Road (our own drawing, not a copy of any logo).
+- Info boards (Kozhikode food, water works) only state facts from sources.
 
 ## Shops and boosts
 
-Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street, the temple festival or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:
+Coins are for spending. Each coin you pick up goes into your wallet (the number in the corner) and into your all-time score (what the scoreboard ranks), and shops only take from the wallet. Walk up to Sulaimani Kada, T nd T, the food street or any market stall and press **E** for a menu. Everything is something to eat or wear and gives a short boost:
 
 - **Quick feet:** walk 35% faster
 - **Coin magnet:** grab coins from further away

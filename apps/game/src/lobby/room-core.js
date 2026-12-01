@@ -58,6 +58,7 @@ export const ROADS = [
   { id: 'work-doors', pts: [[3920, 2730], [3920, 2925]] }, { id: 'work-doors-2', pts: [[4520, 2730], [4520, 2915]] },
   { id: 'kuttichira', pts: [[1380, 2950], [1650, 3000], [1800, 3040]] },
   { id: 'beypore', pts: [[1450, 3560], [1700, 3585], [2040, 3600]] },
+  { id: 'church', pts: [[3600, 3440], [3800, 3440], [4150, 3440]] },
 ];
 // Road segments [x1, y1, x2, y2]
 export const PATHS = ROADS.flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
@@ -104,12 +105,11 @@ export const ZONES = [
   // Kozhikode landmarks. Small boards are info plaques; the others are buildings you can read about.
   { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 1800, y: 1560, w: 70, h: 34, door: [1835, 1622] },
   { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2540, y: 2112, w: 70, h: 34, door: [2575, 2174] },
-  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2580, y: 2440, w: 300, h: 200, door: [2730, 2680] },
+  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2810, y: 2380, w: 300, h: 200, door: [2960, 2620] },
   { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 1890, y: 2860, w: 300, h: 150, door: [2040, 3046] },
   { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 1240, y: 1700, w: 110, h: 110, door: [1295, 1852] },
+  { id: 'church', kind: 'landmark', label: 'Church', accent: '#94a3b8', x: 3700, y: 3230, w: 200, h: 160, door: [3800, 3440] },
   { id: 'tnt', kind: 'landmark', label: 'T nd T', accent: '#dc2626', x: 4100, y: 1700, w: 280, h: 140, door: [4240, 1882] },
-  { id: 'football', kind: 'landmark', small: true, label: 'Football', accent: '#22c55e', x: 1060, y: 2130, w: 70, h: 34, door: [1095, 2192] },
-  { id: 'ulsavam', kind: 'landmark', small: true, label: 'Temple festival', accent: '#f59e0b', x: 2900, y: 2864, w: 70, h: 34, door: [2935, 2926] },
   { id: 'foodstreet', kind: 'landmark', small: true, label: 'Kozhikode food', accent: '#f97316', x: 3250, y: 2110, w: 70, h: 34, door: [3285, 2172] },
   { id: 'kwa', kind: 'landmark', small: true, label: 'Water works', accent: '#0ea5e9', x: 2620, y: 1136, w: 70, h: 34, door: [2655, 1204] },
   { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
@@ -177,10 +177,39 @@ export const WATER = [
   { id: 'mishkal', x: 1960, y: 3080, w: 160, h: 100, r: 14 },
 ];
 // The paved temple ground (maidanam) in front of Thali Temple, where the pooram gathers. Walkable.
-export const TEMPLE_GROUND = { x: 2520, y: 2662, w: 1060, h: 176 };
+export const TEMPLE_GROUND = { x: 2570, y: 2664, w: 780, h: 186 };
 
 // Kids' football on the beach sand (decoration, not solid).
 export const PITCH = { x: 1040, y: 1940, w: 280, h: 170 };
+
+// A small hash that gives the same number for the same (n, k) everywhere, so clients agree on random-looking events.
+export const hash01 = (n, k) => { let h = (Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(k | 0, 0x85ebca6b)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+
+// The churchyard beside the church: a walled patch of grass you can walk through, with a gate on the road side.
+export const GRAVEYARD = { x: 3940, y: 3205, w: 360, h: 185 };
+export const GRAVES = (() => {
+  const out = [], gx = GRAVEYARD.x + GRAVEYARD.w / 2;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
+    const x = GRAVEYARD.x + 34 + c * 41 + (hash01(r * 8 + c, 1) - 0.5) * 8, y = GRAVEYARD.y + 44 + r * 33 + (hash01(r * 8 + c, 2) - 0.5) * 6;
+    if (Math.abs(x - gx) < 26) continue; // the path from the gate
+    out.push({ x: Math.round(x), y: Math.round(y), kind: Math.floor(hash01(r * 8 + c, 3) * 3), lean: (hash01(r * 8 + c, 4) - 0.5) * 0.14 });
+  }
+  return out;
+})();
+// Ghosts in the churchyard: a few seconds to half a minute of one, every so often, more likely at night and in fog or rain.
+// A pure function of the clock, so everyone who is looking sees the same one. bias is 0 (day) to 1 (deep night).
+export const GHOST = { slot: 36 };
+export function ghostsAt(nowMs, bias = 0) {
+  const t = nowMs / 1000, n0 = Math.floor(t / GHOST.slot), out = [];
+  for (let n = n0 - 1; n <= n0; n++) {
+    if (hash01(n, 11) > 0.12 + 0.8 * Math.max(0, Math.min(1, bias))) continue;
+    const born = n * GHOST.slot + hash01(n, 12) * (GHOST.slot - 4), life = 16 + hash01(n, 13) * 10, age = t - born;
+    if (age < 0 || age > life) continue;
+    const g = GRAVES[Math.floor(hash01(n, 14) * GRAVES.length)];
+    out.push({ id: n, x: g.x, y: g.y, p: age / life, kind: Math.floor(hash01(n, 15) * 3), seed: hash01(n, 16) });
+  }
+  return out;
+}
 
 // Kerala Water Authority works on the Elathur road: a trench over a burst pipe, a JCB digging, barriers. Solid.
 export const WORKS = [
@@ -284,7 +313,7 @@ export function waterDist(x, y) {
 export const ZONE_REACH = {
   oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
   guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
-  tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
+  church: [10, 100, 10, 10], tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
 };
 export function zoneBox(z) {
   if (z.kind === 'stand') { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; return { x: cx - 46, y: cy - 40, w: 92, h: 62 }; }
@@ -301,8 +330,8 @@ export function signBox(s) {
 }
 const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
 const TREE_AVOID = [
-  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH,
-  { x: 2520, y: 2540, w: 1080, h: 320 }, // the temple ground and the forecourt, where the pooram gathers
+  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH, { x: GRAVEYARD.x - 20, y: GRAVEYARD.y - 20, w: GRAVEYARD.w + 40, h: GRAVEYARD.h + 40 },
+  { x: 2550, y: 2540, w: 820, h: 330 }, // the temple ground and the forecourt, where the pooram gathers
   ...WORKS.map((w) => ({ x: w.x - 30, y: w.y - 30, w: w.w + 60, h: w.h + 60 })),
   ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
@@ -426,7 +455,7 @@ export function randomWalkable(rng = Math.random, margin = 30, around = null) {
 // Two buses run a line along the roads, back and forth, pausing at every stop. Their position is a pure function
 // of the clock, so the server and every client agree without sending positions.
 export const BUS_STOPS = BUS_STOPS_DEF.map((b) => ({ ...b }));
-export const BUS = { count: 2, speed: 240, dwell: 12 }; // px per second, seconds at each stop
+export const BUS = { count: 2, speed: 240, dwell: 12, layover: 80 }; // px per second, seconds at each stop
 
 const ROUTE_SEGS = BUS_ROUTE.slice(1).map((p, i) => Math.hypot(p[0] - BUS_ROUTE[i][0], p[1] - BUS_ROUTE[i][1]));
 const ROUTE_LEN = ROUTE_SEGS.reduce((a, b) => a + b, 0);
@@ -451,19 +480,52 @@ export function routePoint(dist) {
     d -= ROUTE_SEGS[i];
   }
 }
-const ONE_WAY = BUS_STOPS.length * BUS.dwell + (STOP_S[STOP_S.length - 1] - STOP_S[0]) / BUS.speed;
+const ONE_WAY = BUS_STOPS.length * BUS.dwell + BUS.layover + (STOP_S[STOP_S.length - 1] - STOP_S[0]) / BUS.speed;
 export const BUS_CYCLE = ONE_WAY * 2;
+const ORDER_F = [...BUS_STOPS.keys()], ORDER_R = [...BUS_STOPS.keys()].reverse();
+const U_ARRIVE = ONE_WAY - BUS.dwell - BUS.layover; // trip time at which the bus reaches the last stop
 
-// Where bus i is at a time (ms): { x, y, ang, state: 'dwell' | 'move', stop (index, while dwelling), fwd, next }.
-export function busState(nowMs, i) {
-  const n = BUS_STOPS.length, t0 = ((nowMs / 1000 + (i * BUS_CYCLE) / BUS.count) % BUS_CYCLE + BUS_CYCLE) % BUS_CYCLE;
-  const fwd = t0 < ONE_WAY;
-  let t = fwd ? t0 : t0 - ONE_WAY;
-  const order = fwd ? [...BUS_STOPS.keys()] : [...BUS_STOPS.keys()].reverse();
+// ---- Road works on the bus route (PWD) ----------------------------------------------------------
+// Every few minutes a work crew turns up at a random spot on the bus route between two stops, digs or patches potholes for
+// 30-70 seconds and leaves. A bus that comes to it waits short of the barricade until the crew has gone, then carries on; the
+// late arrival is absorbed by the long layover at the end of the line, so the timetable is back to normal on the next trip.
+// Auto-rickshaws take their own way through and are not held up. Works are a pure function of the clock, like everything else.
+export const ROADWORK = { slot: 300, chance: 0.7, minDur: 30, maxDur: 70, gap: 150 };
+const WORK_SEGS = [];
+for (let i = 0; i < BUS_STOPS.length - 1; i++) if (Math.abs(STOP_S[i + 1] - STOP_S[i]) >= 520) WORK_SEGS.push(i);
+export function roadworkSlot(n) {
+  if (!WORK_SEGS.length || hash01(n, 1) > ROADWORK.chance) return null;
+  const i = WORK_SEGS[Math.floor(hash01(n, 2) * WORK_SEGS.length)], f = 0.3 + 0.4 * hash01(n, 3);
+  const s = STOP_S[i] + (STOP_S[i + 1] - STOP_S[i]) * f, dur = ROADWORK.minDur + (ROADWORK.maxDur - ROADWORK.minDur) * hash01(n, 4);
+  const w0 = n * ROADWORK.slot + 5 + hash01(n, 5) * (ROADWORK.slot - dur - 10), p = routePoint(s);
+  return { n, seg: i, s, dir: Math.sign(STOP_S[i + 1] - STOP_S[i]), w0, w1: w0 + dur, x: p.x, y: p.y, ang: p.ang, kind: hash01(n, 6) < 0.5 ? 'dig' : 'patch' };
+}
+// Works to draw at a time (ms), including a few seconds either side for the crew to arrive and pack up.
+export function activeRoadworks(nowMs, lead = 8) {
+  const t = nowMs / 1000, n = Math.floor(t / ROADWORK.slot), out = [];
+  for (let m = n - 1; m <= n + 1; m++) { const w = roadworkSlot(m); if (w && t >= w.w0 - lead && t <= w.w1 + lead) out.push(w); }
+  return out;
+}
+// How far into a trip (s) a bus travelling fwd (or back) is when it reaches route distance sB, between stops seg and seg + 1.
+function tripTimeAt(fwd, seg, sB) {
+  const n = BUS_STOPS.length, order = fwd ? ORDER_F : ORDER_R;
+  let t = 0;
+  for (let k = 0; k < n - 1; k++) {
+    t += BUS.dwell;
+    const a = STOP_S[order[k]], b = STOP_S[order[k + 1]];
+    if (Math.min(order[k], order[k + 1]) === seg) return t + Math.abs(sB - a) / BUS.speed;
+    t += Math.abs(b - a) / BUS.speed;
+  }
+  return null;
+}
+// The bus as the timetable has it at trip time u (seconds into a one-way trip).
+function tripState(fwd, u) {
+  const n = BUS_STOPS.length, order = fwd ? ORDER_F : ORDER_R;
+  let t = u;
   for (let k = 0; k < n; k++) {
-    const idx = order[k];
-    if (t < BUS.dwell) { const p = routePoint(STOP_S[idx]); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: idx, fwd, next: order[k + 1] ?? idx }; }
-    t -= BUS.dwell;
+    const idx = order[k], dw = BUS.dwell + (k === n - 1 ? BUS.layover : 0);
+    if (t < dw) { const p = routePoint(STOP_S[idx]); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: idx, fwd, next: order[k + 1] ?? idx }; }
+    t -= dw;
     if (k < n - 1) {
       const nx = order[k + 1], dist = Math.abs(STOP_S[nx] - STOP_S[idx]), time = dist / BUS.speed;
       if (t < time) { const s = STOP_S[idx] + Math.sign(STOP_S[nx] - STOP_S[idx]) * t * BUS.speed, p = routePoint(s); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'move', stop: -1, fwd, next: nx }; }
@@ -471,7 +533,35 @@ export function busState(nowMs, i) {
     }
   }
   const p = routePoint(STOP_S[order[n - 1]]);
-  return { x: p.x, y: p.y, ang: p.ang, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
+  return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
+}
+
+// Where bus i is at a time (ms): { x, y, ang, state: 'dwell' | 'move' | 'hold', stop (index, while dwelling), fwd, next }.
+// 'hold' means it is standing in the road, held up by works.
+export function busState(nowMs, i) {
+  const real = nowMs / 1000, shift = (i * BUS_CYCLE) / BUS.count, m = Math.floor((real + shift) / ONE_WAY);
+  const R0 = m * ONE_WAY - shift, fwd = ((m % 2) + 2) % 2 === 0, el = real - R0; // el: seconds since this trip began on the clock
+  // the works this trip meets, in the order the bus reaches them
+  const hits = [];
+  for (let k = Math.floor(R0 / ROADWORK.slot) - 1, k1 = Math.floor((R0 + ONE_WAY + BUS.layover) / ROADWORK.slot) + 1; k <= k1; k++) {
+    const w = roadworkSlot(k); if (!w) continue;
+    const u = tripTimeAt(fwd, w.seg, fwd ? w.s - w.dir * ROADWORK.gap : w.s + w.dir * ROADWORK.gap);
+    if (u != null) hits.push({ w, u });
+  }
+  hits.sort((a, b) => a.u - b.u);
+  let late = 0;
+  for (const { w, u } of hits) {
+    const at = R0 + u + late; // when the bus gets there, running late by what it has waited so far
+    if (at < w.w0 || at >= w.w1) continue;
+    const wait = Math.min(w.w1 - at, BUS.layover - late);
+    if (wait <= 0) continue;
+    if (real < at) break;
+    if (real < at + wait) return { ...tripState(fwd, u), state: 'hold' };
+    late += wait;
+  }
+  let u = el - late;
+  if (u >= U_ARRIVE) u = el; // it has arrived: the lateness is taken out of the layover
+  return tripState(fwd, Math.min(u, ONE_WAY - 1e-6));
 }
 
 // The stop whose bus is standing within reach of a point (so walking up to the bus itself works, not only to the shelter).
@@ -516,7 +606,7 @@ export function busArrival(nowMs, b, dest) {
 // Every 15 minutes, for 5 minutes, the temple road in front of Thali Temple becomes a pooram: three caparisoned elephants and a
 // melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
 // walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
-export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3560, y: 2745 };
+export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3330, y: 2735 };
 export function pooramState(nowMs, force = false) {
   const t = nowMs / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
   const active = force || phase < POORAM.duration;
@@ -525,13 +615,15 @@ export function pooramState(nowMs, force = false) {
 }
 // Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
 export const POORAM_CAST = [
-  { kind: 'flag', x: 2650, row: -46, dir: 1, k: 0, start: -50 },
-  { kind: 'flag', x: 3500, row: 46, dir: -1, k: 1, start: 3760 },
-  { kind: 'elephant', x: 2760, row: 0, dir: 1, k: 0, start: 2060 },
-  { kind: 'elephant', x: 3010, row: 0, dir: 1, k: 1, start: 2310 },
-  { kind: 'elephant', x: 3420, row: 0, dir: -1, k: 2, start: 3720 },
-  // the melam stands between the elephants, in two lines of four
-  ...Array.from({ length: 8 }, (_, i) => ({ kind: 'drummer', x: 3140 + (i >> 1) * 34, row: i % 2 ? 28 : -28, dir: 1, k: i, start: 2440 + (i >> 1) * 34 })),
+  { kind: 'flag', x: 2604, row: -44, dir: 1, k: 0, start: -50 },
+  { kind: 'flag', x: 3316, row: 44, dir: -1, k: 1, start: 3760 },
+  // two teams face each other across the ground, as at the big Kerala poorams: two elephants a side, tightly lined
+  { kind: 'elephant', x: 2690, row: -6, dir: 1, k: 0, start: 2060 },
+  { kind: 'elephant', x: 2792, row: 4, dir: 1, k: 1, start: 2160 },
+  { kind: 'elephant', x: 3230, row: -6, dir: -1, k: 2, start: 3760 },
+  { kind: 'elephant', x: 3128, row: 4, dir: -1, k: 0, start: 3660 },
+  // the melam stands between the two teams, in front: horns at the back, then two ranks of chenda drummers
+  ...Array.from({ length: 12 }, (_, i) => ({ kind: 'drummer', inst: i < 4 ? 'kombu' : 'chenda', x: 2928 + (i % 4) * 36, row: 44 + (i >> 2) * 20, dir: 1, k: i, start: 2100 + (i % 4) * 36 })),
 ];
 // Where one of them is at `into` seconds: walking in, standing in place, or walking out.
 export function pooramAt(into, m) {
@@ -561,7 +653,7 @@ export function walkRoad(dist) {
   for (let i = 0; i < CHASE_SEGS.length; i++) {
     if (d <= CHASE_SEGS[i] || i === CHASE_SEGS.length - 1) {
       const a = CHASE_ROAD[i], b = CHASE_ROAD[i + 1], f = d / CHASE_SEGS[i];
-      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1 };
+      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
     }
     d -= CHASE_SEGS[i];
   }
@@ -578,10 +670,10 @@ export function chaseActors(t, caughtT) {
   const tt = Math.min(t, end);
   const run = Math.max(0, (tt - CHASE.alarm) * CHASE.thiefSpeed);
   const sThief = run < ATM_LEG ? ATM_S : ATM_S + (run - ATM_LEG);
-  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1 } : { ...walkRoad(sThief), };
-  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; }
+  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1, ang: Math.atan2(692.9 - ATM.y, 0) } : { ...walkRoad(sThief), };
+  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; thief.ang = Math.atan2(692.9 - ATM.y, 0); }
   const police = [0, 1].map((k) => {
-    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 50, sThief - 30 - k * 26));
+    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 110, sThief - 60 - k * 110));
     return { ...walkRoad(s), dir: walkRoad(s).dir };
   });
   return { phase, thief, police, arrive, state: caughtT != null ? 'caught' : phase === 'held' ? 'arrested' : phase };
@@ -735,7 +827,6 @@ export const SHOPS = {
   chai: { label: 'Sulaimani Kada', items: [it('sulaimani', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt'), it('pazham', 'Pazhampori', 4, 'magnet', 90, 'Banana fritter, hot from the pan'), it('unnak', 'Unnakkaya', 5, 'double', 45, 'Sweet plantain with coconut')] },
   tnt: { label: 'T nd T', items: [it('shawaya', 'Shawaya plate', 8, 'speed', 120, 'Charcoal grilled, with khubz'), it('alfaham', 'Alfaham', 12, 'magnet', 150, 'Whole grilled chicken, mayo and all'), it('mojito', 'Mint mojito', 5, 'double', 60, 'Cold, with plenty of ice')] },
   foodstreet: { label: 'Kozhikode food street', items: [it('biryani', 'Kozhikode biryani', 10, 'double', 120, 'Short-grain rice, slow dum'), it('pathiri', 'Pathiri and chicken', 6, 'speed', 75, 'Rice flatbread, spicy curry'), it('mutta', 'Muttamala', 4, 'magnet', 60, 'Sweet egg threads')] },
-  ulsavam: { label: 'Temple festival', items: [it('payasam', 'Palada payasam', 5, 'double', 60, 'Prasadam from the temple kitchen'), it('jilebi', 'Jilebi', 3, 'speed', 60, 'Sticky and bright orange'), it('mala', 'Jasmine garland', 6, 'magnet', 90, 'Worn in the hair for the festival')] },
   Halwa: { label: 'Halwa stall', items: [it('halwa', 'Kozhikode halwa', 6, 'double', 60, 'Chewy, sweet, nearly black')] },
   Bakery: { label: 'Bakery', items: [it('puff', 'Egg puff', 4, 'magnet', 60, 'Flaky and hot')] },
   Cloth: { label: 'Cloth stall', items: [it('mundu', 'Kasavu mundu', 15, 'double', 180, 'Cream cotton with a gold border')] },
@@ -748,7 +839,7 @@ export const SHOPS = {
   Sweets: { label: 'Sweet stall', items: [it('sweet', 'Kozhikode sweets', 5, 'double', 45, 'A box of mixed mithai')] },
   Sulaimani: { label: 'Sulaimani stall', items: [it('sulaimani2', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt')] },
 };
-const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
 // Which shop is the point (x, y) standing at? A building's zone, or the front of a market stall.
 export function shopAt(x, y) {
   const z = zoneAt(x, y);
@@ -899,10 +990,15 @@ export class RoomCore {
       const x = SPAWN.x + Math.cos(a) * r, y = SPAWN.y + Math.sin(a) * r;
       if (!blocked(x, y)) { p.x = x; p.y = y; break; }
     }
+    // demo mode only: ?at=<place id> starts you at that place (for looking at things)
+    if (this.adminOpen && typeof msg.at === 'string') { const z = ZONES.find((q) => q.id === msg.at), xy = msg.at.match(/^(\d+),(\d+)$/); if (z?.door) { p.x = z.door[0]; p.y = z.door[1] + 20; } else if (xy) { p.x = +xy[1]; p.y = +xy[2]; } }
     // one live connection per device: a second tab replaces the first
     p.device = device;
     if (device) for (const o of [...this.players.values()]) {
-      if (o !== p && o.device === device) { try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
+      if (o !== p && o.device === device) {
+        // the old tab may hold coins that were never saved yet: they are the truth, not the stale stored copy
+        saved = { ...(saved || {}), score: o.score, wallet: o.wallet, buffs: o.buffs, joins: (saved?.joins ?? o.visits - 1), firstAt: saved?.firstAt ?? o.firstAt };
+        try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
     }
     p.visits = 1; p.firstAt = now;
     if (saved) {
@@ -1045,10 +1141,17 @@ export class RoomCore {
       if (this.adminOpen) p.admin = true;
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
       else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
+        // Device and connection ids are chosen by the client, so a per-id limit alone can be dodged by making new ones.
+        // A room-wide cap on wrong tries holds regardless; the owner's remembered device is unaffected by it.
+        this.adminFails = (this.adminFails || []).filter((t) => now - t < 10 * 60_000);
         const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
-        if (tries.length >= 5) return send({ ok: false, need: 'token', wait: true });
+        if (tries.length >= 5 || this.adminFails.length >= 12) return send({ ok: false, need: 'token', wait: true });
         tries.push(now); this.adminTries.set(key, tries);
-        if (msg.token.length === this.adminToken.length && [...msg.token].reduce((a, c, i) => a | (c.charCodeAt(0) ^ this.adminToken.charCodeAt(i)), 0) === 0) {
+        const want = this.adminToken, got = msg.token.slice(0, 256);
+        let diff = want.length ^ got.length; // compare over the longer of the two so the length is not leaked by timing
+        for (let i = 0; i < Math.max(want.length, got.length); i++) diff |= (want.charCodeAt(i) || 0) ^ (got.charCodeAt(i) || 0);
+        if (diff !== 0) this.adminFails.push(now);
+        if (diff === 0) {
           p.admin = true;
           if (p.device) this.storage.put('admin:' + p.device, 1);
         }

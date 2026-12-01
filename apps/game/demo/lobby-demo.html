@@ -70,6 +70,7 @@ const ROADS = [
   { id: 'work-doors', pts: [[3920, 2730], [3920, 2925]] }, { id: 'work-doors-2', pts: [[4520, 2730], [4520, 2915]] },
   { id: 'kuttichira', pts: [[1380, 2950], [1650, 3000], [1800, 3040]] },
   { id: 'beypore', pts: [[1450, 3560], [1700, 3585], [2040, 3600]] },
+  { id: 'church', pts: [[3600, 3440], [3800, 3440], [4150, 3440]] },
 ];
 // Road segments [x1, y1, x2, y2]
 const PATHS = ROADS.flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
@@ -116,12 +117,11 @@ const ZONES = [
   // Kozhikode landmarks. Small boards are info plaques; the others are buildings you can read about.
   { id: 'mananchira', kind: 'landmark', small: true, label: 'Mananchira Tank', accent: '#0ea5e9', x: 1800, y: 1560, w: 70, h: 34, door: [1835, 1622] },
   { id: 'smstreet', kind: 'landmark', small: true, label: 'SM Street', accent: '#f59e0b', x: 2540, y: 2112, w: 70, h: 34, door: [2575, 2174] },
-  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2580, y: 2440, w: 300, h: 200, door: [2730, 2680] },
+  { id: 'thali', kind: 'landmark', label: 'Thali Temple', accent: '#d97706', x: 2810, y: 2380, w: 300, h: 200, door: [2960, 2620] },
   { id: 'mishkal', kind: 'landmark', label: 'Mishkal Mosque', accent: '#0f766e', x: 1890, y: 2860, w: 300, h: 150, door: [2040, 3046] },
   { id: 'lighthouse', kind: 'landmark', label: 'Lighthouse', accent: '#ef4444', x: 1240, y: 1700, w: 110, h: 110, door: [1295, 1852] },
+  { id: 'church', kind: 'landmark', label: 'Church', accent: '#94a3b8', x: 3700, y: 3230, w: 200, h: 160, door: [3800, 3440] },
   { id: 'tnt', kind: 'landmark', label: 'T nd T', accent: '#dc2626', x: 4100, y: 1700, w: 280, h: 140, door: [4240, 1882] },
-  { id: 'football', kind: 'landmark', small: true, label: 'Football', accent: '#22c55e', x: 1060, y: 2130, w: 70, h: 34, door: [1095, 2192] },
-  { id: 'ulsavam', kind: 'landmark', small: true, label: 'Temple festival', accent: '#f59e0b', x: 2900, y: 2864, w: 70, h: 34, door: [2935, 2926] },
   { id: 'foodstreet', kind: 'landmark', small: true, label: 'Kozhikode food', accent: '#f97316', x: 3250, y: 2110, w: 70, h: 34, door: [3285, 2172] },
   { id: 'kwa', kind: 'landmark', small: true, label: 'Water works', accent: '#0ea5e9', x: 2620, y: 1136, w: 70, h: 34, door: [2655, 1204] },
   { id: 'beypore', kind: 'landmark', label: 'Beypore Uru Yard', accent: '#b45309', x: 1920, y: 3380, w: 240, h: 160, door: [2040, 3600] },
@@ -189,10 +189,39 @@ const WATER = [
   { id: 'mishkal', x: 1960, y: 3080, w: 160, h: 100, r: 14 },
 ];
 // The paved temple ground (maidanam) in front of Thali Temple, where the pooram gathers. Walkable.
-const TEMPLE_GROUND = { x: 2520, y: 2662, w: 1060, h: 176 };
+const TEMPLE_GROUND = { x: 2570, y: 2664, w: 780, h: 186 };
 
 // Kids' football on the beach sand (decoration, not solid).
 const PITCH = { x: 1040, y: 1940, w: 280, h: 170 };
+
+// A small hash that gives the same number for the same (n, k) everywhere, so clients agree on random-looking events.
+const hash01 = (n, k) => { let h = (Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(k | 0, 0x85ebca6b)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+
+// The churchyard beside the church: a walled patch of grass you can walk through, with a gate on the road side.
+const GRAVEYARD = { x: 3940, y: 3205, w: 360, h: 185 };
+const GRAVES = (() => {
+  const out = [], gx = GRAVEYARD.x + GRAVEYARD.w / 2;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
+    const x = GRAVEYARD.x + 34 + c * 41 + (hash01(r * 8 + c, 1) - 0.5) * 8, y = GRAVEYARD.y + 44 + r * 33 + (hash01(r * 8 + c, 2) - 0.5) * 6;
+    if (Math.abs(x - gx) < 26) continue; // the path from the gate
+    out.push({ x: Math.round(x), y: Math.round(y), kind: Math.floor(hash01(r * 8 + c, 3) * 3), lean: (hash01(r * 8 + c, 4) - 0.5) * 0.14 });
+  }
+  return out;
+})();
+// Ghosts in the churchyard: a few seconds to half a minute of one, every so often, more likely at night and in fog or rain.
+// A pure function of the clock, so everyone who is looking sees the same one. bias is 0 (day) to 1 (deep night).
+const GHOST = { slot: 36 };
+function ghostsAt(nowMs, bias = 0) {
+  const t = nowMs / 1000, n0 = Math.floor(t / GHOST.slot), out = [];
+  for (let n = n0 - 1; n <= n0; n++) {
+    if (hash01(n, 11) > 0.12 + 0.8 * Math.max(0, Math.min(1, bias))) continue;
+    const born = n * GHOST.slot + hash01(n, 12) * (GHOST.slot - 4), life = 16 + hash01(n, 13) * 10, age = t - born;
+    if (age < 0 || age > life) continue;
+    const g = GRAVES[Math.floor(hash01(n, 14) * GRAVES.length)];
+    out.push({ id: n, x: g.x, y: g.y, p: age / life, kind: Math.floor(hash01(n, 15) * 3), seed: hash01(n, 16) });
+  }
+  return out;
+}
 
 // Kerala Water Authority works on the Elathur road: a trench over a burst pipe, a JCB digging, barriers. Solid.
 const WORKS = [
@@ -296,7 +325,7 @@ function waterDist(x, y) {
 const ZONE_REACH = {
   oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
   guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
-  tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
+  church: [10, 100, 10, 10], tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
 };
 function zoneBox(z) {
   if (z.kind === 'stand') { const cx = z.x + z.w / 2, cy = z.y + z.h / 2; return { x: cx - 46, y: cy - 40, w: 92, h: 62 }; }
@@ -313,8 +342,8 @@ function signBox(s) {
 }
 const boxHit = (a, b, m = 0) => a.x < b.x + b.w + m && a.x + a.w > b.x - m && a.y < b.y + b.h + m && a.y + a.h > b.y - m;
 const TREE_AVOID = [
-  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH,
-  { x: 2520, y: 2540, w: 1080, h: 320 }, // the temple ground and the forecourt, where the pooram gathers
+  ...ZONES.map(zoneBox), ...SIGNS.map(signBox), PITCH, { x: GRAVEYARD.x - 20, y: GRAVEYARD.y - 20, w: GRAVEYARD.w + 40, h: GRAVEYARD.h + 40 },
+  { x: 2550, y: 2540, w: 820, h: 330 }, // the temple ground and the forecourt, where the pooram gathers
   ...WORKS.map((w) => ({ x: w.x - 30, y: w.y - 30, w: w.w + 60, h: w.h + 60 })),
   ...STALLS.map((s) => ({ x: s.x - 5, y: s.y - 2, w: s.w + 10, h: s.h + 12 })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 12, y: a.y - 70 - 100, w: 24, h: 106 }, { x: a.x - 12, y: a.y + 70 - 100, w: 24, h: 106 }]),
@@ -438,7 +467,7 @@ function randomWalkable(rng = Math.random, margin = 30, around = null) {
 // Two buses run a line along the roads, back and forth, pausing at every stop. Their position is a pure function
 // of the clock, so the server and every client agree without sending positions.
 const BUS_STOPS = BUS_STOPS_DEF.map((b) => ({ ...b }));
-const BUS = { count: 2, speed: 240, dwell: 12 }; // px per second, seconds at each stop
+const BUS = { count: 2, speed: 240, dwell: 12, layover: 80 }; // px per second, seconds at each stop
 
 const ROUTE_SEGS = BUS_ROUTE.slice(1).map((p, i) => Math.hypot(p[0] - BUS_ROUTE[i][0], p[1] - BUS_ROUTE[i][1]));
 const ROUTE_LEN = ROUTE_SEGS.reduce((a, b) => a + b, 0);
@@ -463,19 +492,52 @@ function routePoint(dist) {
     d -= ROUTE_SEGS[i];
   }
 }
-const ONE_WAY = BUS_STOPS.length * BUS.dwell + (STOP_S[STOP_S.length - 1] - STOP_S[0]) / BUS.speed;
+const ONE_WAY = BUS_STOPS.length * BUS.dwell + BUS.layover + (STOP_S[STOP_S.length - 1] - STOP_S[0]) / BUS.speed;
 const BUS_CYCLE = ONE_WAY * 2;
+const ORDER_F = [...BUS_STOPS.keys()], ORDER_R = [...BUS_STOPS.keys()].reverse();
+const U_ARRIVE = ONE_WAY - BUS.dwell - BUS.layover; // trip time at which the bus reaches the last stop
 
-// Where bus i is at a time (ms): { x, y, ang, state: 'dwell' | 'move', stop (index, while dwelling), fwd, next }.
-function busState(nowMs, i) {
-  const n = BUS_STOPS.length, t0 = ((nowMs / 1000 + (i * BUS_CYCLE) / BUS.count) % BUS_CYCLE + BUS_CYCLE) % BUS_CYCLE;
-  const fwd = t0 < ONE_WAY;
-  let t = fwd ? t0 : t0 - ONE_WAY;
-  const order = fwd ? [...BUS_STOPS.keys()] : [...BUS_STOPS.keys()].reverse();
+// ---- Road works on the bus route (PWD) ----------------------------------------------------------
+// Every few minutes a work crew turns up at a random spot on the bus route between two stops, digs or patches potholes for
+// 30-70 seconds and leaves. A bus that comes to it waits short of the barricade until the crew has gone, then carries on; the
+// late arrival is absorbed by the long layover at the end of the line, so the timetable is back to normal on the next trip.
+// Auto-rickshaws take their own way through and are not held up. Works are a pure function of the clock, like everything else.
+const ROADWORK = { slot: 300, chance: 0.7, minDur: 30, maxDur: 70, gap: 150 };
+const WORK_SEGS = [];
+for (let i = 0; i < BUS_STOPS.length - 1; i++) if (Math.abs(STOP_S[i + 1] - STOP_S[i]) >= 520) WORK_SEGS.push(i);
+function roadworkSlot(n) {
+  if (!WORK_SEGS.length || hash01(n, 1) > ROADWORK.chance) return null;
+  const i = WORK_SEGS[Math.floor(hash01(n, 2) * WORK_SEGS.length)], f = 0.3 + 0.4 * hash01(n, 3);
+  const s = STOP_S[i] + (STOP_S[i + 1] - STOP_S[i]) * f, dur = ROADWORK.minDur + (ROADWORK.maxDur - ROADWORK.minDur) * hash01(n, 4);
+  const w0 = n * ROADWORK.slot + 5 + hash01(n, 5) * (ROADWORK.slot - dur - 10), p = routePoint(s);
+  return { n, seg: i, s, dir: Math.sign(STOP_S[i + 1] - STOP_S[i]), w0, w1: w0 + dur, x: p.x, y: p.y, ang: p.ang, kind: hash01(n, 6) < 0.5 ? 'dig' : 'patch' };
+}
+// Works to draw at a time (ms), including a few seconds either side for the crew to arrive and pack up.
+function activeRoadworks(nowMs, lead = 8) {
+  const t = nowMs / 1000, n = Math.floor(t / ROADWORK.slot), out = [];
+  for (let m = n - 1; m <= n + 1; m++) { const w = roadworkSlot(m); if (w && t >= w.w0 - lead && t <= w.w1 + lead) out.push(w); }
+  return out;
+}
+// How far into a trip (s) a bus travelling fwd (or back) is when it reaches route distance sB, between stops seg and seg + 1.
+function tripTimeAt(fwd, seg, sB) {
+  const n = BUS_STOPS.length, order = fwd ? ORDER_F : ORDER_R;
+  let t = 0;
+  for (let k = 0; k < n - 1; k++) {
+    t += BUS.dwell;
+    const a = STOP_S[order[k]], b = STOP_S[order[k + 1]];
+    if (Math.min(order[k], order[k + 1]) === seg) return t + Math.abs(sB - a) / BUS.speed;
+    t += Math.abs(b - a) / BUS.speed;
+  }
+  return null;
+}
+// The bus as the timetable has it at trip time u (seconds into a one-way trip).
+function tripState(fwd, u) {
+  const n = BUS_STOPS.length, order = fwd ? ORDER_F : ORDER_R;
+  let t = u;
   for (let k = 0; k < n; k++) {
-    const idx = order[k];
-    if (t < BUS.dwell) { const p = routePoint(STOP_S[idx]); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: idx, fwd, next: order[k + 1] ?? idx }; }
-    t -= BUS.dwell;
+    const idx = order[k], dw = BUS.dwell + (k === n - 1 ? BUS.layover : 0);
+    if (t < dw) { const p = routePoint(STOP_S[idx]); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: idx, fwd, next: order[k + 1] ?? idx }; }
+    t -= dw;
     if (k < n - 1) {
       const nx = order[k + 1], dist = Math.abs(STOP_S[nx] - STOP_S[idx]), time = dist / BUS.speed;
       if (t < time) { const s = STOP_S[idx] + Math.sign(STOP_S[nx] - STOP_S[idx]) * t * BUS.speed, p = routePoint(s); return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'move', stop: -1, fwd, next: nx }; }
@@ -483,7 +545,35 @@ function busState(nowMs, i) {
     }
   }
   const p = routePoint(STOP_S[order[n - 1]]);
-  return { x: p.x, y: p.y, ang: p.ang, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
+  return { x: p.x, y: p.y, ang: fwd ? p.ang : p.ang + Math.PI, state: 'dwell', stop: order[n - 1], fwd, next: order[n - 1] };
+}
+
+// Where bus i is at a time (ms): { x, y, ang, state: 'dwell' | 'move' | 'hold', stop (index, while dwelling), fwd, next }.
+// 'hold' means it is standing in the road, held up by works.
+function busState(nowMs, i) {
+  const real = nowMs / 1000, shift = (i * BUS_CYCLE) / BUS.count, m = Math.floor((real + shift) / ONE_WAY);
+  const R0 = m * ONE_WAY - shift, fwd = ((m % 2) + 2) % 2 === 0, el = real - R0; // el: seconds since this trip began on the clock
+  // the works this trip meets, in the order the bus reaches them
+  const hits = [];
+  for (let k = Math.floor(R0 / ROADWORK.slot) - 1, k1 = Math.floor((R0 + ONE_WAY + BUS.layover) / ROADWORK.slot) + 1; k <= k1; k++) {
+    const w = roadworkSlot(k); if (!w) continue;
+    const u = tripTimeAt(fwd, w.seg, fwd ? w.s - w.dir * ROADWORK.gap : w.s + w.dir * ROADWORK.gap);
+    if (u != null) hits.push({ w, u });
+  }
+  hits.sort((a, b) => a.u - b.u);
+  let late = 0;
+  for (const { w, u } of hits) {
+    const at = R0 + u + late; // when the bus gets there, running late by what it has waited so far
+    if (at < w.w0 || at >= w.w1) continue;
+    const wait = Math.min(w.w1 - at, BUS.layover - late);
+    if (wait <= 0) continue;
+    if (real < at) break;
+    if (real < at + wait) return { ...tripState(fwd, u), state: 'hold' };
+    late += wait;
+  }
+  let u = el - late;
+  if (u >= U_ARRIVE) u = el; // it has arrived: the lateness is taken out of the layover
+  return tripState(fwd, Math.min(u, ONE_WAY - 1e-6));
 }
 
 // The stop whose bus is standing within reach of a point (so walking up to the bus itself works, not only to the shelter).
@@ -528,7 +618,7 @@ function busArrival(nowMs, b, dest) {
 // Every 15 minutes, for 5 minutes, the temple road in front of Thali Temple becomes a pooram: three caparisoned elephants and a
 // melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
 // walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
-const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3560, y: 2745 };
+const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3330, y: 2735 };
 function pooramState(nowMs, force = false) {
   const t = nowMs / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
   const active = force || phase < POORAM.duration;
@@ -537,13 +627,15 @@ function pooramState(nowMs, force = false) {
 }
 // Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
 const POORAM_CAST = [
-  { kind: 'flag', x: 2650, row: -46, dir: 1, k: 0, start: -50 },
-  { kind: 'flag', x: 3500, row: 46, dir: -1, k: 1, start: 3760 },
-  { kind: 'elephant', x: 2760, row: 0, dir: 1, k: 0, start: 2060 },
-  { kind: 'elephant', x: 3010, row: 0, dir: 1, k: 1, start: 2310 },
-  { kind: 'elephant', x: 3420, row: 0, dir: -1, k: 2, start: 3720 },
-  // the melam stands between the elephants, in two lines of four
-  ...Array.from({ length: 8 }, (_, i) => ({ kind: 'drummer', x: 3140 + (i >> 1) * 34, row: i % 2 ? 28 : -28, dir: 1, k: i, start: 2440 + (i >> 1) * 34 })),
+  { kind: 'flag', x: 2604, row: -44, dir: 1, k: 0, start: -50 },
+  { kind: 'flag', x: 3316, row: 44, dir: -1, k: 1, start: 3760 },
+  // two teams face each other across the ground, as at the big Kerala poorams: two elephants a side, tightly lined
+  { kind: 'elephant', x: 2690, row: -6, dir: 1, k: 0, start: 2060 },
+  { kind: 'elephant', x: 2792, row: 4, dir: 1, k: 1, start: 2160 },
+  { kind: 'elephant', x: 3230, row: -6, dir: -1, k: 2, start: 3760 },
+  { kind: 'elephant', x: 3128, row: 4, dir: -1, k: 0, start: 3660 },
+  // the melam stands between the two teams, in front: horns at the back, then two ranks of chenda drummers
+  ...Array.from({ length: 12 }, (_, i) => ({ kind: 'drummer', inst: i < 4 ? 'kombu' : 'chenda', x: 2928 + (i % 4) * 36, row: 44 + (i >> 2) * 20, dir: 1, k: i, start: 2100 + (i % 4) * 36 })),
 ];
 // Where one of them is at `into` seconds: walking in, standing in place, or walking out.
 function pooramAt(into, m) {
@@ -573,7 +665,7 @@ function walkRoad(dist) {
   for (let i = 0; i < CHASE_SEGS.length; i++) {
     if (d <= CHASE_SEGS[i] || i === CHASE_SEGS.length - 1) {
       const a = CHASE_ROAD[i], b = CHASE_ROAD[i + 1], f = d / CHASE_SEGS[i];
-      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1 };
+      return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, dir: b[0] >= a[0] ? 1 : -1, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
     }
     d -= CHASE_SEGS[i];
   }
@@ -590,10 +682,10 @@ function chaseActors(t, caughtT) {
   const tt = Math.min(t, end);
   const run = Math.max(0, (tt - CHASE.alarm) * CHASE.thiefSpeed);
   const sThief = run < ATM_LEG ? ATM_S : ATM_S + (run - ATM_LEG);
-  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1 } : { ...walkRoad(sThief), };
-  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; }
+  const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1, ang: Math.atan2(692.9 - ATM.y, 0) } : { ...walkRoad(sThief), };
+  if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; thief.ang = Math.atan2(692.9 - ATM.y, 0); }
   const police = [0, 1].map((k) => {
-    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 50, sThief - 30 - k * 26));
+    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 110, sThief - 60 - k * 110));
     return { ...walkRoad(s), dir: walkRoad(s).dir };
   });
   return { phase, thief, police, arrive, state: caughtT != null ? 'caught' : phase === 'held' ? 'arrested' : phase };
@@ -747,7 +839,6 @@ const SHOPS = {
   chai: { label: 'Sulaimani Kada', items: [it('sulaimani', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt'), it('pazham', 'Pazhampori', 4, 'magnet', 90, 'Banana fritter, hot from the pan'), it('unnak', 'Unnakkaya', 5, 'double', 45, 'Sweet plantain with coconut')] },
   tnt: { label: 'T nd T', items: [it('shawaya', 'Shawaya plate', 8, 'speed', 120, 'Charcoal grilled, with khubz'), it('alfaham', 'Alfaham', 12, 'magnet', 150, 'Whole grilled chicken, mayo and all'), it('mojito', 'Mint mojito', 5, 'double', 60, 'Cold, with plenty of ice')] },
   foodstreet: { label: 'Kozhikode food street', items: [it('biryani', 'Kozhikode biryani', 10, 'double', 120, 'Short-grain rice, slow dum'), it('pathiri', 'Pathiri and chicken', 6, 'speed', 75, 'Rice flatbread, spicy curry'), it('mutta', 'Muttamala', 4, 'magnet', 60, 'Sweet egg threads')] },
-  ulsavam: { label: 'Temple festival', items: [it('payasam', 'Palada payasam', 5, 'double', 60, 'Prasadam from the temple kitchen'), it('jilebi', 'Jilebi', 3, 'speed', 60, 'Sticky and bright orange'), it('mala', 'Jasmine garland', 6, 'magnet', 90, 'Worn in the hair for the festival')] },
   Halwa: { label: 'Halwa stall', items: [it('halwa', 'Kozhikode halwa', 6, 'double', 60, 'Chewy, sweet, nearly black')] },
   Bakery: { label: 'Bakery', items: [it('puff', 'Egg puff', 4, 'magnet', 60, 'Flaky and hot')] },
   Cloth: { label: 'Cloth stall', items: [it('mundu', 'Kasavu mundu', 15, 'double', 180, 'Cream cotton with a gold border')] },
@@ -760,7 +851,7 @@ const SHOPS = {
   Sweets: { label: 'Sweet stall', items: [it('sweet', 'Kozhikode sweets', 5, 'double', 45, 'A box of mixed mithai')] },
   Sulaimani: { label: 'Sulaimani stall', items: [it('sulaimani2', 'Sulaimani chai', 3, 'speed', 90, 'Lemon, mint and a pinch of salt')] },
 };
-const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
 // Which shop is the point (x, y) standing at? A building's zone, or the front of a market stall.
 function shopAt(x, y) {
   const z = zoneAt(x, y);
@@ -911,10 +1002,15 @@ class RoomCore {
       const x = SPAWN.x + Math.cos(a) * r, y = SPAWN.y + Math.sin(a) * r;
       if (!blocked(x, y)) { p.x = x; p.y = y; break; }
     }
+    // demo mode only: ?at=<place id> starts you at that place (for looking at things)
+    if (this.adminOpen && typeof msg.at === 'string') { const z = ZONES.find((q) => q.id === msg.at), xy = msg.at.match(/^(\d+),(\d+)$/); if (z?.door) { p.x = z.door[0]; p.y = z.door[1] + 20; } else if (xy) { p.x = +xy[1]; p.y = +xy[2]; } }
     // one live connection per device: a second tab replaces the first
     p.device = device;
     if (device) for (const o of [...this.players.values()]) {
-      if (o !== p && o.device === device) { try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
+      if (o !== p && o.device === device) {
+        // the old tab may hold coins that were never saved yet: they are the truth, not the stale stored copy
+        saved = { ...(saved || {}), score: o.score, wallet: o.wallet, buffs: o.buffs, joins: (saved?.joins ?? o.visits - 1), firstAt: saved?.firstAt ?? o.firstAt };
+        try { o.conn.send({ t: 'err', text: 'You opened the lobby in another tab' }); o.conn.close(); } catch {} this.disconnect(o.id); }
     }
     p.visits = 1; p.firstAt = now;
     if (saved) {
@@ -1057,10 +1153,17 @@ class RoomCore {
       if (this.adminOpen) p.admin = true;
       else if (p.device && (await this.storage.get('admin:' + p.device))) p.admin = true;
       else if (typeof msg.token === 'string' && msg.token && this.adminToken) {
+        // Device and connection ids are chosen by the client, so a per-id limit alone can be dodged by making new ones.
+        // A room-wide cap on wrong tries holds regardless; the owner's remembered device is unaffected by it.
+        this.adminFails = (this.adminFails || []).filter((t) => now - t < 10 * 60_000);
         const tries = (this.adminTries.get(key) || []).filter((t) => now - t < 60_000);
-        if (tries.length >= 5) return send({ ok: false, need: 'token', wait: true });
+        if (tries.length >= 5 || this.adminFails.length >= 12) return send({ ok: false, need: 'token', wait: true });
         tries.push(now); this.adminTries.set(key, tries);
-        if (msg.token.length === this.adminToken.length && [...msg.token].reduce((a, c, i) => a | (c.charCodeAt(0) ^ this.adminToken.charCodeAt(i)), 0) === 0) {
+        const want = this.adminToken, got = msg.token.slice(0, 256);
+        let diff = want.length ^ got.length; // compare over the longer of the two so the length is not leaked by timing
+        for (let i = 0; i < Math.max(want.length, got.length); i++) diff |= (want.charCodeAt(i) || 0) ^ (got.charCodeAt(i) || 0);
+        if (diff !== 0) this.adminFails.push(now);
+        if (diff === 0) {
           p.admin = true;
           if (p.device) this.storage.put('admin:' + p.device, 1);
         }
@@ -1583,7 +1686,7 @@ function drawOffice(g, z) {
   g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w + 22, y + h + 6); g.lineTo(x + w + 34, y + h - 6); g.lineTo(x + w + 46, y + h + 6); g.stroke();
 }
 
-const LANDMARKS = { tnt: (g, z) => drawTnT(g, z), thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
+const LANDMARKS = { church: (g, z) => drawChurch(g, z), tnt: (g, z) => drawTnT(g, z), thali: (g, z) => drawTemple(g, z), mishkal: (g, z) => drawMosque(g, z), lighthouse: (g, z) => drawLighthouse(g, z), beypore: (g, z) => drawUruYard(g, z) };
 const BUILDERS = { oppam: drawOppam, 'club-travalet': drawTravalet, 'finance-app': drawBank, unitide: drawOffice };
 
 function drawWall(g, z) {
@@ -1959,29 +2062,43 @@ function drawJcb(g, t) {
 // A caparisoned temple elephant, side view facing right, ground line at y = 0. k picks the cloth colours;
 // t drives the slow walk, the swinging trunk and the umbrella exchange (kudamattam) on its back.
 function drawElephant(g, t, o = {}) {
-  const k = o.k || 0, walk = o.moving === false ? 0 : t * 2.2;
+  const k = o.k || 0, moving = o.moving !== false, seed = k * 2.7 + 1.3;
+  const walk = moving ? t * 3 : 0; // one stride every two seconds: stately, and slow enough for the feet not to slide
+  const ss = (a, b, x) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+  // what the animal is doing: a slow cycle of resting, swaying the trunk, raising it (a blessing, a trumpet) and shifting weight
+  const cyc = (t + seed * 5) % 15;
+  const lift = moving ? 0 : ss(8.5, 9.5, cyc) * (1 - ss(11.5, 12.5, cyc)); // trunk raised
+  const bob = moving ? Math.abs(Math.sin(walk)) * 2.2 : Math.sin(t * 0.9 + seed) * 0.9; // breathing, or the roll of a step
+  const shiftX = moving ? 0 : Math.sin(t * 0.33 + seed) * 1.6;
+  const footUp = moving ? 0 : Math.max(0, Math.sin(t * 0.37 + seed * 2) - 0.86) / 0.14 * 9; // a fore foot picked up and put down
+  const flap = Math.sin(t * (2.3 + (Math.sin(t * 0.5 + seed) > 0.55 ? 3.2 : 0)) + seed); // ears flap in bursts
+  const swish = Math.sin(t * 2.1 + seed) * 7 + Math.sin(t * 5.3 + seed) * 2;
   const [cloth, gold] = [['#b3122a', '#f5c542'], ['#1f4d9c', '#f5c542'], ['#0f6b4a', '#f0c040']][k % 3];
   const skin = (y0, y1) => vgrad(g, y0, y1, '#7b808c', '#565b67');
   g.save();
   g.fillStyle = 'rgba(0,0,0,.26)'; g.beginPath(); g.ellipse(4, 3, 78, 10, 0, 0, 7); g.fill();
-  // legs, with gold anklets; the far pair is a little darker
-  for (const [lx, ph, far] of [[-44, 0, 1], [22, Math.PI, 1], [-24, Math.PI, 0], [46, 0, 0]]) {
-    const sw = Math.sin(walk + ph) * 6;
-    g.fillStyle = far ? '#4e535e' : skin(-52, 0); rr(g, lx - 9 + sw * 0.4, -56, 19, 56 + (sw > 0 ? 0 : 0), 8); g.fill();
-    g.fillStyle = gold; g.fillRect(lx - 9 + sw * 0.4, -14, 19, 4);
-    g.fillStyle = '#e8e0d0'; for (const nx of [-5, 0, 5]) g.fillRect(lx - 1 + nx + sw * 0.4, -3, 3, 3);
+  // legs, with gold anklets. Walking: one leg at a time in the order hind-left, fore-left, hind-right, fore-right.
+  // The leg is a limb that swings from the hip and bends as the foot lifts.
+  g.translate(shiftX, -bob);
+  for (const [lx, ph, far, fore] of [[-44, Math.PI * 0.5, 1, 0], [22, 0, 1, 1], [-24, Math.PI * 1.5, 0, 0], [46, Math.PI, 0, 1]]) {
+    const sw = moving ? Math.sin(walk + ph) * 8 : 0, up = moving ? Math.max(0, Math.cos(walk + ph)) * 9 : (fore && !far ? footUp : 0);
+    g.fillStyle = far ? '#4e535e' : skin(-52, 0); rr(g, lx - 9 + sw, -56, 19, 56 - up, 8); g.fill();
+    g.fillStyle = gold; g.fillRect(lx - 9 + sw, -14 - up, 19, 4);
+    g.fillStyle = '#e8e0d0'; for (const nx of [-5, 0, 5]) g.fillRect(lx - 1 + nx + sw, -3 - up, 3, 3);
   }
   // body and tail
   g.fillStyle = skin(-104, -26); g.beginPath(); g.ellipse(0, -66, 66, 42, 0, 0, 7); g.fill();
-  g.strokeStyle = '#4e535e'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-64, -72); g.quadraticCurveTo(-82, -50 + Math.sin(walk) * 4, -76, -30); g.stroke();
-  g.fillStyle = '#3d4049'; g.beginPath(); g.arc(-76, -28, 4, 0, 7); g.fill();
+  g.strokeStyle = '#4e535e'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-64, -72); g.quadraticCurveTo(-82 - swish * 0.3, -50, -76 + swish, -30); g.stroke();
+  g.fillStyle = '#3d4049'; g.beginPath(); g.arc(-76 + swish, -28, 4, 0, 7); g.fill();
   // ear, head and trunk
-  const ear = Math.sin(t * 2.6) * 0.08;
+  const ear = flap * 0.13;
   g.save(); g.translate(48, -86); g.rotate(ear); g.fillStyle = '#6a6f7a'; g.beginPath(); g.ellipse(0, 8, 20, 30, 0.1, 0, 7); g.fill(); g.fillStyle = '#8d8189'; g.beginPath(); g.ellipse(0, 10, 12, 22, 0.1, 0, 7); g.fill(); g.restore();
   g.fillStyle = skin(-114, -52); g.beginPath(); g.ellipse(72, -78, 30, 32, 0, 0, 7); g.fill();
-  const sway = Math.sin(walk * 0.9) * 7;
-  g.strokeStyle = '#6b707c'; g.lineWidth = 19; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(110 + sway, -46, 104 + sway, -12); g.stroke();
-  g.strokeStyle = '#7b808c'; g.lineWidth = 12; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(110 + sway, -46, 104 + sway, -12); g.stroke();
+  // trunk: swings low while walking or resting; raised and curled on the rest cycle
+  const sway = moving ? Math.sin(walk * 0.5) * 9 : Math.sin(t * 0.8 + seed) * 7 + Math.sin(t * 2.1 + seed) * 1.5;
+  const cx = 110 + sway + lift * 24, cy = -46 - lift * 44, tx = 104 + sway * 0.8 + lift * 30, ty = -12 - lift * 116;
+  for (const [col, wd] of [['#6b707c', 19], ['#7b808c', 12]]) { g.strokeStyle = col; g.lineWidth = wd; g.beginPath(); g.moveTo(92, -74); g.quadraticCurveTo(cx, cy, tx, ty); g.stroke(); }
+  if (lift > 0.2) { g.strokeStyle = '#7b808c'; g.lineWidth = 9; g.beginPath(); g.arc(tx - 6, ty + 2, 6, -0.4, Math.PI * 1.1, true); g.stroke(); }
   g.strokeStyle = '#f4efe2'; g.lineWidth = 5; g.beginPath(); g.moveTo(86, -56); g.quadraticCurveTo(108, -46, 112, -66); g.stroke();
   g.fillStyle = '#16161a'; g.beginPath(); g.arc(84, -88, 2.8, 0, 7); g.fill();
   // nettipattam: the golden headdress down the forehead, with jewels
@@ -1999,18 +2116,76 @@ function drawElephant(g, t, o = {}) {
   // the mahout on the neck and three riders with umbrellas on the back
   const person = (x, y, shirt) => { g.fillStyle = '#f8f8f0'; g.fillRect(x - 6, y + 2, 12, 12); g.fillStyle = shirt; g.fillRect(x - 6, y - 12, 12, 14); g.fillStyle = '#c68642'; g.beginPath(); g.arc(x, y - 18, 6, 0, 7); g.fill(); g.fillStyle = '#1b1512'; g.beginPath(); g.arc(x, y - 20, 6, Math.PI, 2 * Math.PI); g.fill(); };
   person(48, -102, '#e5e7eb');
-  const flip = Math.floor(t / 2.4) % 2, rise = Math.max(0, Math.sin((t / 2.4) * Math.PI * 2)) * 8;
-  const PAL = ['#d92d20', '#16a34a', '#2563eb', '#f59e0b', '#7c3aed', '#0ea5e9'];
+  // kudamattam: every 20 s the umbrellas go up together and swap colours in turn. In between, the side riders wave fans
+  // (a white venchamaram and a round alavattam) and the umbrella in the middle turns slowly.
+  const kuda = o.kuda === undefined ? false : o.kuda, kt = o.kt || t;
+  const PAL = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#7c3aed', '#f97316', '#0ea5e9'];
   [-34, -4, 24].forEach((rx, i) => {
     person(rx, -104, ['#f59e0b', '#fde68a', '#fb923c'][i]);
-    const top = -158 - rise * (i % 2 ? 1 : 0.6), c = PAL[(i * 2 + flip * 3 + k) % PAL.length];
+    const up = kuda ? 1 : (i === 1 ? 0.35 + 0.2 * Math.sin(kt * 0.8 + k) : 0);
+    if (!kuda && i !== 1) {
+      // a fan held out to one side, swung with the beat
+      const sw = Math.sin(kt * 3.2 + k + i) * 0.35;
+      g.save(); g.translate(rx + 6, -112); g.rotate(-0.5 + sw * (i ? -1 : 1));
+      g.strokeStyle = '#6a4a1a'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -34); g.stroke();
+      if (i === 0) { g.fillStyle = '#f7f5ee'; for (let f = -3; f <= 3; f++) { g.beginPath(); g.ellipse(f * 3.2, -44, 3, 15, f * 0.12, 0, 7); g.fill(); } }
+      else { g.fillStyle = '#1a1a1d'; g.beginPath(); g.arc(0, -44, 15, 0, 7); g.fill(); g.strokeStyle = gold; g.lineWidth = 2; g.beginPath(); g.arc(0, -44, 11, 0, 7); g.stroke(); g.beginPath(); g.arc(0, -44, 5, 0, 7); g.stroke(); }
+      g.restore();
+      return;
+    }
+    const step = kuda ? Math.floor(kt * 1.4 + i * 0.7) : Math.floor(kt / 6);
+    const top = -158 - (kuda ? 16 + Math.max(0, Math.sin(kt * 3 + i)) * 12 : up * 8), c = PAL[(step * 2 + i * 2 + k) % PAL.length];
+    const spin = kuda ? Math.sin(kt * 4 + i) * 4 : Math.sin(kt * 1.5 + k) * 1.5; // the canopy turns on its handle
     g.strokeStyle = '#6a4a1a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(rx + 6, -100); g.lineTo(rx + 6, top + 4); g.stroke();
-    g.fillStyle = c; g.beginPath(); g.moveTo(rx - 18, top + 6); g.quadraticCurveTo(rx + 6, top - 26, rx + 30, top + 6);
-    for (let f = 4; f >= 0; f--) g.quadraticCurveTo(rx - 18 + (f + 0.5) * 9.6 + 4.8, top + 12, rx - 18 + f * 9.6, top + 6);
+    g.fillStyle = c; g.beginPath(); g.moveTo(rx - 18 + spin, top + 6); g.quadraticCurveTo(rx + 6, top - 26, rx + 30 - spin, top + 6);
+    for (let f = 4; f >= 0; f--) g.quadraticCurveTo(rx - 18 + spin + (f + 0.5) * 9.6 + 4.8, top + 12, rx - 18 + spin + f * 9.6, top + 6);
     g.closePath(); g.fill();
     g.strokeStyle = gold; g.lineWidth = 1.6; g.beginPath(); g.moveTo(rx - 16, top + 7); g.quadraticCurveTo(rx + 6, top + 13, rx + 28, top + 7); g.stroke();
     g.fillStyle = gold; g.beginPath(); g.arc(rx + 6, top - 15, 2.6, 0, 7); g.fill();
+    if (kuda) { g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(rx + 6 + Math.sin(kt * 7 + i) * 18, top - 4, 1.6, 0, 7); g.fill(); }
   });
+  g.restore();
+}
+
+// A police jeep seen from above, facing right (+x) like the bus; rotate with ang. flash alternates the roof lights.
+function drawJeepTop(g, t, o = {}) {
+  const moving = !!o.moving, bump = moving ? Math.sin(t * 30) * 0.4 : 0;
+  g.save(); g.rotate(o.ang || 0); g.translate(0, bump);
+  g.fillStyle = 'rgba(0,0,0,.24)'; rr(g, -40, -19, 88, 44, 10); g.fill();
+  g.fillStyle = '#14161c'; for (const [wx, wy] of [[-28, -25], [-28, 18], [16, -25], [16, 18]]) { rr(g, wx, wy, 16, 7, 3); g.fill(); }
+  g.fillStyle = vgrad(g, -22, 22, '#f4f6fa', '#c9d1de'); rr(g, -44, -22, 88, 44, 9); g.fill();
+  g.fillStyle = '#1d4ed8'; g.fillRect(-42, -3, 84, 6); // the blue band along the sides
+  g.fillStyle = vgrad(g, -22, 22, '#1e293b', '#0f172a'); rr(g, 12, -17, 15, 34, 4); g.fill(); // windscreen
+  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(15, -15, 3, 30);
+  g.fillStyle = '#e2e8f0'; rr(g, -40, -18, 50, 36, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1; rr(g, -40, -18, 50, 36, 6); g.stroke(); // canvas roof over the back
+  g.save(); g.translate(-15, 0); g.rotate(Math.PI / 2); g.fillStyle = '#1d4ed8'; g.font = `800 8px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLICE', 0, 0); g.restore();
+  g.fillStyle = '#fef08a'; for (const sy of [-14, 14]) { g.beginPath(); g.arc(44, sy, 3, 0, 7); g.fill(); } // headlights
+  const f = o.flash ? 1 : 0; // roof light bar
+  g.fillStyle = f ? '#ef4444' : '#7f1d1d'; rr(g, 4, -16, 7, 15, 2); g.fill();
+  g.fillStyle = f ? '#1e3a8a' : '#3b82f6'; rr(g, 4, 1, 7, 15, 2); g.fill();
+  g.restore();
+  if (o.flash !== undefined && moving !== undefined) {
+    const x = Math.cos(o.ang || 0), y = Math.sin(o.ang || 0);
+    g.fillStyle = f ? 'rgba(239,68,68,.28)' : 'rgba(59,130,246,.28)'; g.beginPath(); g.arc(x * -4 + 0, y * -4, 30, 0, 7); g.fill();
+  }
+}
+
+// A bicycle seen from above, facing right. rider: false leaves it parked on its own. bag: the stolen cash on the carrier.
+function drawBikeTop(g, t, o = {}) {
+  const moving = !!o.moving, pedal = moving ? t * 9 : 0;
+  g.save(); g.rotate(o.ang || 0);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(0, 3, 26, 8, 0, 0, 7); g.fill();
+  for (const wx of [-17, 17]) { g.fillStyle = '#111'; rr(g, wx - 11, -2.2, 22, 4.4, 2); g.fill(); g.strokeStyle = '#9ca3af'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(wx - 8, 0); g.lineTo(wx + 8, 0); g.stroke(); }
+  g.strokeStyle = '#2563eb'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-17, 0); g.lineTo(2, 0); g.lineTo(17, 0); g.stroke();
+  g.strokeStyle = '#111'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(15, -9); g.lineTo(15, 9); g.stroke(); // handlebar
+  if (o.bag) { g.fillStyle = '#8a5a2a'; rr(g, -29, -7, 13, 14, 3); g.fill(); g.fillStyle = '#f5c542'; g.font = `700 9px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u20b9', -22.5, 0.5); }
+  if (o.rider !== false) {
+    const lx = Math.cos(pedal) * 5, rx = Math.cos(pedal + Math.PI) * 5;
+    g.strokeStyle = '#1f2937'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(-3, -4); g.lineTo(3 + lx, -4); g.moveTo(-3, 4); g.lineTo(3 + rx, 4); g.stroke(); // legs on the pedals
+    g.fillStyle = '#2b2b33'; rr(g, -8, -7, 14, 14, 5); g.fill(); // back
+    g.strokeStyle = '#2b2b33'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -6); g.lineTo(15, -9); g.moveTo(0, 6); g.lineTo(15, 9); g.stroke(); // arms to the bars
+    g.fillStyle = '#c68642'; g.beginPath(); g.arc(4, 0, 5.2, 0, 7); g.fill(); g.fillStyle = '#1b1b1f'; g.beginPath(); g.arc(3, 0, 4.4, Math.PI * 0.4, Math.PI * 1.6); g.fill();
+  }
   g.restore();
 }
 
@@ -2023,6 +2198,8 @@ function lampTower(g, x, y) {
 }
 function drawTempleGround(g) {
   const { x, y, w, h } = TEMPLE_GROUND;
+  // a granite path from the temple door down to the ground
+  { const cx = x + w / 2; g.fillStyle = '#8c7556'; g.fillRect(cx - 50, y - 100, 100, 108); g.fillStyle = vgrad(g, y - 100, y, '#e0c9a2', '#cdb48a'); g.fillRect(cx - 44, y - 100, 88, 108); g.strokeStyle = 'rgba(110,80,45,.26)'; g.lineWidth = 1.3; for (let yy = y - 100; yy < y; yy += 36) { g.beginPath(); g.moveTo(cx - 44, yy); g.lineTo(cx + 44, yy); g.stroke(); } }
   softShadow(g, x + w / 2 + 10, y + h + 6, w * 0.5, 14, 0.18);
   g.fillStyle = '#8c7556'; rr(g, x - 8, y - 8, w + 16, h + 16, 16); g.fill();
   g.fillStyle = vgrad(g, y, y + h, '#e0c9a2', '#c8a97d'); rr(g, x, y, w, h, 12); g.fill();
@@ -2039,19 +2216,152 @@ function drawTempleGround(g) {
   // stone kerb with a darker edge
   g.strokeStyle = '#9d8763'; g.lineWidth = 4; rr(g, x + 2, y + 2, w - 4, h - 4, 11); g.stroke();
   // steps up to the temple's door
-  for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y - 6 + k * 5, y + k * 5 + 4, '#ece6d6', '#b9b09a'); rr(g, 2670 - k * 8, y - 8 + k * 6, 120 + k * 16, 9, 2); g.fill(); }
+  for (let k = 0; k < 3; k++) { g.fillStyle = vgrad(g, y - 6 + k * 5, y + k * 5 + 4, '#ece6d6', '#b9b09a'); rr(g, x + w / 2 - 60 - k * 8, y - 8 + k * 6, 120 + k * 16, 9, 2); g.fill(); }
   // lamp towers along the temple side, and a lit sanctum lamp row
   for (const lx of [x + 50, x + w - 60]) lampTower(g, lx, y + 20);
 }
 // the tall flagstaff (kodimaram) and the gateway at the west entrance, drawn over people
 function drawTempleTop(g) {
-  const { x, y } = TEMPLE_GROUND, fx = x + 365, fy = y + 14;
+  const { x, y, w } = TEMPLE_GROUND, fx = x + w + 36, fy = y + 50; // beside the ground, clear of the temple front and the cast
   g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(fx + 8, fy + 4, 20, 6, 0, 0, 7); g.fill();
   g.fillStyle = '#a8a291'; rr(g, fx - 12, fy - 6, 24, 10, 2); g.fill();
   g.fillStyle = hgrad(g, fx - 5, fx + 5, '#f3d27a', '#b98a1c'); g.fillRect(fx - 4, fy - 196, 8, 192);
   for (let k = 0; k < 6; k++) { g.fillStyle = '#8a5a12'; g.fillRect(fx - 5, fy - 150 + k * 26, 10, 3); }
   g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(fx, fy - 202, 6, 0, 7); g.fill(); g.fillRect(fx - 1, fy - 224, 2, 18);
   g.fillStyle = '#d92d20'; g.beginPath(); g.moveTo(fx + 4, fy - 188); g.quadraticCurveTo(fx + 24, fy - 182, fx + 40, fy - 188); g.lineTo(fx + 40, fy - 162); g.quadraticCurveTo(fx + 24, fy - 168, fx + 4, fy - 160); g.closePath(); g.fill();
+}
+
+// ---- PWD road works on the bus route: potholes and a trench on the road, barricades, cones, a board, a worker (and a JCB). ----
+// w is a work from roadworkSlot(): its x, y and the road's angle there. fade 0..1 as the crew arrives and packs up.
+function drawRoadworkGround(g, t, w, fade = 1) {
+  g.save(); g.translate(w.x, w.y); g.rotate(w.ang); g.globalAlpha = fade;
+  if (w.kind === 'dig') {
+    g.fillStyle = 'rgba(70,45,25,.35)'; rr(g, -44, -20, 88, 40, 8); g.fill(); // broken road edge
+    g.fillStyle = vgrad(g, -14, 14, '#3a2616', '#241508'); rr(g, -36, -13, 72, 26, 5); g.fill();
+    g.fillStyle = 'rgba(120,180,210,.55)'; g.beginPath(); g.ellipse(-8, 4, 18, 4, 0, 0, 7); g.fill(); // water seeping in
+    g.fillStyle = '#8a6a44'; for (const [mx, my] of [[-30, -17], [-6, -19], [20, -17], [30, 17], [-18, 18]]) { g.beginPath(); g.ellipse(mx, my, 9, 4.5, 0, 0, 7); g.fill(); } // heaped soil
+  } else {
+    g.fillStyle = '#1d1d22'; for (const [px, py, pw, ph] of [[-30, -10, 26, 16], [4, 8, 30, 18], [-8, -18, 18, 10]]) { rr(g, px, py, pw, ph, 6); g.fill(); } // fresh tar patches
+  }
+  // potholes round about
+  for (const [px, py, r] of [[-62 + 6, 12, 8], [66, -14, 9], [-44, -26, 6], [50, 22, 7]]) {
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(px, py, r + 2.4, (r + 2.4) * 0.6, 0, 0, 7); g.fill();
+    g.fillStyle = '#2a2622'; g.beginPath(); g.ellipse(px, py, r, r * 0.58, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(150,190,215,.45)'; g.beginPath(); g.ellipse(px - 1, py + 1, r * 0.6, r * 0.28, 0, 0, 7); g.fill();
+  }
+  g.restore();
+}
+function drawRoadworkProps(g, t, w, fade = 1) {
+  const c = Math.cos(w.ang), sn = Math.sin(w.ang), at = (lx, ly) => [w.x + c * lx - sn * ly, w.y + sn * lx + c * ly];
+  g.save(); g.globalAlpha = fade;
+  const blink = Math.floor(t * 2.5) % 2;
+  // barricades either side, a board by the road, cones leading in
+  for (const lx of [-66, 66]) {
+    const [bx, by] = at(lx, 0);
+    g.save(); g.translate(bx, by); g.rotate(w.ang);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 2, 7, 30, 0, 0, 7); g.fill();
+    g.fillStyle = '#6a6a72'; g.fillRect(-2, -28, 3, 8); g.fillRect(-2, 20, 3, 8);
+    for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? '#fafafa' : '#d92d20'; g.fillRect(-4, -30 + k * 10, 8, 10); }
+    g.restore();
+    g.fillStyle = blink ? '#ffb020' : '#8a5a10'; g.beginPath(); g.arc(bx, by - 16, 3.4, 0, 7); g.fill();
+    if (blink) { g.fillStyle = 'rgba(255,176,32,.28)'; g.beginPath(); g.arc(bx, by - 16, 11, 0, 7); g.fill(); }
+  }
+  for (const [lx, ly] of [[-96, -20], [-96, 0], [-96, 20], [-126, -12], [-126, 12], [96, -20], [96, 0], [96, 20], [126, -12], [126, 12]]) {
+    const [cx, cy] = at(lx, ly);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(cx + 1, cy + 1, 6, 2.4, 0, 0, 7); g.fill();
+    g.fillStyle = '#f2641c'; g.beginPath(); g.moveTo(cx - 5, cy); g.lineTo(cx - 1.8, cy - 15); g.lineTo(cx + 1.8, cy - 15); g.lineTo(cx + 5, cy); g.closePath(); g.fill();
+    g.fillStyle = '#fafafa'; g.fillRect(cx - 3.4, cy - 9, 6.8, 3);
+  }
+  { const [bx, by] = at(0, -58);
+    g.fillStyle = '#6a4a2a'; g.fillRect(bx - 14, by - 4, 3, 18); g.fillRect(bx + 11, by - 4, 3, 18);
+    g.fillStyle = '#f7c418'; rr(g, bx - 22, by - 24, 44, 24, 3); g.fill(); g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5; rr(g, bx - 22, by - 24, 44, 24, 3); g.stroke();
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 9px ${FONT}`; g.fillText('PWD', bx, by - 17); g.font = `700 6.5px ${FONT}`; g.fillText('ROAD WORK', bx, by - 8); }
+  // the worker: a vest, a yellow helmet and a shovel that goes up and down
+  { const [wx, wy] = at(w.kind === 'dig' ? -4 : 10, 32), dig = Math.sin(t * 3.2);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(wx, wy + 2, 9, 3, 0, 0, 7); g.fill();
+    g.fillStyle = '#3b3f4a'; g.fillRect(wx - 5, wy - 12, 4, 13); g.fillRect(wx + 1, wy - 12, 4, 13);
+    g.fillStyle = '#f2641c'; rr(g, wx - 7, wy - 28, 14, 18, 4); g.fill(); g.fillStyle = '#e8e4a0'; g.fillRect(wx - 7, wy - 21, 14, 2.4);
+    g.fillStyle = '#c68642'; g.beginPath(); g.arc(wx, wy - 33, 5.6, 0, 7); g.fill();
+    g.fillStyle = '#f7c418'; g.beginPath(); g.arc(wx, wy - 35, 6, Math.PI, 0); g.fill(); g.fillRect(wx - 7.5, wy - 35, 15, 2);
+    g.strokeStyle = '#6a4a2a'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(wx + 6, wy - 22 + dig * 3); g.lineTo(wx + 15, wy - 2 - dig * 5); g.stroke();
+    g.fillStyle = '#9aa0ab'; g.beginPath(); g.ellipse(wx + 16, wy - dig * 5, 4.4, 3, 0.4, 0, 7); g.fill(); }
+  if (w.kind === 'dig') {
+    const [jx, jy] = at(0, -88);
+    g.save(); g.translate(jx, jy + 20); g.scale(0.72, 0.72); drawJcb(g, t); g.restore();
+  } else {
+    // steam off the fresh tar
+    const [sx, sy] = at(-6, 0);
+    for (let k = 0; k < 4; k++) { const q = (t * 0.5 + k / 4) % 1; g.fillStyle = `rgba(230,230,235,${0.28 * (1 - q)})`; g.beginPath(); g.arc(sx + Math.sin(k * 3 + t) * 8, sy - q * 30, 4 + q * 7, 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+// A parish church seen from the front: whitewashed facade, central bell tower with a spire and cross, red tile roofs, arched door.
+function drawChurch(g, z) {
+  const { x, y, w, h } = z, cx = x + w / 2;
+  softShadow(g, cx + 16, y + h + 4, w * 0.6, 20, 0.3);
+  // steps and a low platform
+  g.fillStyle = vgrad(g, y + h - 14, y + h, '#d9d4c6', '#a9a292'); rr(g, x - 6, y + h - 14, w + 12, 14, 4); g.fill();
+  for (let k = 0; k < 2; k++) { g.fillStyle = vgrad(g, y + h + k * 5, y + h + k * 5 + 6, '#e1dccd', '#aaa493'); rr(g, cx - 34 - k * 8, y + h + k * 5, 68 + k * 16, 6, 2); g.fill(); }
+  // nave walls with the two wings' sloping roofs
+  const wy = y + 70;
+  wallFill(g, x, wy, w, h - 84, '#f6f2e8', '#d8d0bc', 3);
+  g.fillStyle = hgrad(g, x, x + w, 'rgba(255,255,255,.18)', 'rgba(0,0,0,.14)'); g.fillRect(x, wy, w, h - 84);
+  for (const [a0, a1] of [[x - 10, cx - 36], [cx + 36, x + w + 10]]) {
+    roofTiles(g, a0, a1, a0 + (a0 < cx ? 10 : 0), a1 - (a0 < cx ? 0 : 10), wy + 4, wy - 22, '#b3502f', 10, 13);
+  }
+  // arched windows with coloured glass
+  for (const wx of [x + 26, x + w - 44]) {
+    g.fillStyle = '#6b6252'; rr(g, wx - 2, wy + 16, 22, 44, [11, 11, 0, 0]); g.fill();
+    g.fillStyle = vgrad(g, wy + 18, wy + 58, '#7fb6e6', '#d95b6c'); rr(g, wx, wy + 18, 18, 40, [9, 9, 0, 0]); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(wx + 9, wy + 18); g.lineTo(wx + 9, wy + 58); g.moveTo(wx, wy + 38); g.lineTo(wx + 18, wy + 38); g.stroke();
+  }
+  // the bell tower in the middle
+  const tx = cx - 34, tw = 68, ty = y - 4;
+  wallFill(g, tx, ty, tw, h - 6, '#faf6ec', '#d4cbb5', 3);
+  g.fillStyle = hgrad(g, tx, tx + tw, 'rgba(255,255,255,.2)', 'rgba(0,0,0,.16)'); g.fillRect(tx, ty, tw, h - 6);
+  g.fillStyle = '#e4dcc8'; g.fillRect(tx - 3, ty + 40, tw + 6, 5); g.fillRect(tx - 3, ty + 4, tw + 6, 5);
+  // belfry arch with a bell
+  g.fillStyle = '#2b2620'; rr(g, cx - 13, ty + 12, 26, 28, [13, 13, 0, 0]); g.fill();
+  g.fillStyle = '#c99a3a'; g.beginPath(); g.moveTo(cx - 8, ty + 36); g.quadraticCurveTo(cx - 9, ty + 22, cx, ty + 20); g.quadraticCurveTo(cx + 9, ty + 22, cx + 8, ty + 36); g.closePath(); g.fill();
+  // spire and cross
+  g.fillStyle = vgrad(g, ty - 46, ty + 4, '#c25a36', '#8e3a22'); g.beginPath(); g.moveTo(tx - 6, ty + 4); g.lineTo(cx, ty - 50); g.lineTo(tx + tw + 6, ty + 4); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.moveTo(cx, ty - 50); g.lineTo(tx + tw + 6, ty + 4); g.lineTo(cx, ty + 4); g.closePath(); g.fill();
+  g.fillStyle = '#f2efe6'; g.fillRect(cx - 1.6, ty - 80, 3.2, 32); g.fillRect(cx - 9, ty - 70, 18, 3.2);
+  // door and the round window above it
+  g.fillStyle = '#4a3322'; rr(g, cx - 17, wy + 40, 34, h - 84 - 40 + 0, [17, 17, 0, 0]); g.fill();
+  g.fillStyle = vgrad(g, wy + 44, y + h - 14, '#9a6b3e', '#6e4727'); rr(g, cx - 13, wy + 44, 26, h - 84 - 44, [13, 13, 0, 0]); g.fill();
+  g.strokeStyle = '#3b2616'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx, wy + 44); g.lineTo(cx, y + h - 14); g.stroke();
+  g.fillStyle = '#6b6252'; g.beginPath(); g.arc(cx, wy + 20, 12, 0, 7); g.fill();
+  g.fillStyle = '#7fb6e6'; g.beginPath(); g.arc(cx, wy + 20, 9, 0, 7); g.fill();
+  for (let k = 0; k < 4; k++) { g.fillStyle = ['#d95b6c', '#f2c14e', '#7fb6e6', '#8fd19e'][k]; g.beginPath(); g.moveTo(cx, wy + 20); g.arc(cx, wy + 20, 9, k * Math.PI / 2, (k + 1) * Math.PI / 2); g.fill(); }
+  // a lantern each side of the door
+  for (const lx of [cx - 30, cx + 30]) { g.fillStyle = '#3b3b44'; g.fillRect(lx - 1, wy + 36, 2, 10); g.fillStyle = '#ffd36b'; g.beginPath(); g.arc(lx, wy + 50, 3.4, 0, 7); g.fill(); }
+}
+
+// The churchyard: a low whitewashed wall with a gate toward the road, grass, a gravel path and the graves.
+function drawGraveyard(g) {
+  const { x, y, w, h } = GRAVEYARD, gx = x + w / 2;
+  softShadow(g, x + w / 2 + 8, y + h + 6, w * 0.52, 10, 0.2);
+  g.fillStyle = '#586b44'; rr(g, x - 4, y - 4, w + 8, h + 8, 8); g.fill();
+  g.fillStyle = vgrad(g, y, y + h, '#6f8553', '#5b7045'); rr(g, x, y, w, h, 6); g.fill();
+  for (let k = 0; k < 90; k++) { const q = hash01(k, 21), r = hash01(k, 22); g.fillStyle = r > 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.07)'; g.fillRect(x + 6 + q * (w - 12), y + 6 + r * (h - 12), 3, 2); }
+  // gravel path from the gate
+  g.fillStyle = '#b8ab8c'; g.fillRect(gx - 20, y + 30, 40, h - 30); g.fillStyle = 'rgba(255,255,255,.18)'; for (let k = 0; k < 24; k++) g.fillRect(gx - 18 + hash01(k, 23) * 36, y + 34 + hash01(k, 24) * (h - 40), 2, 2);
+  // the graves
+  for (const gr of GRAVES) {
+    g.save(); g.translate(gr.x, gr.y); g.rotate(gr.lean);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(2, 3, 11, 3.6, 0, 0, 7); g.fill();
+    g.fillStyle = '#7d8a5c'; rr(g, -9, -1, 18, 9, 3); g.fill(); // the mound
+    if (gr.kind === 0) { g.fillStyle = vgrad(g, -26, 0, '#efece2', '#b9b4a4'); g.fillRect(-2, -26, 4, 26); g.fillRect(-8, -20, 16, 4); }
+    else if (gr.kind === 1) { g.fillStyle = vgrad(g, -22, 0, '#d7d3c6', '#a09b8b'); rr(g, -7, -22, 14, 22, [7, 7, 1, 1]); g.fill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-3, -15, 6, 1.4); g.fillRect(-3, -11, 6, 1.4); }
+    else { g.fillStyle = vgrad(g, -8, 0, '#cfcabb', '#97927f'); rr(g, -11, -8, 22, 8, 2); g.fill(); g.fillStyle = '#efece2'; g.fillRect(-1, -14, 2, 6); g.fillRect(-4, -12, 8, 2); }
+    g.restore();
+  }
+  // the wall, with the gate gap on the road side and pillars either side of it
+  g.fillStyle = '#e9e3d2'; g.strokeStyle = '#a69f8a'; g.lineWidth = 1.4;
+  for (const [rx, ry, rw, rh] of [[x - 4, y - 4, w + 8, 7], [x - 4, y - 4, 7, h + 8], [x + w - 3, y - 4, 7, h + 8], [x - 4, y + h - 3, gx - 30 - x + 4, 7], [gx + 30, y + h - 3, x + w - gx - 30 + 4, 7]]) { rr(g, rx, ry, rw, rh, 2); g.fill(); g.stroke(); }
+  for (const px of [gx - 34, gx + 34]) { g.fillStyle = vgrad(g, y + h - 30, y + h + 4, '#f2eddd', '#bdb6a1'); rr(g, px - 6, y + h - 30, 12, 36, 2); g.fill(); g.fillStyle = '#c0b9a3'; rr(g, px - 8, y + h - 34, 16, 6, 2); g.fill(); }
 }
 
 // Football on the beach: a marked patch of sand with two goals.
@@ -2735,7 +3045,8 @@ function paintBottom(g, t, rng) {
   for (const h of POTHOLES) if (hit(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, t)) drawPothole(g, h);
   if (hit(WORKS[0].x - 60, WORKS[0].y - 60, 260, 160, t)) drawWorks(g);
   if (hit(PITCH.x - 10, PITCH.y - 10, PITCH.w + 20, PITCH.h + 20, t)) drawPitch(g);
-  if (hit(TEMPLE_GROUND.x - 20, TEMPLE_GROUND.y - 20, TEMPLE_GROUND.w + 40, TEMPLE_GROUND.h + 40, t)) drawTempleGround(g);
+  if (hit(GRAVEYARD.x - 20, GRAVEYARD.y - 20, GRAVEYARD.w + 40, GRAVEYARD.h + 50, t)) drawGraveyard(g);
+  if (hit(TEMPLE_GROUND.x - 20, TEMPLE_GROUND.y - 110, TEMPLE_GROUND.w + 40, TEMPLE_GROUND.h + 130, t)) drawTempleGround(g);
 
   // plaza
   if (hit(SPAWN.x - PLAZA_R - 10, SPAWN.y - PLAZA_R - 10, PLAZA_R * 2 + 20, PLAZA_R * 2 + 20, t)) {
@@ -2785,7 +3096,7 @@ function paintTop(g, t) {
   const D = getDecor();
   for (const l of D.lamps) if (hit(l.x - 30, l.y - 80, 60, 40, t)) drawLampHead(g, l);
   for (const a of ARCHES) if (hit(a.x - 60, a.y - 200, 120, 360, t)) drawArch(g, a);
-  if (hit(TEMPLE_GROUND.x - 40, TEMPLE_GROUND.y - 260, TEMPLE_GROUND.w + 80, 320, t)) drawTempleTop(g);
+  if (hit(TEMPLE_GROUND.x - 40, TEMPLE_GROUND.y - 260, TEMPLE_GROUND.w + 170, 340, t)) drawTempleTop(g);
   for (const tr of TREES) if (hit(tr.x - 80, tr.y - 140, 160, 150, t)) treeTop(g, tr);
 }
 
@@ -2854,6 +3165,7 @@ function blueprint() {
   for (const z of ZONES) { const b = zoneBox(z); add(z.id, z.small ? 'board' : z.kind, b.x, b.y, b.w, b.h); }
   SIGNS.forEach((s, i) => { const b = signBox(s); add('sign-' + (i + 1) + ' ' + s.lines[0], 'sign', b.x, b.y, b.w, b.h); });
   add('pitch', 'pitch', PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  add('graveyard', 'ground', GRAVEYARD.x - 8, GRAVEYARD.y - 8, GRAVEYARD.w + 16, GRAVEYARD.h + 16);
   add('temple-ground', 'ground', TEMPLE_GROUND.x, TEMPLE_GROUND.y, TEMPLE_GROUND.w, TEMPLE_GROUND.h);
   WORKS.forEach((w) => add('works-' + w.id, 'works', w.x - 14, w.y - 14, w.w + 28, w.h + 28));
   STALLS.forEach((s, i) => add('stall-' + i, 'stall', s.x - 5, s.y - 2, s.w + 10, s.h + 12));
@@ -3177,12 +3489,11 @@ const DEFAULT_INFO = {
 const LANDMARK_INFO = {
   mananchira: { tag: 'Mananchira Square', text: 'An artificial pond that was once the Zamorins’ private bath. Today it sits at the heart of a public square, with a musical fountain.' },
   smstreet: { tag: 'SM Street · Mittayi Theruvu', text: 'Sweet Meat Street starts at Mananchira Square. The halwa shops here trace back to chefs the Zamorin invited from Gujarat for a royal feast.', more: 'Halwa was once shipped from Beypore in uru boats to the Gulf.' },
+  church: { tag: 'Church and churchyard', text: 'A small parish church with a bell tower, and the churchyard beside it. Kozhikode has churches of several denominations; this one is our own drawing.', more: 'The story at the gate: on foggy or moonless nights, some say the churchyard is not empty. That is game folklore, not history.' },
   thali: { tag: 'Thali Temple', text: 'A 14th-century temple dedicated to Lord Shiva, in the middle of the city.' },
   mishkal: { tag: 'Kuttichira', text: 'Mishkal Mosque is also called the Kuttichira Mosque. It has a square tank, similar to those found at temples.' },
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
   tnt: { tag: 'Shawaya', text: 'T nd T is a red-fronted shawaya restaurant on Mavoor Road, with the grill turning in the window and tables out front.' },
-  football: { tag: 'Football in Kozhikode', text: 'Kozhikode is often called the second Mecca of football in India, after Kolkata. Seven-a-side football, known as Sevens, is the local favourite, played on beaches, fields and muddy grounds.', more: 'Open playing fields are getting scarcer as land is built over.' },
-  ulsavam: { tag: 'Temple festivals', text: 'Kerala temple festivals such as the Thrissur Pooram bring caparisoned elephants wearing golden nettipattam headdresses, the colourful umbrella exchange called kudamattam, and a melam of drums and cymbals.', more: 'Shinkari melam is a newer, livelier style of chenda drumming. Fireworks (vedikettu) close the night. Here a pooram-style procession gathers at Thali Temple every 15 minutes.' },
   foodstreet: { tag: 'Kozhikode food', text: 'The city is known for Mappila cooking, with Arab, Persian and Kerala roots.', items: [['Halwa', 'Made from flour, jaggery and coconut oil. Its story begins with chefs the Zamorin invited from Gujarat for a royal feast.'], ['Biryani', 'The Kozhikode style is cooked on dum and is often called kacchi biryani.'], ['Sulaimani', 'A spiced tea with cardamom, cinnamon and a few drops of lemon, served after a heavy meal.']] },
   kwa: { tag: 'Kerala Water Authority', text: 'A water main has burst under the road. A crew has dug a trench to reach the pipe, so mind the potholes and the water.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
@@ -3681,6 +3992,21 @@ function mountLobby(root, opts = {}) {
   const urlPooram = (qs.get('event') || '').includes('pooram');
   let forcePooram = urlPooram;
   const forceChase = (qs.get('event') || '').includes('chase');
+  // The pooram is held in fair weather and daylight: rain or night calls it off. If it is called off with the elephants already
+  // standing, they walk out; an admin or ?event=pooram override still forces it on.
+  function pooramNow() {
+    const base = pooramState(busNow(), forcePooram);
+    if (forcePooram) return base;
+    const cyc = Math.floor(busNow() / 1000 / POORAM.period);
+    if (S.poCyc !== cyc) { S.poCyc = cyc; S.poOff = null; }
+    if (!base.active) return base;
+    const h = hourNow(), wk = S.weather?.kind;
+    if (S.poOff == null && (wk === 'rain' || wk === 'storm' || h < 6 || h >= 18.5)) S.poOff = base.into;
+    if (S.poOff == null) return base;
+    if (S.poOff < POORAM.enter) return { ...base, active: false };
+    const into = Math.max(S.poOff, POORAM.duration - POORAM.enter) + (base.into - S.poOff);
+    return into >= POORAM.duration ? { ...base, active: false } : { ...base, into };
+  }
   const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
   const lights = [
     { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
@@ -3694,13 +4020,16 @@ function mountLobby(root, opts = {}) {
     skyHudAt = now;
     const w = S.weather, h = hourNow();
     if (S.joined) syncGear();
-    const ps = pooramState(busNow(), forcePooram);
+    const ps = pooramNow();
     $('[data-sky]').textContent = `${partOfDay(h)} · ${weatherLabel(w)}${w.temp != null ? ` · ${w.temp}°` : ''}${ps.active ? ' · Pooram at Thali' : ''}`;
     if (S.joined) eventWatch(ps);
   }
   // Short announcements when the pooram starts and when the ATM chase starts or ends.
   const seen = { pooram: false, soon: false, alarm: -9, over: -9 };
   function eventWatch(ps) {
+    const rawP = pooramState(busNow(), false);
+    if (rawP.active && !ps.active && !seen.post) { seen.post = true; toast('The pooram is called off for now: rain or night', 4200); }
+    if (!rawP.active) seen.post = false;
     if (ps.active && !seen.pooram) { seen.pooram = true; toast('The pooram has begun at Thali Temple', 4200); }
     if (!ps.active) { seen.pooram = false; if (ps.nextInMs < 60000 && !seen.soon) { seen.soon = true; toast('Pooram at Thali Temple in about a minute', 4200); } if (ps.nextInMs > 70000) seen.soon = false; }
     const a = S.chaseNow;
@@ -3766,7 +4095,7 @@ function mountLobby(root, opts = {}) {
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
     S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
-    if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
+    if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
   });
   setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
@@ -3804,7 +4133,7 @@ function mountLobby(root, opts = {}) {
     open() {
       S.connected = true;
       root.querySelector('[data-live]').classList.remove('off');
-      if (S.profile) transport.send({ t: 'hello', ...S.profile, device: deviceId() });
+      if (S.profile) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     },
     close() {
       S.connected = false;
@@ -3987,7 +4316,7 @@ function mountLobby(root, opts = {}) {
     getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null),
     setTime: (h) => { forcedTime = h === null ? null : h; },
   });
-  const SHOP_ZONES = ['chai', 'tnt', 'foodstreet', 'ulsavam'];
+  const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
   const stallZones = new Map();
   function stallZone(x, y) {
     const sh = shopAt(x, y);
@@ -4430,11 +4759,18 @@ function mountLobby(root, opts = {}) {
   }
   // ---------- timed events: the pooram at Thali Temple and the ATM robbery chase ----------
   const DRUM_LOOKS = [[2, 0, 0], [3, 3, 1], [1, 1, 3], [4, 4, 2], [2, 2, 0], [3, 0, 4], [1, 3, 1], [2, 4, 3]];
-  function drawDrummer(dir, i, t, moving) {
+  function drawDrummer(dir, i, t, moving, inst) {
     ctx.scale(0.9, 0.9);
     drawCharacter(ctx, 0, 0, DRUM_LOOKS[i % 8], '#f4f4ee', dir > 0 ? 0 : Math.PI, moving, t, i * 1.3, false);
     ctx.fillStyle = '#d92d20'; ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-2, -26); ctx.lineTo(8, -6); ctx.lineTo(2, -6); ctx.closePath(); ctx.fill();
     ctx.scale(dir, 1);
+    if (inst === 'kombu') {
+      // a curved brass horn, raised and blown in phrases
+      const up = Math.max(0, Math.sin(t * 0.9 + i)) * 6;
+      ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(6, -22); ctx.quadraticCurveTo(30, -26 - up, 32, -46 - up); ctx.stroke();
+      ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(32, -47 - up, 5, 0, 7); ctx.fill();
+      return;
+    }
     const hit = Math.sin(t * 18 + i * 1.7) * 0.5 + 0.5; // the sticks keep the beat
     ctx.fillStyle = '#7a4a24'; rr(ctx, 6, -12, 22, 12, 4); ctx.fill(); ctx.fillStyle = '#f1e2c4'; ctx.beginPath(); ctx.ellipse(28, -6, 3, 6, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#e8c070'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(26, -14 - hit * 8); ctx.stroke();
@@ -4450,19 +4786,27 @@ function mountLobby(root, opts = {}) {
   }
   function pushEvents(all, t, view) {
     const inView = (x, y, m = 220) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m * 0.6;
-    const ps = pooramState(busNow(), forcePooram);
+    const ps = pooramNow();
     if (ps.active) {
       for (const m of POORAM_CAST) {
         const pos = pooramAt(ps.into, m);
         if (!inView(pos.x, pos.y)) continue;
         all.push({ rx: pos.x, ry: pos.y + (m.kind === 'elephant' ? 2 : 0), draw: (tt) => {
           ctx.save(); ctx.translate(pos.x, pos.y);
-          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); drawElephant(ctx, tt, { k: m.k, moving: pos.moving }); }
-          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving);
+          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); const bt = busNow() / 1000; drawElephant(ctx, tt, { k: m.k, moving: pos.moving, kuda: bt % 20 >= 12 && !pos.moving, kt: bt }); }
+          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving, m.inst);
           else drawFlagBearer(pos.dir, m.k, tt);
           ctx.restore();
         } });
       }
+    }
+    // PWD road works on the bus route: the crew comes, digs or patches, and goes; buses wait for them to finish
+    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: qs.get('work') === 'patch' ? 'patch' : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch shows one for testing
+    for (const w of works) {
+      if (!inView(w.x, w.y, 260)) continue;
+      const tn = busNow() / 1000, fade = Math.max(0, Math.min(1, (tn - (w.w0 - 8)) / 5, (w.w1 + 8 - tn) / 5));
+      all.push({ rx: w.x, ry: view.y0 + 0.5, draw: (tt) => drawRoadworkGround(ctx, tt, w, fade) }); // on the road, so under everything else
+      all.push({ rx: w.x, ry: w.y + 20, draw: (tt) => drawRoadworkProps(ctx, tt, w, fade) });
     }
     // the ATM chase
     const cs = chaseState(busNow()), ct = forceChase ? (busNow() / 1000) % 45 : cs.t;
@@ -4472,30 +4816,124 @@ function mountLobby(root, opts = {}) {
     S.chaseNow = a.phase === 'idle' ? null : a;
     if (a.phase === 'idle') return;
     const flash = Math.floor(t * 4) % 2;
+    const angs = (S.angs ||= new Map());
+    // vehicles turn toward where the road goes, easing round the corners
+    const turn = (key, target) => {
+      const prev = angs.get(key);
+      if (!prev) { angs.set(key, { a: target, t }); return target; }
+      let d = target - prev.a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      prev.a += d * Math.min(1, (t - prev.t) * 7); prev.t = t; return prev.a;
+    };
     const person = (pos, look, col, moving, extra) => {
       if (!inView(pos.x, pos.y)) return;
       all.push({ rx: pos.x, ry: pos.y, draw: (tt) => { ctx.save(); ctx.translate(pos.x, pos.y); ctx.scale(0.92, 0.92); drawCharacter(ctx, 0, 0, look, col, pos.dir > 0 ? 0 : Math.PI, moving, tt, 3.1, false); if (extra) extra(); ctx.restore(); } });
     };
-    person(a.thief, [2, 0, 3], '#2b2b33', a.state === 'run', () => {
-      ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('₹', 15, -1);
+    const th = a.thief, riding = a.state === 'run' || a.phase === 'alarm';
+    if (inView(th.x, th.y)) {
+      if (riding) {
+        all.push({ rx: th.x, ry: th.y, draw: (tt) => { ctx.save(); ctx.translate(th.x, th.y - 6); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0), moving: a.phase === 'run', bag: true }); ctx.restore(); } });
+      } else {
+        // caught: off the bike, which lies where he left it, with the bag in his hand
+        all.push({ rx: th.x - 30, ry: th.y - 4, draw: (tt) => { ctx.save(); ctx.translate(th.x - 30, th.y - 4); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0) + 0.5, rider: false }); ctx.restore(); } });
+        person(th, [2, 0, 3], '#2b2b33', false, () => {
+          ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('\u20b9', 15, -1);
+        });
+      }
+    }
+    a.police.forEach((p, i) => {
+      if (!inView(p.x, p.y)) return;
+      all.push({ rx: p.x, ry: p.y, draw: (tt) => { ctx.save(); ctx.translate(p.x, p.y - 4); drawJeepTop(ctx, tt, { ang: turn('jeep' + i, p.ang ?? 0), moving: a.phase !== 'held', flash: (flash + i) % 2 === 0 }); ctx.restore(); } });
     });
-    a.police.forEach((p, i) => person(p, [1, 4, 0], '#b8a15a', a.phase !== 'held', () => {
-      ctx.fillStyle = (flash + i) % 2 ? '#ef4444' : '#3b82f6'; ctx.beginPath(); ctx.arc(0, -50, 4, 0, 7); ctx.fill();
-      ctx.fillStyle = (flash + i) % 2 ? 'rgba(239,68,68,.3)' : 'rgba(59,130,246,.3)'; ctx.beginPath(); ctx.arc(0, -50, 11, 0, 7); ctx.fill();
-    }));
+  }
+  // ---------- the churchyard: drifting mist, candle flames and now and then a ghost ----------
+  const GHOST_LINES = ['A cold breeze moves through the graves', 'Something pale drifts between the stones', 'A faint bell, from a church with no bell-ringer', 'The candle flames all lean the same way'];
+  function drawGhost(g, t) {
+    const x = g.x + Math.sin(g.p * 4 + g.seed * 6) * 26, y = g.y - 8 - g.p * 64 + Math.sin(t * 1.6 + g.seed * 6) * 4;
+    const bias = S.ghostBias || 0, fade = Math.pow(Math.sin(Math.PI * g.p), 0.8), flick = Math.sin(t * 13 + g.seed * 40) > 0.88 ? 0.3 : 1;
+    const a = Math.min(0.85, (0.3 + 0.55 * bias) * fade * flick);
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a;
+    const halo = ctx.createRadialGradient(0, -20, 2, 0, -20, 30); halo.addColorStop(0, 'rgba(190,220,255,.4)'); halo.addColorStop(1, 'rgba(190,220,255,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -20, 30, 0, 7); ctx.fill();
+    // the classic ghost: a rounded head, a sheet that flares and ends in a wavy hem, two black oval eyes and an "oooh" mouth.
+    // three variants: plain, a small one with its arms up, and a tall wobbly one with a wide-open mouth.
+    const sc = g.kind === 1 ? 0.62 : g.kind === 2 ? 0.88 : 0.76, /* about the size of the characters */ tilt = Math.sin(t * 1.3 + g.seed * 9) * 0.07;
+    ctx.scale(sc, sc * (g.kind === 2 ? 1.08 : 1)); ctx.rotate(tilt);
+    const hw = 17, top = -52, hem = 4, wave = (k) => Math.sin(t * 4 + k * 1.7 + g.seed * 6) * 2.2;
+    const body = () => {
+      ctx.beginPath(); ctx.moveTo(-hw, hem);
+      ctx.bezierCurveTo(-hw - 3, top + 14, -hw + 2, top, 0, top); ctx.bezierCurveTo(hw - 2, top, hw + 3, top + 14, hw, hem);
+      const n = 5, w = (2 * hw) / n;
+      for (let k = 0; k < n; k++) { const x1 = hw - (k + 1) * w, xm = hw - (k + 0.5) * w; ctx.quadraticCurveTo(xm, hem + 9 + wave(k), x1, hem + (k % 2 ? 1 : -1) * 1.5); }
+      ctx.closePath();
+    };
+    // arms: stubby rounded sleeves of the sheet, hanging, or raised for a "boo"
+    const arm = (side) => {
+      ctx.save(); ctx.translate(side * (hw - 2), top + 26); ctx.rotate(side * (g.kind === 1 ? -2.3 : -0.55 + Math.sin(t * 2 + side) * 0.25));
+      ctx.beginPath(); ctx.ellipse(0, 9, 6, 13, 0, 0, 7); ctx.fill(); ctx.restore();
+    };
+    ctx.fillStyle = 'rgba(244,250,255,.96)'; arm(-1); arm(1); body(); ctx.fill();
+    const sh = ctx.createLinearGradient(-hw, 0, hw, 0); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(1, 'rgba(120,160,210,.35)');
+    ctx.fillStyle = sh; body(); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,220,255,.8)'; ctx.lineWidth = 1.4; body(); ctx.stroke();
+    // face
+    ctx.fillStyle = 'rgba(12,14,28,.92)';
+    ctx.beginPath(); ctx.ellipse(-6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.ellipse(6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.fill();
+    const mo = g.kind === 2 ? 8.5 : 5.5 + Math.sin(t * 3 + g.seed * 5) * 1.2;
+    ctx.beginPath(); ctx.ellipse(0, top + 33, 4.2, mo, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-7.4, top + 18, 1, 1.6, 0, 0, 7); ctx.ellipse(5.6, top + 18, 1, 1.6, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function drawGraveyardLife(t, view) {
+    const G = GRAVEYARD;
+    if (G.x > view.x1 + 260 || G.x + G.w < view.x0 - 260 || G.y > view.y1 + 260 || G.y + G.h < view.y0 - 260) return;
+    const wk = S.weather?.kind, dk = S.dark || 0;
+    const bias = qs.has('ghost') ? 1 : Math.min(1, dk + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
+    S.ghostBias = bias;
+    ctx.save();
+    // mist lying low over the graves
+    const mist = 0.07 + 0.3 * bias;
+    for (let k = 0; k < 9; k++) {
+      const px = G.x - 50 + ((k * 83 + t * (5 + (k % 3) * 3)) % (G.w + 100)), py = G.y + 30 + ((k * 37) % (G.h - 40)) + Math.sin(t * 0.4 + k) * 6;
+      ctx.save(); ctx.translate(px, py); ctx.scale(1, 0.26);
+      const m = ctx.createRadialGradient(0, 0, 4, 0, 0, 74); const q = mist * (0.55 + 0.45 * Math.sin(t * 0.3 + k * 1.7));
+      m.addColorStop(0, `rgba(225,238,248,${q})`); m.addColorStop(1, 'rgba(225,238,248,0)');
+      ctx.fillStyle = m; ctx.beginPath(); ctx.arc(0, 0, 74, 0, 7); ctx.fill(); ctx.restore();
+    }
+    // candles left on a few graves
+    for (let i = 0; i < GRAVES.length; i += 5) {
+      const gr = GRAVES[i], fl = 0.7 + 0.3 * Math.sin(t * 9 + i * 3) + (Math.sin(t * 23 + i) > 0.9 ? -0.3 : 0);
+      ctx.fillStyle = '#f1e7c9'; ctx.fillRect(gr.x + 9, gr.y - 1, 3, 6);
+      ctx.fillStyle = `rgba(255,190,80,${0.55 + 0.35 * fl})`; ctx.beginPath(); ctx.ellipse(gr.x + 10.5, gr.y - 4, 2, 3.4 * fl, 0, 0, 7); ctx.fill();
+      const gl = ctx.createRadialGradient(gr.x + 10, gr.y - 3, 1, gr.x + 10, gr.y - 3, 22 + 14 * bias); gl.addColorStop(0, `rgba(255,190,90,${0.22 + 0.3 * bias})`); gl.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(gr.x + 10, gr.y - 3, 22 + 14 * bias, 0, 7); ctx.fill();
+    }
+    // the ghosts, if any are about
+    const me = S.me;
+    for (const gh of ghostsAt(busNow(), bias)) {
+      drawGhost(gh, t);
+      if (me && !S.ghostSeen?.has(gh.id) && Math.hypot(me.x - gh.x, me.y - gh.y) < 420) {
+        (S.ghostSeen ||= new Set()).add(gh.id);
+        toast(GHOST_LINES[Math.floor(hash01(gh.id, 31) * GHOST_LINES.length)], 3400);
+      }
+    }
+    // a faint chill over the whole yard when someone walks in at night
+    if (me && bias > 0.5 && me.x > G.x && me.x < G.x + G.w && me.y > G.y && me.y < G.y + G.h + 30) {
+      ctx.fillStyle = `rgba(120,160,230,${0.07 * bias})`; ctx.fillRect(G.x - 40, G.y - 40, G.w + 80, G.h + 100);
+    }
+    ctx.restore();
   }
   // bunting over the temple road while the pooram is on, and the ATM alarm light
   function drawFestival(t, view) {
-    if (pooramState(busNow(), forcePooram).active && view.x1 > 2500 && view.x0 < 3620 && view.y1 > 2600 && view.y0 < 2900) {
+    if (pooramNow().active && view.x1 > 2540 && view.x0 < 3380 && view.y1 > 2600 && view.y0 < 2900) {
       const cols = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#f97316'];
-      for (const gy of [2650]) {
+      for (const gy of [2644]) {
         ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.4;
-        for (let x = 2600; x < 3560; x += 116) {
-          const mx = x + 58;
-          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 116, gy); ctx.stroke();
-          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 116 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 116 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
+        for (let x = 2574; x < 3344; x += 110) {
+          const mx = x + 55;
+          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 110, gy); ctx.stroke();
+          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 110 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 110 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
         }
-        ctx.fillStyle = '#6a4a1a'; for (const px of [2600, 3564]) ctx.fillRect(px - 2, gy - 6, 4, 30);
+        ctx.fillStyle = '#6a4a1a'; for (const px of [2574, 3344]) ctx.fillRect(px - 2, gy - 6, 4, 30);
       }
     }
     const a = S.chaseNow;
@@ -4767,13 +5205,14 @@ function mountLobby(root, opts = {}) {
     all.sort((a, b) => a.ry - b.ry);
     for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else if (p.draw) p.draw(t); else drawAvatar(p, t, p === S.me); }
     drawFestival(t, view);
+    drawGraveyardLife(t, view);
     world.top(ctx, view);
     // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
     const dark = S.dark;
     drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
     nightFx(ctx, dark, t, view, lights);
     fireflies(ctx, t, dark, view, TREES, S.weather);
-    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramState(busNow(), forcePooram).active, dark, 2860, 2600);
+    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramNow().active, dark, 2860, 2600);
     lastFw = t;
     if (bp) drawBlueprint(ctx, view, bp);
     weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);

@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, WORKS, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -314,7 +314,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
 }
 // pooram: every 15 minutes, 5 minutes long, three elephants, everyone walks the temple road
 {
-  assert.equal(POORAM_CAST.filter((m) => m.kind === 'elephant').length, 3, 'three elephants');
+  assert(POORAM_CAST.filter((m) => m.kind === 'elephant').length >= 3, 'at least three elephants');
   assert(POORAM_CAST.filter((m) => m.kind === 'drummer').length >= 8, 'a melam of drummers');
   const t0 = 1_000_000 * 900 * 1000; // a moment at the start of a cycle
   assert(pooramState(t0 + 10_000).active && !pooramState(t0 + 400_000).active, 'on for 5 minutes of every 15');
@@ -329,12 +329,12 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   const stand = POORAM_CAST.map((m) => ({ m, q: pooramAt(150, m) }));
   for (const a of stand) { assert(!a.q.moving, 'everyone is in place in the middle of the pooram'); assert(a.q.dir === a.m.dir, 'facing as arranged'); }
   const el = stand.filter((a) => a.m.kind === 'elephant').map((a) => a.q.x).sort((x, y) => x - y);
-  for (let i = 1; i < el.length; i++) assert(el[i] - el[i - 1] >= 230, 'elephants stand at least 230 px apart, not on top of each other');
-  assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length === 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length === 1, 'two elephants face the third');
+  for (let i = 1; i < el.length; i++) assert(el[i] - el[i - 1] >= 95, 'elephants in a line stand at least 95 px apart, not on top of each other');
+  assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length >= 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length >= 2, 'two teams face each other');
   assert(pooramAt(2, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 2, POORAM_CAST[2]).moving, 'they walk in and out');
   // the drummers stand between the facing elephants
-  const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = stand.find((a) => a.m.kind === 'elephant' && a.m.dir === -1).q.x;
-  for (const d of stand.filter((a) => a.m.kind === 'drummer')) assert(d.q.x > e2 + 100 && d.q.x < e3 - 100, 'the melam is between the elephants');
+  const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = Math.min(...stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).map((a) => a.q.x));
+  for (const d of stand.filter((a) => a.m.kind === 'drummer')) assert(d.q.x > e2 + 80 && d.q.x < e3 - 80, 'the melam is between the elephants');
 }
 // the ATM chase: one event every 5 minutes, the thief ends on the road, only the first catcher is paid
 {
@@ -437,5 +437,38 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   for (let i = 0; i < 7; i++) room.handle(z, { t: 'admin', a: 'auth', token: 'guess' + i });
   room.handle(z, { t: 'admin', a: 'auth', token: 'sesame' }); await flush();
   assert(!room.players.get(z).admin, 'too many tries are refused');
+}
+// PWD road works on the bus route: the same everywhere, buses wait for them and never jump
+{
+  const ws = []; for (let n = 2000; n < 2080; n++) { const w = roadworkSlot(n); if (w) ws.push(w); }
+  assert(ws.length > 20, 'works turn up regularly');
+  for (const w of ws) { const d = w.w1 - w.w0; assert(d >= ROADWORK.minDur - 0.01 && d <= ROADWORK.maxDur + 0.01, 'a work lasts 30-70 s'); assert.deepEqual(roadworkSlot(w.n), w, 'the same work for everyone'); }
+  assert(activeRoadworks(((ws[0].w0 + 1) * 1000)).some((w) => w.n === ws[0].n), 'a work is on while its crew is there');
+  assert(!activeRoadworks(((ws[0].w1 + 60) * 1000)).some((w) => w.n === ws[0].n), 'and gone afterwards');
+  let held = null;
+  for (const w of ws) for (let b = 0; b < BUS.count && !held; b++) for (let ms = w.w0 * 1000; ms < (w.w1 + 90) * 1000; ms += 500) { const st = busState(ms, b); if (st.state === 'hold') { held = { w, b, ms, st }; break; } }
+  assert(held, 'a bus is held up by works');
+  const dist = Math.hypot(held.st.x - held.w.x, held.st.y - held.w.y);
+  assert(dist > ROADWORK.gap - 25 && dist < ROADWORK.gap + 25, 'it waits short of the barricade, not in the middle of the works');
+  // never held for longer than the layover can take up, and never jumping about
+  let maxJump = 0, holds = 0;
+  for (let b = 0; b < BUS.count; b++) {
+    let prev = busState(2000 * 300 * 1000, b);
+    for (let t = 2000 * 300 + 1; t < 2000 * 300 + 4000; t++) {
+      const st = busState(t * 1000, b);
+      maxJump = Math.max(maxJump, Math.hypot(st.x - prev.x, st.y - prev.y)); if (st.state === 'hold') holds++;
+      prev = st;
+    }
+  }
+  assert(holds > 0, 'buses were held in that hour');
+  assert(maxJump <= BUS.speed * 1.2, 'buses never jump: the biggest step in a second was ' + Math.round(maxJump) + ' px');
+}
+// the churchyard ghost: the same for everyone, comes out of a grave, rarer by day
+{
+  const now = 5_000_000_000; let night = 0, day = 0;
+  for (let s = 0; s < 7200; s += 3) { if (ghostsAt(now + s * 1000, 1).length) night++; if (ghostsAt(now + s * 1000, 0).length) day++; }
+  assert(night > day * 2 && night > 100, 'ghosts are much more likely at night');
+  for (let s = 0; s < 7200; s += 7) for (const g of ghostsAt(now + s * 1000, 1)) assert(g.p >= 0 && g.p <= 1 && GRAVES.some((q) => q.x === g.x && q.y === g.y), 'a ghost rises from a grave');
+  assert(GRAVES.length > 10 && GRAVES.every((q) => q.x > GRAVEYARD.x && q.x < GRAVEYARD.x + GRAVEYARD.w && q.y > GRAVEYARD.y && q.y < GRAVEYARD.y + GRAVEYARD.h), 'graves lie inside the churchyard wall');
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');

@@ -29,7 +29,7 @@ const CSS = `
 `;
 
 export function createAdmin({ root, send, zones, getTime, setTime }) {
-  let el = null, st = { pooram: false, double: false }, data = { players: [], audit: [] }, authed = false, note = '';
+  let opening = false, el = null, st = { pooram: false, double: false }, data = { players: [], audit: [] }, authed = false, note = '';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(POS_KEY)) || {}; } catch { return {}; } })();
   const pos = { x: saved.x ?? 12, y: saved.y ?? 150, min: !!saved.min };
   const persist = () => { try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch {} };
@@ -108,11 +108,11 @@ export function createAdmin({ root, send, zones, getTime, setTime }) {
 
   return {
     // chat command: "/pointbreak" or "/pointbreak <token>"
-    command(token) { send({ t: 'admin', a: 'auth', token: token || undefined }); },
+    command(token) { opening = true; send({ t: 'admin', a: 'auth', token: token || undefined }); },
     handle(m) {
       if (m.st) st = m.st;
-      if (m.ok === true) { authed = true; note = ''; render(); return; }
-      if (m.ok === false) { authed = false; note = m.note || (m.wait ? 'Too many tries. Wait a minute' : m.need ? 'Enter the token' : ''); render(); return; }
+      if (m.ok === true) { authed = true; note = ''; if (opening) { pos.min = false; persist(); } opening = false; render(); if (el) place(); return; }
+      if (m.ok === false) { opening = false; authed = false; note = m.note || (m.wait ? 'Too many tries. Wait a minute' : m.need ? 'Enter the token' : ''); render(); return; }
       if (m.players) data = { players: m.players, audit: m.audit || [] };
       if (m.note) note = m.note;
       if (authed && el) render();
