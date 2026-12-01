@@ -1,6 +1,6 @@
 # amegh.me game: Live Lobby (`apps/game`)
 
-A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and colour, walk around a small Kerala-themed map, see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
+A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No custom domain yet: it runs on `amegh-lobby.<account>.workers.dev` and is not linked from the site. Visitors pick a name and colour, walk around a large Kerala-themed map (6000 x 4000, eight districts), see everyone else who is there right now, chat, emote, race for coins and sign a guestbook. Each building is one of the projects and opens its case study on amegh.me.
 
 One Worker does everything: it serves the game page (static assets from `dist/`) and runs the multiplayer server on `/lobby/*` (one Durable Object holds the whole room).
 
@@ -8,6 +8,7 @@ One Worker does everything: it serves the game page (static assets from `dist/`)
 index.html               page shell
 src/main.js              mounts the game; same-origin wss://<host>/lobby/ws in production
 src/lobby/room-core.js   world layout + authoritative room logic (shared by client and Worker)
+src/lobby/world-paint.js  paints the world in 512px tiles on demand (buildings, trees, water)
 src/lobby/lobby-client.js canvas game client (no dependencies)
 worker/index.js          Worker + Durable Object (the multiplayer server)
 public/                  favicon, robots.txt, 404.html
@@ -52,16 +53,22 @@ To give it a subdomain later, add `"routes": [{ "pattern": "lobby.amegh.me", "cu
 
 ## Controls
 
-WASD / arrows to move, or click / tap to walk there · **E** interacts · **Enter** to chat · **1–6** emotes · **Esc** closes panels. The minimap is clickable.
+WASD / arrows to move, or click / tap to walk there · **E** or **Enter** uses whatever you stand near · **Enter** (when nothing is near) or **T** to chat · **1–6** emotes · **+ / −** or the mouse wheel to zoom · **Esc** closes panels. The minimap is clickable and starts under fog: areas you walk near are revealed and remembered in your browser.
+
+## The map
+
+Eight districts: Town square (spawn), Work street, Tea hills, Project lane, Paddy fields, Market, Backwaters and Beach. Signposts mark the junctions. Each district has an auto-rickshaw stand: press **E** at one to ride to any other (2.5 s cooldown, checked by the server).
 
 ## Editing content
 
 - Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
-- Map layout (buildings, roads, lake): `ZONES`, `PATHS` and `LAKE` in `src/lobby/room-core.js`. Collision is derived from these, so the server stays in sync.
-- Adding a project: add a zone with `kind: 'project'` plus a matching `DEFAULT_INFO` entry.
+- Map layout (buildings, roads, water, bridges, paddy, stalls, districts): `ZONES`, `PATHS`, `WATER`, `BRIDGES`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
+- Building art: one drawing function per project in `src/lobby/world-paint.js` (`BUILDERS`).
+- Adding a project: add a zone with `kind: 'project'`, a builder in `BUILDERS` and a matching `DEFAULT_INFO` entry.
 
 ## Safety built in
 
+- Position updates use an area of interest: you receive every move of players within about one screen and a once-a-second update for the rest (the minimap).
 - Server checks every move (speed budget + collision), so teleport/speed hacks get snapped back.
 - Coin pickups are verified by distance on the server.
 - Rate limits: chat (0.7 s), emotes, guestbook (1 per minute), and a 60 messages/second flood kick.

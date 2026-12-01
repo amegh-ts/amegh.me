@@ -3,39 +3,108 @@
 // Holds the world layout (so client prediction and server checks agree)
 // and the authoritative room logic (players, chat, coins, guestbook, scores).
 
-export const WORLD = { w: 2400, h: 1500 };
-export const SPAWN = { x: 1200, y: 760 };
+export const WORLD = { w: 6000, h: 4000 };
+export const SPAWN = { x: 3000, y: 1900 };
 export const PLAYER_R = 16;
 export const COIN_R = 11;
 export const SPEED = 230; // px per second
-export const MAX_COINS = 14;
+export const MAX_COINS = 40;
 export const COLORS = ['#f97316', '#22c55e', '#3b82f6', '#e11d48', '#a855f7', '#eab308', '#14b8a6', '#f1f5f9'];
 export const EMOTES = ['👋', '😂', '🔥', '❤️', '👏', '🤯'];
+// Area of interest: players further than this (half width / half height) get position updates once a second.
+export const AOI = { x: 2000, y: 1300 };
+
+// Named areas. The first one that contains a point wins.
+export const DISTRICTS = [
+  { id: 'square', name: 'Town square', blurb: 'Chai, scores and the guestbook', x: 2300, y: 1400, w: 1400, h: 1300 },
+  { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 0, y: 0, w: 2300, h: 1400 },
+  { id: 'tea', name: 'Tea hills', blurb: 'Quiet rows and a view over the town', x: 2300, y: 0, w: 1400, h: 1400 },
+  { id: 'projects', name: 'Project lane', blurb: 'Things built after hours', x: 3700, y: 0, w: 2300, h: 1400 },
+  { id: 'paddy', name: 'Paddy fields', blurb: 'Green plots on both sides of the road', x: 0, y: 1400, w: 2300, h: 1300 },
+  { id: 'market', name: 'Market', blurb: 'Stalls along the east road', x: 3700, y: 1400, w: 2300, h: 1300 },
+  { id: 'backwaters', name: 'Backwaters', blurb: 'Lake, houseboat and a long bridge', x: 0, y: 2700, w: 3000, h: 1300 },
+  { id: 'beach', name: 'Beach', blurb: 'Sand, fishing boats and a pier', x: 3000, y: 2700, w: 3000, h: 1300 },
+];
+
+const project = (id, label, accent, x, y) => ({ id, kind: 'project', label, accent, x, y, w: 340, h: 220, door: [x + 170, y + 250] });
+// Auto-rickshaw stand: x/y is the centre of the rickshaw, the door is just below it.
+const stand = (district, x, y) => ({
+  id: 'stand-' + district, kind: 'stand', district, label: DISTRICTS.find((d) => d.id === district).name,
+  accent: '#facc15', x: x - 36, y: y - 22, w: 72, h: 44, door: [x, y + 58],
+});
 
 // Interactive places. x/y/w/h is the solid footprint, door is where you stand to interact.
 export const ZONES = [
-  { id: 'oppam', kind: 'project', label: 'Oppam', accent: '#8b5cf6', x: 200, y: 160, w: 340, h: 220, door: [370, 410] },
-  { id: 'club-travalet', kind: 'project', label: 'Club Travalet', accent: '#0ea5e9', x: 1860, y: 160, w: 340, h: 220, door: [2030, 410] },
-  { id: 'finance-app', kind: 'project', label: 'Finance App', accent: '#22c55e', x: 200, y: 820, w: 340, h: 220, door: [370, 1070] },
-  { id: 'unitide', kind: 'project', label: 'UniTide', accent: '#f59e0b', x: 1860, y: 820, w: 340, h: 220, door: [2030, 1070] },
-  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 960, y: 100, w: 480, h: 74, door: [1200, 210] },
-  { id: 'chai', kind: 'about', label: 'Chai Kada', accent: '#f97316', x: 1420, y: 690, w: 140, h: 80, door: [1490, 805] },
-  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 840, y: 690, w: 120, h: 80, door: [900, 805] },
+  project('oppam', 'Oppam', '#8b5cf6', 700, 500),
+  project('club-travalet', 'Club Travalet', '#0ea5e9', 1600, 500),
+  project('finance-app', 'Finance App', '#22c55e', 4000, 500),
+  project('unitide', 'UniTide', '#f59e0b', 4900, 500),
+  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 2400, y: 1560, w: 480, h: 74, door: [2640, 1680] },
+  { id: 'chai', kind: 'about', label: 'Chai Kada', accent: '#f97316', x: 3420, y: 1720, w: 140, h: 80, door: [3490, 1840] },
+  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 2480, y: 2040, w: 120, h: 80, door: [2540, 2160] },
+  stand('square', 3260, 2010),
+  stand('work', 1320, 960),
+  stand('tea', 3140, 960),
+  stand('projects', 4600, 960),
+  stand('paddy', 1100, 2010),
+  stand('market', 5500, 2010),
+  stand('backwaters', 1760, 2830),
+  stand('beach', 4700, 3330),
 ];
-export const ZONE_RADIUS = 80;
+export const STANDS = ZONES.filter((z) => z.kind === 'stand');
+export const ZONE_RADIUS = 70;
+export const TRAVEL_COOLDOWN = 2500;
 
-export const LAKE = { x: 820, y: 1170, w: 760, h: 270 };
-export const PLAZA_R = 150;
+export const PLAZA_R = 170;
+export const VIEWPOINT = { x: 3000, y: 300, r: 110 };
+
+// Water is solid except where a bridge or pier crosses it.
+export const WATER = [
+  { id: 'lake', x: 500, y: 2950, w: 2200, h: 750, r: 110 },
+  { id: 'sea', x: 3100, y: 3650, w: 3000, h: 500, r: 200 },
+];
+export const BRIDGES = [
+  { x: 1570, y: 2900, w: 60, h: 860 },
+  { x: 4470, y: 3600, w: 60, h: 300 },
+];
+export const SAND = { x: 2950, y: 3230, w: 3150, h: 900, r: 220 };
 
 // Road segments [x1, y1, x2, y2]
 export const PATHS = [
-  [370, 440, 2030, 440],
-  [370, 1100, 2030, 1100],
-  [1200, 180, 1200, 1170],
-  [370, 400, 370, 440],
-  [2030, 400, 2030, 440],
-  [370, 1060, 370, 1100],
-  [2030, 1060, 2030, 1100],
+  [870, 850, 5070, 850], // north road
+  [870, 740, 870, 850], [1770, 740, 1770, 850], [4170, 740, 4170, 850], [5070, 740, 5070, 850],
+  [3000, 300, 3000, 2750], // main north-south road
+  [400, 1900, 5700, 1900], // east-west road
+  [800, 2750, 5400, 2750], // south road
+  [1600, 2750, 1600, 3880], // bridge over the lake
+  [4500, 2750, 4500, 3900], // pier
+];
+
+// Paddy plots (walkable, no trees).
+export const PADDY = (() => {
+  const out = [];
+  for (const y of [1460, 1660, 2090, 2290, 2490]) {
+    for (let i = 0; i < 7; i++) out.push({ x: 160 + i * 300, y, w: 250, h: 170 });
+  }
+  return out;
+})();
+
+// Market stalls (solid), two rows along the east road.
+export const STALLS = (() => {
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    out.push({ x: 3900 + i * 180, y: 1740, w: 110, h: 60, i });
+    out.push({ x: 3900 + i * 180, y: 2000, w: 110, h: 60, i: i + 8 });
+  }
+  return out;
+})();
+
+// Decoration only (not solid).
+export const BOATS = [{ x: 3560, y: 3470, a: -0.25 }, { x: 5160, y: 3520, a: 0.18 }, { x: 5700, y: 3430, a: -0.1 }];
+export const SIGNS = [
+  { x: 3080, y: 780, lines: ['↑ Viewpoint', '← Work street', '→ Project lane'] },
+  { x: 3110, y: 1800, lines: ['↑ Tea hills', '← Paddy fields', '→ Market'] },
+  { x: 3080, y: 2690, lines: ['← Backwaters', '→ Beach', '↑ Town square'] },
 ];
 
 function mulberry32(a) {
@@ -58,33 +127,88 @@ function nearRect(x, y, r, m) {
   return x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
 }
 
-// Coconut palms, generated the same way on client and server.
+export function districtAt(x, y) {
+  return DISTRICTS.find((d) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) || null;
+}
+
+// Trees, generated the same way on client and server. Kind depends on the district.
+const TREE_DENSITY = { square: 0.2, work: 0.6, tea: 0.05, projects: 0.6, paddy: 0.22, market: 0.45, backwaters: 1, beach: 0.18 };
+const TREE_FOOT = { palm: [18, 14], banana: [16, 12], mango: [22, 16] };
 export const TREES = (() => {
   const rng = mulberry32(20261201);
   const out = [];
-  for (let i = 0; i < 900 && out.length < 46; i++) {
+  const cells = new Map();
+  const C = 100;
+  const tooClose = (x, y) => {
+    const cx = Math.floor(x / C), cy = Math.floor(y / C);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) {
+      for (const t of cells.get(i + ',' + j) || []) if (Math.hypot(t.x - x, t.y - y) < 95) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < 30000 && out.length < 480; i++) {
     const x = 50 + rng() * (WORLD.w - 100);
     const y = 90 + rng() * (WORLD.h - 130);
+    const roll = rng(), kindRoll = rng(), v = Math.floor(rng() * 4);
+    const d = districtAt(x, y)?.id;
+    if (roll > (TREE_DENSITY[d] ?? 0.4)) continue;
     if (PATHS.some((s) => distToSeg(x, y, s) < 70)) continue;
     if (ZONES.some((z) => nearRect(x, y, z, 70))) continue;
-    if (nearRect(x, y, LAKE, 26)) continue;
+    if (WATER.some((w) => nearRect(x, y, w, 30))) continue;
+    if (BRIDGES.some((b) => nearRect(x, y, b, 40))) continue;
+    if (STALLS.some((s) => nearRect(x, y, s, 50))) continue;
+    if (PADDY.some((p) => nearRect(x, y, p, 12))) continue;
+    if (SIGNS.some((s) => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     if (Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 70) continue;
-    if (out.some((t) => Math.hypot(t.x - x, t.y - y) < 95)) continue;
-    out.push({ x: Math.round(x), y: Math.round(y), lean: (rng() - 0.5) * 30, h: 62 + rng() * 22, seed: rng() });
+    if (Math.hypot(x - VIEWPOINT.x, y - VIEWPOINT.y) < VIEWPOINT.r + 50) continue;
+    if (tooClose(x, y)) continue;
+    let kind;
+    if (d === 'backwaters' || d === 'beach' || d === 'paddy') kind = kindRoll < 0.85 ? 'palm' : 'banana';
+    else if (d === 'tea') kind = 'mango';
+    else kind = kindRoll < 0.4 ? 'mango' : kindRoll < 0.65 ? 'banana' : 'palm';
+    const t = { x: Math.round(x), y: Math.round(y), kind, v };
+    out.push(t);
+    const k = Math.floor(x / C) + ',' + Math.floor(y / C);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(t);
   }
   return out;
 })();
 
 export const SOLIDS = [
   ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h })),
-  { x: LAKE.x + 10, y: LAKE.y + 10, w: LAKE.w - 20, h: LAKE.h - 20 },
-  ...TREES.map((t) => ({ x: t.x - 9, y: t.y - 7, w: 18, h: 14 })),
+  ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h })),
+  ...TREES.map((t) => {
+    const [w, h] = TREE_FOOT[t.kind];
+    return { x: t.x - w / 2, y: t.y - h / 2, w, h };
+  }),
 ];
+const WATER_SOLID = WATER.map((w) => ({ x: w.x + 12, y: w.y + 12, w: w.w - 24, h: w.h - 24 }));
+
+// Spatial grid so collision checks stay cheap on a big map.
+const CELL = 200;
+const GRID = new Map();
+for (const s of SOLIDS) {
+  for (let cx = Math.floor(s.x / CELL); cx <= Math.floor((s.x + s.w) / CELL); cx++) {
+    for (let cy = Math.floor(s.y / CELL); cy <= Math.floor((s.y + s.h) / CELL); cy++) {
+      const k = cx + cy * 1000;
+      if (!GRID.has(k)) GRID.set(k, []);
+      GRID.get(k).push(s);
+    }
+  }
+}
+
+const overlaps = (x, y, r, s) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
+const onBridge = (x, y) => BRIDGES.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
 
 export function blocked(x, y, r = PLAYER_R) {
   if (x < r + 10 || y < r + 10 || x > WORLD.w - r - 10 || y > WORLD.h - r - 10) return true;
-  for (const s of SOLIDS) {
-    if (x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h) return true;
+  for (const w of WATER_SOLID) if (overlaps(x, y, r, w) && !onBridge(x, y)) return true;
+  for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
+    for (let cy = Math.floor((y - r) / CELL); cy <= Math.floor((y + r) / CELL); cy++) {
+      const list = GRID.get(cx + cy * 1000);
+      if (list) for (const s of list) if (overlaps(x, y, r, s)) return true;
+    }
   }
   return false;
 }
@@ -97,22 +221,34 @@ export function moveWithCollision(x, y, dx, dy, r = PLAYER_R) {
   return [nx, ny];
 }
 
-export function randomWalkable(rng = Math.random, margin = 30) {
+// A free spot anywhere, or within `around.r` of `around.x/y` when given.
+export function randomWalkable(rng = Math.random, margin = 30, around = null) {
   for (let i = 0; i < 80; i++) {
-    const x = 60 + rng() * (WORLD.w - 120);
-    const y = 60 + rng() * (WORLD.h - 120);
+    const x = around ? around.x + (rng() * 2 - 1) * around.r : 60 + rng() * (WORLD.w - 120);
+    const y = around ? around.y + (rng() * 2 - 1) * around.r : 60 + rng() * (WORLD.h - 120);
     if (!blocked(x, y, margin)) return [x, y];
   }
-  return [SPAWN.x, SPAWN.y];
+  return around ? randomWalkable(rng, margin) : [SPAWN.x, SPAWN.y];
 }
 
+// Distance from a point to the edge of a zone's footprint (0 when inside).
+function rectDist(x, y, z) {
+  const dx = Math.max(z.x - x, 0, x - (z.x + z.w)), dy = Math.max(z.y - y, 0, y - (z.y + z.h));
+  return Math.hypot(dx, dy);
+}
+
+// Anything you stand close to can be used: near the building itself or near its door.
 export function zoneAt(x, y) {
   let best = null, bd = ZONE_RADIUS;
   for (const z of ZONES) {
-    const d = Math.hypot(x - z.door[0], y - z.door[1]);
+    const d = Math.min(rectDist(x, y, z), Math.hypot(x - z.door[0], y - z.door[1]));
     if (d < bd) { bd = d; best = z; }
   }
   return best;
+}
+
+function near(p, x, y) {
+  return Math.abs(p.x - x) < AOI.x && Math.abs(p.y - y) < AOI.y;
 }
 
 export function cleanText(s, max) {
@@ -145,6 +281,7 @@ export class RoomCore {
     this.lastCoinAt = 0;
     this.lbDirty = false;
     this.lbSavedAt = 0;
+    this.tickN = 0;
   }
 
   async load() {
@@ -162,7 +299,8 @@ export class RoomCore {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
       id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, score: 0,
-      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, bucket: 0, bucketAt: 0, dirty: false,
+      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, lastTravel: -Infinity,
+      bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
     return id;
   }
@@ -187,6 +325,13 @@ export class RoomCore {
     }
   }
 
+  // Send only to players whose view could include (x, y).
+  broadcastNear(msg, x, y) {
+    for (const p of this.players.values()) {
+      if (p.joined && near(p, x, y)) p.conn.send(msg);
+    }
+  }
+
   handle(id, msg) {
     const p = this.players.get(id);
     if (!p || !msg || typeof msg.t !== 'string') return;
@@ -204,6 +349,7 @@ export class RoomCore {
       case 'emote': return this.emote(p, msg, now);
       case 'grab': return this.grab(p, msg);
       case 'sign': return this.sign(p, msg, now);
+      case 'travel': return this.travel(p, msg, now);
       case 'ping': return p.conn.send({ t: 'pong', ts: msg.ts });
     }
   }
@@ -259,7 +405,22 @@ export class RoomCore {
     const e = Number(msg.e);
     if (!Number.isInteger(e) || e < 0 || e >= EMOTES.length) return;
     p.lastEmote = now;
-    this.broadcast({ t: 'emote', id: p.id, e });
+    this.broadcastNear({ t: 'emote', id: p.id, e }, p.x, p.y);
+  }
+
+  // Auto-rickshaw: from the stand you are standing at to any other stand.
+  travel(p, msg, now) {
+    if (now - p.lastTravel < TRAVEL_COOLDOWN) return p.conn.send({ t: 'err', text: 'The driver needs a moment' });
+    const from = zoneAt(p.x, p.y);
+    if (!from || from.kind !== 'stand') return;
+    const to = STANDS.find((z) => z.id === msg.to);
+    if (!to || to === from) return;
+    let [x, y] = to.door;
+    for (let i = 0; i < 20 && blocked(x, y); i++) { x = to.door[0] + (Math.random() - 0.5) * 60; y = to.door[1] + Math.random() * 30; }
+    p.lastTravel = now;
+    p.x = x; p.y = y; p.d = Math.PI / 2;
+    p.budget = 120; p.lastMoveAt = now; p.dirty = true;
+    p.conn.send({ t: 'tp', x: Math.round(x), y: Math.round(y), to: to.id });
   }
 
   grab(p, msg) {
@@ -313,20 +474,33 @@ export class RoomCore {
   }
 
   // Call every ~100 ms while anyone is connected.
+  // Nearby players get every move; far ones get a catch-up once a second (enough for the minimap).
   tick() {
     const now = this.now();
+    const full = ++this.tickN % 10 === 0;
     const moved = [];
     for (const p of this.players.values()) {
-      if (p.joined && p.dirty) {
-        moved.push([p.id, Math.round(p.x), Math.round(p.y), +p.d.toFixed(2)]);
-        p.dirty = false;
-      }
+      if (p.joined && p.dirty) { moved.push(p); p.dirty = false; p.farDirty = true; }
     }
-    if (moved.length) this.broadcast({ t: 's', p: moved });
+    const far = full ? [...this.players.values()].filter((p) => p.joined && p.farDirty) : [];
+    if (moved.length || far.length) {
+      const row = (p) => [p.id, Math.round(p.x), Math.round(p.y), +p.d.toFixed(2)];
+      for (const r of this.players.values()) {
+        if (!r.joined) continue;
+        const list = [];
+        for (const p of moved) if (p !== r && near(r, p.x, p.y)) list.push(row(p));
+        for (const p of far) if (p !== r && !near(r, p.x, p.y)) list.push(row(p));
+        if (list.length) r.conn.send({ t: 's', p: list });
+      }
+      for (const p of far) p.farDirty = false;
+    }
 
-    if (this.online() > 0 && this.coins.size < MAX_COINS && now - this.lastCoinAt > 2200) {
+    if (this.online() > 0 && this.coins.size < MAX_COINS && now - this.lastCoinAt > 1200) {
       this.lastCoinAt = now;
-      const [x, y] = randomWalkable(Math.random, 26);
+      // Most coins land near someone, so a big map still has coins where people are.
+      const joined = [...this.players.values()].filter((p) => p.joined);
+      const p = joined[Math.floor(Math.random() * joined.length)];
+      const [x, y] = Math.random() < 0.75 ? randomWalkable(Math.random, 26, { x: p.x, y: p.y, r: 900 }) : randomWalkable(Math.random, 26);
       const golden = Math.random() < 0.08;
       const c = { id: 'c' + (++this.coinSeq).toString(36), x: Math.round(x), y: Math.round(y), v: golden ? 5 : 1 };
       this.coins.set(c.id, c);

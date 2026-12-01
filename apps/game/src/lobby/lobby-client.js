@@ -5,9 +5,10 @@
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
 
 import {
-  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, EMOTES, ZONES, LAKE, PLAZA_R, PATHS, TREES,
-  moveWithCollision, randomWalkable, zoneAt, RoomCore,
+  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, EMOTES, ZONES, STANDS, WATER, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
+  moveWithCollision, randomWalkable, zoneAt, districtAt, RoomCore,
 } from './room-core.js';
+import { createWorldPainter, rr } from './world-paint.js';
 
 const DEFAULT_INFO = {
   oppam: {
@@ -206,7 +207,7 @@ const CSS = `
 .lb-live.off{background:#ef4444;animation:none}
 @keyframes lb-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 .lb-right{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;z-index:3}
-.lb-mini{width:190px;height:119px;padding:0;overflow:hidden;cursor:pointer}
+.lb-mini{width:200px;height:133px;padding:0;overflow:hidden;cursor:pointer}
 .lb-mini canvas{width:100%;height:100%;display:block}
 .lb-btn{appearance:none;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
 .lb-btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
@@ -256,10 +257,13 @@ const CSS = `
 .lb-row.me{background:rgba(255,255,255,.14)}
 .lb-toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:6;padding:8px 14px;font-size:13px;pointer-events:none;transition:opacity .3s}
 .lb-hidden{display:none!important}
+.lb-travel{display:flex;flex-direction:column;gap:6px;margin:12px 0 4px}
+.lb-travel button{display:flex;justify-content:space-between;align-items:baseline;text-align:left;width:100%}
+.lb-travel small{color:rgba(255,255,255,.55);font-size:12px}
 .lb-x{float:right;margin:-6px -6px 0 0;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer}
 .lb-x:hover{background:rgba(255,255,255,.1)}
 @media (max-width:640px){
- .lb-mini{width:130px;height:81px}
+ .lb-mini{width:132px;height:88px}
  .lb-emotes{bottom:62px;right:10px;flex-direction:column;padding:4px}
  .lb-emotes button{width:34px;height:34px;font-size:17px}
  .lb-emotes button span{display:none}
@@ -285,205 +289,14 @@ function shade(hex, amt) {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-function rr(g, x, y, w, h, r) {
-  g.beginPath();
-  if (g.roundRect) g.roundRect(x, y, w, h, r);
-  else g.rect(x, y, w, h);
-}
-
-// ---------------------------------------------------------------------------
-// Static world painting (done once to offscreen canvases)
-// ---------------------------------------------------------------------------
-function mulberry(a) {
-  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-
-function paintWorld() {
-  const bottom = document.createElement('canvas');
-  const top = document.createElement('canvas');
-  bottom.width = top.width = WORLD.w;
-  bottom.height = top.height = WORLD.h;
-  const g = bottom.getContext('2d');
-  const gt = top.getContext('2d');
-  const rng = mulberry(7);
-
-  // grass
-  const grad = g.createRadialGradient(SPAWN.x, SPAWN.y, 100, SPAWN.x, SPAWN.y, 1500);
-  grad.addColorStop(0, '#6fae4e'); grad.addColorStop(1, '#4f8a3a');
-  g.fillStyle = grad; g.fillRect(0, 0, WORLD.w, WORLD.h);
-  for (let i = 0; i < 5200; i++) {
-    const x = rng() * WORLD.w, y = rng() * WORLD.h;
-    g.strokeStyle = rng() < 0.5 ? 'rgba(40,90,30,.35)' : 'rgba(160,210,110,.28)';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 3, y - 4 - rng() * 4); g.stroke();
-  }
-  const flowers = ['#fde047', '#f472b6', '#fff', '#fb923c'];
-  for (let i = 0; i < 340; i++) {
-    g.fillStyle = flowers[Math.floor(rng() * 4)];
-    g.beginPath(); g.arc(rng() * WORLD.w, rng() * WORLD.h, 2 + rng() * 1.5, 0, 7); g.fill();
-  }
-
-  // lake shore + water base
-  g.fillStyle = '#e3cf9c';
-  rr(g, LAKE.x - 22, LAKE.y - 18, LAKE.w + 44, LAKE.h + 36, 120); g.fill();
-  const wg = g.createLinearGradient(0, LAKE.y, 0, LAKE.y + LAKE.h);
-  wg.addColorStop(0, '#2b8a9a'); wg.addColorStop(1, '#1d6475');
-  g.fillStyle = wg; rr(g, LAKE.x, LAKE.y, LAKE.w, LAKE.h, 110); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3;
-  rr(g, LAKE.x + 6, LAKE.y + 6, LAKE.w - 12, LAKE.h - 12, 104); g.stroke();
-
-  // roads
-  const road = (w, c) => {
-    g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round';
-    for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
-  };
-  road(70, '#c9ad76'); road(60, '#e4cf9f');
-  for (let i = 0; i < 900; i++) {
-    const s = PATHS[Math.floor(rng() * PATHS.length)], t = rng();
-    const x = s[0] + (s[2] - s[0]) * t + (rng() - 0.5) * 50, y = s[1] + (s[3] - s[1]) * t + (rng() - 0.5) * 50;
-    g.fillStyle = 'rgba(150,120,70,.18)'; g.fillRect(x, y, 2, 2);
-  }
-
-  // plaza
-  g.fillStyle = '#c9ad76'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R + 6, 0, 7); g.fill();
-  g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R, 0, 7); g.fill();
-  for (let r = 30; r < PLAZA_R; r += 30) {
-    g.strokeStyle = 'rgba(160,130,80,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, r, 0, 7); g.stroke();
-  }
-  for (let a = 0; a < 16; a++) {
-    const an = (a / 16) * Math.PI * 2;
-    g.beginPath(); g.moveTo(SPAWN.x + Math.cos(an) * 30, SPAWN.y + Math.sin(an) * 30);
-    g.lineTo(SPAWN.x + Math.cos(an) * PLAZA_R, SPAWN.y + Math.sin(an) * PLAZA_R); g.stroke();
-  }
-  // nilavilakku-style lamp at centre
-  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(SPAWN.x + 4, SPAWN.y + 8, 22, 9, 0, 0, 7); g.fill();
-  g.fillStyle = '#b8862b'; g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y + 2, 20, 8, 0, 0, 7); g.fill();
-  g.fillStyle = '#d4a23a'; g.fillRect(SPAWN.x - 3, SPAWN.y - 34, 6, 36);
-  g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y - 34, 14, 5, 0, 0, 7); g.fill();
-
-  // buildings
-  for (const z of ZONES) {
-    if (z.kind === 'project') drawBuilding(g, z);
-    else if (z.kind === 'guestbook') drawWall(g, z);
-    else if (z.kind === 'about') drawStall(g, z);
-    else if (z.kind === 'leaderboard') drawBoard(g, z);
-  }
-
-  // palms: trunk below, fronds above players
-  for (const t of TREES) {
-    const cx = t.x + t.lean, cy = t.y - t.h;
-    g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(t.x + 22, t.y + 2, 34, 11, 0, 0, 7); g.fill();
-    g.strokeStyle = '#7a5530'; g.lineWidth = 9; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(t.x, t.y); g.quadraticCurveTo(t.x + t.lean * 0.2, t.y - t.h * 0.5, cx, cy); g.stroke();
-    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
-    for (let k = 1; k < 6; k++) {
-      const q = k / 6, px = t.x + (cx - t.x) * q, py = t.y + (cy - t.y) * q;
-      g.beginPath(); g.moveTo(px - 4, py); g.lineTo(px + 4, py - 1); g.stroke();
-    }
-    const n = 8;
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + t.seed * 3;
-      const len = 40 + ((k * 7 + t.seed * 10) % 12);
-      const ex = cx + Math.cos(a) * len, ey = cy + Math.sin(a) * len * 0.62 + 10;
-      gt.strokeStyle = k % 2 ? '#2f7d32' : '#3c9440'; gt.lineWidth = 9; gt.lineCap = 'round';
-      gt.beginPath(); gt.moveTo(cx, cy); gt.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, cy + Math.sin(a) * len * 0.3 - 12, ex, ey); gt.stroke();
-      gt.strokeStyle = 'rgba(255,255,255,.12)'; gt.lineWidth = 2;
-      gt.beginPath(); gt.moveTo(cx, cy); gt.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, cy + Math.sin(a) * len * 0.3 - 12, ex, ey); gt.stroke();
-    }
-    gt.fillStyle = '#6b4a1f';
-    for (let k = 0; k < 3; k++) { gt.beginPath(); gt.arc(cx - 5 + k * 5, cy + 5, 4.2, 0, 7); gt.fill(); }
-  }
-
-  // hedge border
-  g.strokeStyle = '#2f5f24'; g.lineWidth = 22; g.strokeRect(0, 0, WORLD.w, WORLD.h);
-  g.strokeStyle = '#3e7a2f'; g.lineWidth = 8; g.strokeRect(14, 14, WORLD.w - 28, WORLD.h - 28);
-  return { bottom, top };
-}
-
-function drawBuilding(g, z) {
-  const { x, y, w, h, accent, label } = z;
-  const roofH = h * 0.56;
-  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, x + 10, y + roofH, w + 8, h - roofH + 16, 12); g.fill();
-  // walls
-  g.fillStyle = '#f2e6cc'; rr(g, x, y + roofH - 12, w, h - roofH + 12, 6); g.fill();
-  g.fillStyle = '#d8c59b'; g.fillRect(x, y + h - 14, w, 14);
-  g.fillStyle = accent; g.fillRect(x, y + roofH - 4, w, 5);
-  // windows
-  for (const wx of [x + 30, x + w - 80]) {
-    g.fillStyle = '#5b3b1d'; rr(g, wx, y + roofH + 16, 50, 34, 4); g.fill();
-    g.fillStyle = '#ffe9a8'; rr(g, wx + 4, y + roofH + 20, 42, 26, 3); g.fill();
-    g.strokeStyle = '#5b3b1d'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(wx + 25, y + roofH + 20); g.lineTo(wx + 25, y + roofH + 46); g.stroke();
-  }
-  // door
-  const dw = 46, dh = 56;
-  g.fillStyle = '#6b3f1f'; rr(g, x + w / 2 - dw / 2, y + h - dh, dw, dh, [22, 22, 0, 0]); g.fill();
-  g.fillStyle = accent; g.beginPath(); g.arc(x + w / 2 + 12, y + h - 26, 3, 0, 7); g.fill();
-  // Kerala sloped roof
-  g.fillStyle = '#9c3b22';
-  g.beginPath(); g.moveTo(x - 18, y + roofH); g.lineTo(x + w + 18, y + roofH); g.lineTo(x + w - 34, y - 6); g.lineTo(x + 34, y - 6); g.closePath(); g.fill();
-  g.save(); g.clip();
-  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 2;
-  for (let yy = y; yy < y + roofH; yy += 12) { g.beginPath(); g.moveTo(x - 20, yy); g.lineTo(x + w + 20, yy); g.stroke(); }
-  g.strokeStyle = 'rgba(255,255,255,.08)';
-  for (let xx = x - 20; xx < x + w + 20; xx += 16) { g.beginPath(); g.moveTo(xx, y); g.lineTo(xx, y + roofH); g.stroke(); }
-  g.restore();
-  g.fillStyle = '#7a2c18'; g.fillRect(x + 34, y - 10, w - 68, 8);
-  // gable ends (kerala style)
-  g.fillStyle = '#c8572f';
-  g.beginPath(); g.moveTo(x + 34, y - 6); g.lineTo(x + 14, y - 22); g.lineTo(x + 46, y - 6); g.fill();
-  g.beginPath(); g.moveTo(x + w - 34, y - 6); g.lineTo(x + w - 14, y - 22); g.lineTo(x + w - 46, y - 6); g.fill();
-  // sign
-  g.font = '700 20px ui-sans-serif,system-ui,sans-serif';
-  const tw = g.measureText(label).width + 30;
-  g.fillStyle = 'rgba(0,0,0,.25)'; rr(g, x + w / 2 - tw / 2 + 3, y + roofH * 0.36 + 3, tw, 34, 8); g.fill();
-  g.fillStyle = '#111'; rr(g, x + w / 2 - tw / 2, y + roofH * 0.36, tw, 34, 8); g.fill();
-  g.fillStyle = accent; g.fillRect(x + w / 2 - tw / 2 + 10, y + roofH * 0.36 + 27, tw - 20, 3);
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(label, x + w / 2, y + roofH * 0.36 + 15);
-}
-
-function drawWall(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#7a5532'; rr(g, x, y, w, h, 8); g.fill();
-  g.fillStyle = '#9c7045'; rr(g, x + 6, y + 6, w - 12, h - 14, 5); g.fill();
-  g.fillStyle = '#5c3d20';
-  for (const px of [x + 20, x + w - 28]) g.fillRect(px, y + h - 6, 8, 18);
-  g.fillStyle = '#111'; rr(g, x + w / 2 - 70, y - 22, 140, 26, 7); g.fill();
-  g.fillStyle = '#fff'; g.font = '700 14px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('✍️ GUESTBOOK', x + w / 2, y - 9);
-}
-
-function drawStall(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#8a5a2b'; rr(g, x, y + 24, w, h - 24, 4); g.fill();
-  g.fillStyle = '#6b4220'; g.fillRect(x, y + 24, w, 8);
-  // awning stripes
-  for (let i = 0; i < 7; i++) {
-    g.fillStyle = i % 2 ? '#fff7ed' : '#f97316';
-    g.beginPath(); const sx = x - 8 + (i * (w + 16)) / 7;
-    g.moveTo(sx, y); g.lineTo(sx + (w + 16) / 7, y); g.lineTo(sx + (w + 16) / 7, y + 26);
-    g.quadraticCurveTo(sx + (w + 16) / 14, y + 34, sx, y + 26); g.fill();
-  }
-  g.fillStyle = '#fef3c7'; g.font = '700 13px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('CHAI KADA ☕', x + w / 2, y + 52);
-  // glasses
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x + 22 + i * 26, y + 66, 10, 12);
-    g.fillStyle = '#c2803a'; g.fillRect(x + 23 + i * 26, y + 70, 8, 7);
-  }
-}
-
-function drawBoard(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#5c3d20'; g.fillRect(x + 14, y + 40, 8, h - 40); g.fillRect(x + w - 22, y + 40, 8, h - 40);
-  g.fillStyle = '#1f2937'; rr(g, x, y, w, 58, 8); g.fill();
-  g.strokeStyle = '#eab308'; g.lineWidth = 3; rr(g, x + 3, y + 3, w - 6, 52, 6); g.stroke();
-  g.fillStyle = '#fde68a'; g.font = '700 13px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('🏆 SCORES', x + w / 2, y + 29);
+// Fog of war: 100px cells, remembered between visits.
+const FOG = { cell: 100, cols: WORLD.w / 100, rows: WORLD.h / 100, key: 'amegh-lobby-explored-v2' };
+function loadExplored() {
+  try {
+    const raw = localStorage.getItem(FOG.key);
+    if (raw && raw.length === FOG.cols * FOG.rows) return Uint8Array.from(raw, (c) => (c === '1' ? 1 : 0));
+  } catch {}
+  return new Uint8Array(FOG.cols * FOG.rows);
 }
 
 // ---------------------------------------------------------------------------
@@ -504,9 +317,10 @@ export function mountLobby(root, opts = {}) {
     <div class="lb-top">
       <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>amegh.me</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
       <div class="lb-pill lb-glass"><span class="lb-live" data-live></span><span data-online>–</span><span class="lb-muted">online</span></div>
+      <div class="lb-pill lb-glass lb-hide-sm"><span class="lb-muted">Now in</span><b data-district>Town square</b></div>
     </div>
     <div class="lb-right">
-      <div class="lb-mini lb-glass" title="Click to travel"><canvas width="380" height="238"></canvas></div>
+      <div class="lb-mini lb-glass" title="Click to travel"><canvas width="400" height="266"></canvas></div>
       <div style="display:flex;gap:6px">
         <button class="lb-btn lb-glass" data-act="scores">🪙 <b data-score>0</b></button>
         <a class="lb-btn lb-glass lb-hide-sm" href="${esc(o.exitHref)}" style="text-decoration:none">Exit</a>
@@ -535,12 +349,12 @@ export function mountLobby(root, opts = {}) {
   const joinEl = $('[data-join]');
   const toastEl = $('.lb-toast');
 
-  const world = paintWorld();
+  const world = createWorldPainter();
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
     profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
-    pointerDown: false,
+    pointerDown: false, district: null, zoomMul: 1, explored: loadExplored(), exploredDirty: false, exploredSaved: 0, flash: 0,
   };
   let raf = 0, last = performance.now(), destroyed = false, toastTimer = 0;
 
@@ -560,8 +374,9 @@ export function mountLobby(root, opts = {}) {
       <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;padding:11px">Enter lobby →</button><a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
       <div class="lb-help">
         <span class="lb-key">WASD</span><span>Move (or click / tap where to go)</span>
-        <span class="lb-key">E</span><span>Enter a building or interact</span>
-        <span class="lb-key">↵</span><span>Chat</span>
+        <span class="lb-key">E</span><span>Use whatever you stand near (Enter works too)</span>
+        <span class="lb-key">↵</span><span>Chat, or use a nearby place</span>
+        <span class="lb-key">T</span><span>Chat from anywhere</span>
         <span class="lb-key">1–6</span><span>Emotes</span>
       </div>
     </form>`;
@@ -632,6 +447,7 @@ export function mountLobby(root, opts = {}) {
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
+        reveal(S.me.x, S.me.y);
         joinEl.classList.add('lb-hidden');
         $('.lb-chat').classList.remove('lb-hidden');
         $('.lb-emotes').classList.remove('lb-hidden');
@@ -653,6 +469,16 @@ export function mountLobby(root, opts = {}) {
           if (p) { p.tx = x; p.ty = y; p.d = d; }
         }
         break;
+      case 'tp': {
+        if (!S.me) break;
+        S.me.x = m.x; S.me.y = m.y; S.sentX = m.x; S.sentY = m.y; S.target = null; S.flash = 1;
+        S.cam.x = m.x; S.cam.y = m.y;
+        reveal(m.x, m.y);
+        closePanel();
+        const st = STANDS.find((z) => z.id === m.to);
+        toast('Arrived at ' + (st ? st.label : 'a new district'));
+        break;
+      }
       case 'correct': if (S.me) { S.me.x = m.x; S.me.y = m.y; S.target = null; } break;
       case 'chat': {
         const p = playerById(m.id);
@@ -702,6 +528,15 @@ export function mountLobby(root, opts = {}) {
         <p>${esc(info.text || '')}</p>
         <div class="lb-chips">${(info.chips || []).map((c) => `<span>${esc(c)}</span>`).join('')}</div>
         <div class="lb-actions">${info.href ? `<a class="lb-btn primary" href="${esc(o.siteUrl + info.href)}" target="_blank" rel="noopener">Read case study →</a>` : ''}<button class="lb-btn" data-close>Back to lobby</button></div>`;
+    } else if (kind === 'stand') {
+      const dests = STANDS.filter((z) => z !== zone);
+      html = `<span class="lb-tag">Auto-rickshaw stand</span><h2>Where to</h2>
+        <p style="margin-bottom:4px">Hop in and the driver takes you straight to another part of the town.</p>
+        <div class="lb-travel">${dests.map((z) => {
+          const d = DISTRICTS.find((x) => x.id === z.district);
+          const seen = isExplored(z.door[0], z.door[1]);
+          return `<button class="lb-btn" data-to="${esc(z.id)}"><span>${esc(d.name)}</span><small>${esc(seen ? d.blurb : 'Not visited yet')}</small></button>`;
+        }).join('')}</div>`;
     } else if (kind === 'about') {
       const a = o.about;
       html = `<span class="lb-tag">☕ Chai Kada · ${esc(a.place)}</span>
@@ -726,6 +561,7 @@ export function mountLobby(root, opts = {}) {
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close">×</button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
     panelEl.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
+    panelEl.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'travel', to: b.dataset.to })));
     const f = panelEl.querySelector('[data-sign]');
     if (f) f.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -748,8 +584,13 @@ export function mountLobby(root, opts = {}) {
     if (e.key === 'Escape') { if (S.panel) closePanel(); else if (typing()) chatInput.blur(); return; }
     if (typing() || S.panel) return;
     if (KEYMAP[e.code]) { S.keys.add(KEYMAP[e.code]); S.target = null; e.preventDefault(); return; }
+    if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
+    if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+      S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.key === '-' || e.key === '_' ? 0.9 : 1.1)));
+      resize(); return;
+    }
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= EMOTES.length) transport.send({ t: 'emote', e: n - 1 });
   }
@@ -800,6 +641,46 @@ export function mountLobby(root, opts = {}) {
     S.target = { x: ((e.clientX - r.left) / r.width) * WORLD.w, y: ((e.clientY - r.top) / r.height) * WORLD.h };
   });
 
+  // ---------- fog of war ----------
+  const fogCanvas = document.createElement('canvas');
+  fogCanvas.width = FOG.cols; fogCanvas.height = FOG.rows;
+  const fogCtx = fogCanvas.getContext('2d');
+  const fogImg = fogCtx.createImageData(FOG.cols, FOG.rows);
+  let fogDirty = true;
+  const cellAt = (x, y) => Math.floor(x / FOG.cell) + Math.floor(y / FOG.cell) * FOG.cols;
+  function isExplored(x, y) { return S.explored[cellAt(x, y)] === 1; }
+  function reveal(x, y) {
+    const R = 5, cx = Math.floor(x / FOG.cell), cy = Math.floor(y / FOG.cell);
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      if (i * i + j * j > R * R) continue;
+      const gx = cx + i, gy = cy + j;
+      if (gx < 0 || gy < 0 || gx >= FOG.cols || gy >= FOG.rows) continue;
+      const k = gx + gy * FOG.cols;
+      if (!S.explored[k]) { S.explored[k] = 1; fogDirty = true; S.exploredDirty = true; }
+    }
+  }
+  function saveFog(now) {
+    if (!S.exploredDirty || now - S.exploredSaved < 4000) return;
+    S.exploredDirty = false; S.exploredSaved = now;
+    try { localStorage.setItem(FOG.key, Array.from(S.explored).join('')); } catch {}
+  }
+  function paintFog() {
+    if (!fogDirty) return;
+    fogDirty = false;
+    for (let i = 0; i < S.explored.length; i++) {
+      fogImg.data[i * 4] = 11; fogImg.data[i * 4 + 1] = 14; fogImg.data[i * 4 + 2] = 12;
+      fogImg.data[i * 4 + 3] = S.explored[i] ? 0 : 225;
+    }
+    fogCtx.putImageData(fogImg, 0, 0);
+  }
+
+  canvas.addEventListener('wheel', (e) => {
+    if (!S.joined || S.panel) return;
+    e.preventDefault();
+    S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.deltaY > 0 ? 0.92 : 1.08)));
+    resize();
+  }, { passive: false });
+
   // ---------- loop ----------
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -807,7 +688,8 @@ export function mountLobby(root, opts = {}) {
     S.w = r.width; S.h = r.height;
     canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
     S.dpr = dpr;
-    S.zoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
+    S.baseZoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
+    S.zoom = Math.max(0.4, Math.min(1.8, S.baseZoom * S.zoomMul));
   }
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -851,11 +733,17 @@ export function mountLobby(root, opts = {}) {
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a chai with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a chai with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
       }
+      const dist = districtAt(me.x, me.y);
+      if (dist?.id !== S.district?.id) {
+        S.district = dist;
+        if (dist) { $('[data-district]').textContent = dist.name; if (S.joined && S.districtSeen) toast(dist.name + ' · ' + dist.blurb, 2600); S.districtSeen = true; }
+      }
+      reveal(me.x, me.y);
       // camera
       const k = 1 - Math.exp(-dt * 8);
       S.cam.x += (me.x - S.cam.x) * k; S.cam.y += (me.y - S.cam.y) * k;
@@ -872,6 +760,7 @@ export function mountLobby(root, opts = {}) {
       p.moving = Math.hypot(dx, dy) > 1.2;
     }
     S.fx = S.fx.filter((f) => now - f.t0 < f.dur);
+    if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
   function drawAvatar(p, t, isMe) {
@@ -947,25 +836,38 @@ export function mountLobby(root, opts = {}) {
   }
 
   function drawDynamic(t, view) {
-    // water shimmer
-    ctx.save();
-    ctx.beginPath(); rr(ctx, LAKE.x, LAKE.y, LAKE.w, LAKE.h, 110); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 14; i++) {
-      const wx = LAKE.x + ((i * 137 + t * 18) % LAKE.w), wy = LAKE.y + 30 + ((i * 59) % (LAKE.h - 60));
-      ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
+    // water shimmer (only what is on screen)
+    for (const w of WATER) {
+      if (w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+      ctx.save();
+      ctx.beginPath(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+      const n = Math.round(w.w / 150);
+      for (let i = 0; i < n; i++) {
+        const wx = w.x + ((i * 137 + t * 18) % w.w), wy = w.y + 30 + ((i * 59) % (w.h - 60));
+        if (wx < view.x0 - 30 || wx > view.x1 || wy < view.y0 || wy > view.y1) continue;
+        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
+      }
+      if (w.id === 'lake') {
+        const hx = w.x + w.w / 2 + Math.sin(t * 0.08) * (w.w / 2 - 300), hy = w.y + w.h / 2 + Math.sin(t * 1.3) * 2;
+        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#5a3416';
+        ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
+        ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c9a25e';
+        ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
+        for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
+      } else {
+        // sea: slow swell lines
+        ctx.strokeStyle = 'rgba(255,255,255,.22)';
+        for (let i = 0; i < 24; i++) {
+          const wx = w.x + ((i * 251 + t * 10) % w.w), wy = w.y + 40 + ((i * 83) % (w.h - 80));
+          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
-    // houseboat
-    const hx = LAKE.x + LAKE.w / 2 + Math.sin(t * 0.12) * (LAKE.w / 2 - 170), hy = LAKE.y + LAKE.h / 2 + Math.sin(t * 1.3) * 2;
-    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#5a3416';
-    ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
-    ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#c9a25e';
-    ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
-    for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
-    ctx.restore();
 
     // lamp flame
     ctx.fillStyle = `rgba(255,190,60,${0.8 + Math.sin(t * 9) * 0.15})`;
@@ -1004,7 +906,7 @@ export function mountLobby(root, opts = {}) {
     if (S.nearZone) {
       const z = S.nearZone;
       ctx.strokeStyle = `rgba(255,255,255,${0.45 + Math.sin(t * 5) * 0.25})`; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.ellipse(z.door[0], z.door[1] + 6, 34, 14, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      rr(ctx, z.x - 10, z.y - 10, z.w + 20, z.h + 20, 14); ctx.stroke(); ctx.setLineDash([]);
     }
 
     // move target marker
@@ -1042,16 +944,14 @@ export function mountLobby(root, opts = {}) {
     ctx.fillStyle = '#2f5f24'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (S.w / 2 - S.cam.x * zoom), dpr * (S.h / 2 - S.cam.y * zoom));
     const view = { x0: S.cam.x - S.w / 2 / zoom - 60, x1: S.cam.x + S.w / 2 / zoom + 60, y0: S.cam.y - S.h / 2 / zoom - 80, y1: S.cam.y + S.h / 2 / zoom + 80 };
-    const sx = Math.max(0, view.x0), sy = Math.max(0, view.y0);
-    const sw = Math.min(WORLD.w, view.x1) - sx, sh = Math.min(WORLD.h, view.y1) - sy;
-    if (sw > 0 && sh > 0) ctx.drawImage(world.bottom, sx, sy, sw, sh, sx, sy, sw, sh);
+    world.bottom(ctx, view);
     drawDynamic(t, view);
 
     const all = [...S.players.values()];
     if (S.me) all.push(S.me);
     all.sort((a, b) => a.ry - b.ry);
     for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawAvatar(p, t, p === S.me);
-    if (sw > 0 && sh > 0) ctx.drawImage(world.top, sx, sy, sw, sh, sx, sy, sw, sh);
+    world.top(ctx, view);
     for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
 
     const now = performance.now();
@@ -1072,19 +972,46 @@ export function mountLobby(root, opts = {}) {
       }
       ctx.globalAlpha = 1;
     }
-    renderMini();
+    if (S.flash > 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgba(0,0,0,${S.flash})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    renderMini(performance.now());
   }
 
-  function renderMini() {
+  let miniBase = null;
+  function buildMiniBase(W, H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const sx = W / WORLD.w, sy = H / WORLD.h;
+    g.fillStyle = '#4f8a3a'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#e8d6a4'; rr(g, 2950 * sx, 3230 * sy, 3150 * sx, 900 * sy, 14); g.fill();
+    g.fillStyle = '#6aa844';
+    for (const p of PADDY) g.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy);
+    g.strokeStyle = '#d8c08b'; g.lineWidth = 4; g.lineCap = 'round';
+    for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1 * sx, y1 * sy); g.lineTo(x2 * sx, y2 * sy); g.stroke(); }
+    for (const w of WATER) { g.fillStyle = w.id === 'sea' ? '#2f8fb0' : '#2b8a9a'; rr(g, w.x * sx, w.y * sy, w.w * sx, w.h * sy, 12); g.fill(); }
+    g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); g.fill();
+    for (const z of ZONES) {
+      g.fillStyle = z.kind === 'stand' ? '#facc15' : z.accent;
+      if (z.kind === 'stand') { g.beginPath(); g.arc((z.x + z.w / 2) * sx, (z.y + z.h / 2) * sy, 3, 0, 7); g.fill(); }
+      else { rr(g, z.x * sx, z.y * sy, Math.max(4, z.w * sx), Math.max(4, z.h * sy), 2); g.fill(); }
+    }
+    return c;
+  }
+
+  function renderMini(now) {
     const W = mini.width, H = mini.height, sx = W / WORLD.w, sy = H / WORLD.h;
-    mctx.fillStyle = '#3f7a30'; mctx.fillRect(0, 0, W, H);
-    mctx.strokeStyle = '#d8c08b'; mctx.lineWidth = 5; mctx.lineCap = 'round';
-    for (const [x1, y1, x2, y2] of PATHS) { mctx.beginPath(); mctx.moveTo(x1 * sx, y1 * sy); mctx.lineTo(x2 * sx, y2 * sy); mctx.stroke(); }
-    mctx.fillStyle = '#2b8a9a'; rr(mctx, LAKE.x * sx, LAKE.y * sy, LAKE.w * sx, LAKE.h * sy, 18); mctx.fill();
-    mctx.fillStyle = '#eadbb5'; mctx.beginPath(); mctx.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); mctx.fill();
-    for (const z of ZONES) { mctx.fillStyle = z.accent; rr(mctx, z.x * sx, z.y * sy, z.w * sx, z.h * sy, 3); mctx.fill(); }
+    if (!miniBase) miniBase = buildMiniBase(W, H);
+    mctx.drawImage(miniBase, 0, 0);
+    paintFog();
+    mctx.imageSmoothingEnabled = true;
+    mctx.drawImage(fogCanvas, 0, 0, W, H);
     mctx.fillStyle = '#fcd34d';
-    for (const c of S.coins.values()) { mctx.beginPath(); mctx.arc(c.x * sx, c.y * sy, c.v > 1 ? 3.5 : 2.2, 0, 7); mctx.fill(); }
+    for (const c of S.coins.values()) {
+      if (!isExplored(c.x, c.y)) continue;
+      mctx.beginPath(); mctx.arc(c.x * sx, c.y * sy, c.v > 1 ? 3.5 : 2.2, 0, 7); mctx.fill();
+    }
     for (const p of S.players.values()) {
       mctx.fillStyle = COLORS[p.color]; mctx.beginPath(); mctx.arc(p.rx * sx, p.ry * sy, 4, 0, 7); mctx.fill();
     }
@@ -1095,6 +1022,7 @@ export function mountLobby(root, opts = {}) {
       mctx.strokeStyle = 'rgba(255,255,255,.6)'; mctx.lineWidth = 1.5;
       mctx.strokeRect(S.cam.x * sx - vw / 2, S.cam.y * sy - vh / 2, vw, vh);
     }
+    saveFog(now);
   }
 
   function frame(now) {

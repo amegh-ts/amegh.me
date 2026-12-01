@@ -15,39 +15,108 @@
 // Holds the world layout (so client prediction and server checks agree)
 // and the authoritative room logic (players, chat, coins, guestbook, scores).
 
-const WORLD = { w: 2400, h: 1500 };
-const SPAWN = { x: 1200, y: 760 };
+const WORLD = { w: 6000, h: 4000 };
+const SPAWN = { x: 3000, y: 1900 };
 const PLAYER_R = 16;
 const COIN_R = 11;
 const SPEED = 230; // px per second
-const MAX_COINS = 14;
+const MAX_COINS = 40;
 const COLORS = ['#f97316', '#22c55e', '#3b82f6', '#e11d48', '#a855f7', '#eab308', '#14b8a6', '#f1f5f9'];
 const EMOTES = ['👋', '😂', '🔥', '❤️', '👏', '🤯'];
+// Area of interest: players further than this (half width / half height) get position updates once a second.
+const AOI = { x: 2000, y: 1300 };
+
+// Named areas. The first one that contains a point wins.
+const DISTRICTS = [
+  { id: 'square', name: 'Town square', blurb: 'Chai, scores and the guestbook', x: 2300, y: 1400, w: 1400, h: 1300 },
+  { id: 'work', name: 'Work street', blurb: 'Where Amegh works and has worked', x: 0, y: 0, w: 2300, h: 1400 },
+  { id: 'tea', name: 'Tea hills', blurb: 'Quiet rows and a view over the town', x: 2300, y: 0, w: 1400, h: 1400 },
+  { id: 'projects', name: 'Project lane', blurb: 'Things built after hours', x: 3700, y: 0, w: 2300, h: 1400 },
+  { id: 'paddy', name: 'Paddy fields', blurb: 'Green plots on both sides of the road', x: 0, y: 1400, w: 2300, h: 1300 },
+  { id: 'market', name: 'Market', blurb: 'Stalls along the east road', x: 3700, y: 1400, w: 2300, h: 1300 },
+  { id: 'backwaters', name: 'Backwaters', blurb: 'Lake, houseboat and a long bridge', x: 0, y: 2700, w: 3000, h: 1300 },
+  { id: 'beach', name: 'Beach', blurb: 'Sand, fishing boats and a pier', x: 3000, y: 2700, w: 3000, h: 1300 },
+];
+
+const project = (id, label, accent, x, y) => ({ id, kind: 'project', label, accent, x, y, w: 340, h: 220, door: [x + 170, y + 250] });
+// Auto-rickshaw stand: x/y is the centre of the rickshaw, the door is just below it.
+const stand = (district, x, y) => ({
+  id: 'stand-' + district, kind: 'stand', district, label: DISTRICTS.find((d) => d.id === district).name,
+  accent: '#facc15', x: x - 36, y: y - 22, w: 72, h: 44, door: [x, y + 58],
+});
 
 // Interactive places. x/y/w/h is the solid footprint, door is where you stand to interact.
 const ZONES = [
-  { id: 'oppam', kind: 'project', label: 'Oppam', accent: '#8b5cf6', x: 200, y: 160, w: 340, h: 220, door: [370, 410] },
-  { id: 'club-travalet', kind: 'project', label: 'Club Travalet', accent: '#0ea5e9', x: 1860, y: 160, w: 340, h: 220, door: [2030, 410] },
-  { id: 'finance-app', kind: 'project', label: 'Finance App', accent: '#22c55e', x: 200, y: 820, w: 340, h: 220, door: [370, 1070] },
-  { id: 'unitide', kind: 'project', label: 'UniTide', accent: '#f59e0b', x: 1860, y: 820, w: 340, h: 220, door: [2030, 1070] },
-  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 960, y: 100, w: 480, h: 74, door: [1200, 210] },
-  { id: 'chai', kind: 'about', label: 'Chai Kada', accent: '#f97316', x: 1420, y: 690, w: 140, h: 80, door: [1490, 805] },
-  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 840, y: 690, w: 120, h: 80, door: [900, 805] },
+  project('oppam', 'Oppam', '#8b5cf6', 700, 500),
+  project('club-travalet', 'Club Travalet', '#0ea5e9', 1600, 500),
+  project('finance-app', 'Finance App', '#22c55e', 4000, 500),
+  project('unitide', 'UniTide', '#f59e0b', 4900, 500),
+  { id: 'guestbook', kind: 'guestbook', label: 'Guestbook', accent: '#e11d48', x: 2400, y: 1560, w: 480, h: 74, door: [2640, 1680] },
+  { id: 'chai', kind: 'about', label: 'Chai Kada', accent: '#f97316', x: 3420, y: 1720, w: 140, h: 80, door: [3490, 1840] },
+  { id: 'scores', kind: 'leaderboard', label: 'Scoreboard', accent: '#eab308', x: 2480, y: 2040, w: 120, h: 80, door: [2540, 2160] },
+  stand('square', 3260, 2010),
+  stand('work', 1320, 960),
+  stand('tea', 3140, 960),
+  stand('projects', 4600, 960),
+  stand('paddy', 1100, 2010),
+  stand('market', 5500, 2010),
+  stand('backwaters', 1760, 2830),
+  stand('beach', 4700, 3330),
 ];
-const ZONE_RADIUS = 80;
+const STANDS = ZONES.filter((z) => z.kind === 'stand');
+const ZONE_RADIUS = 70;
+const TRAVEL_COOLDOWN = 2500;
 
-const LAKE = { x: 820, y: 1170, w: 760, h: 270 };
-const PLAZA_R = 150;
+const PLAZA_R = 170;
+const VIEWPOINT = { x: 3000, y: 300, r: 110 };
+
+// Water is solid except where a bridge or pier crosses it.
+const WATER = [
+  { id: 'lake', x: 500, y: 2950, w: 2200, h: 750, r: 110 },
+  { id: 'sea', x: 3100, y: 3650, w: 3000, h: 500, r: 200 },
+];
+const BRIDGES = [
+  { x: 1570, y: 2900, w: 60, h: 860 },
+  { x: 4470, y: 3600, w: 60, h: 300 },
+];
+const SAND = { x: 2950, y: 3230, w: 3150, h: 900, r: 220 };
 
 // Road segments [x1, y1, x2, y2]
 const PATHS = [
-  [370, 440, 2030, 440],
-  [370, 1100, 2030, 1100],
-  [1200, 180, 1200, 1170],
-  [370, 400, 370, 440],
-  [2030, 400, 2030, 440],
-  [370, 1060, 370, 1100],
-  [2030, 1060, 2030, 1100],
+  [870, 850, 5070, 850], // north road
+  [870, 740, 870, 850], [1770, 740, 1770, 850], [4170, 740, 4170, 850], [5070, 740, 5070, 850],
+  [3000, 300, 3000, 2750], // main north-south road
+  [400, 1900, 5700, 1900], // east-west road
+  [800, 2750, 5400, 2750], // south road
+  [1600, 2750, 1600, 3880], // bridge over the lake
+  [4500, 2750, 4500, 3900], // pier
+];
+
+// Paddy plots (walkable, no trees).
+const PADDY = (() => {
+  const out = [];
+  for (const y of [1460, 1660, 2090, 2290, 2490]) {
+    for (let i = 0; i < 7; i++) out.push({ x: 160 + i * 300, y, w: 250, h: 170 });
+  }
+  return out;
+})();
+
+// Market stalls (solid), two rows along the east road.
+const STALLS = (() => {
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    out.push({ x: 3900 + i * 180, y: 1740, w: 110, h: 60, i });
+    out.push({ x: 3900 + i * 180, y: 2000, w: 110, h: 60, i: i + 8 });
+  }
+  return out;
+})();
+
+// Decoration only (not solid).
+const BOATS = [{ x: 3560, y: 3470, a: -0.25 }, { x: 5160, y: 3520, a: 0.18 }, { x: 5700, y: 3430, a: -0.1 }];
+const SIGNS = [
+  { x: 3080, y: 780, lines: ['↑ Viewpoint', '← Work street', '→ Project lane'] },
+  { x: 3110, y: 1800, lines: ['↑ Tea hills', '← Paddy fields', '→ Market'] },
+  { x: 3080, y: 2690, lines: ['← Backwaters', '→ Beach', '↑ Town square'] },
 ];
 
 function mulberry32(a) {
@@ -70,33 +139,88 @@ function nearRect(x, y, r, m) {
   return x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
 }
 
-// Coconut palms, generated the same way on client and server.
+function districtAt(x, y) {
+  return DISTRICTS.find((d) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) || null;
+}
+
+// Trees, generated the same way on client and server. Kind depends on the district.
+const TREE_DENSITY = { square: 0.2, work: 0.6, tea: 0.05, projects: 0.6, paddy: 0.22, market: 0.45, backwaters: 1, beach: 0.18 };
+const TREE_FOOT = { palm: [18, 14], banana: [16, 12], mango: [22, 16] };
 const TREES = (() => {
   const rng = mulberry32(20261201);
   const out = [];
-  for (let i = 0; i < 900 && out.length < 46; i++) {
+  const cells = new Map();
+  const C = 100;
+  const tooClose = (x, y) => {
+    const cx = Math.floor(x / C), cy = Math.floor(y / C);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) {
+      for (const t of cells.get(i + ',' + j) || []) if (Math.hypot(t.x - x, t.y - y) < 95) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < 30000 && out.length < 480; i++) {
     const x = 50 + rng() * (WORLD.w - 100);
     const y = 90 + rng() * (WORLD.h - 130);
+    const roll = rng(), kindRoll = rng(), v = Math.floor(rng() * 4);
+    const d = districtAt(x, y)?.id;
+    if (roll > (TREE_DENSITY[d] ?? 0.4)) continue;
     if (PATHS.some((s) => distToSeg(x, y, s) < 70)) continue;
     if (ZONES.some((z) => nearRect(x, y, z, 70))) continue;
-    if (nearRect(x, y, LAKE, 26)) continue;
+    if (WATER.some((w) => nearRect(x, y, w, 30))) continue;
+    if (BRIDGES.some((b) => nearRect(x, y, b, 40))) continue;
+    if (STALLS.some((s) => nearRect(x, y, s, 50))) continue;
+    if (PADDY.some((p) => nearRect(x, y, p, 12))) continue;
+    if (SIGNS.some((s) => Math.hypot(s.x - x, s.y - y) < 80)) continue;
     if (Math.hypot(x - SPAWN.x, y - SPAWN.y) < PLAZA_R + 70) continue;
-    if (out.some((t) => Math.hypot(t.x - x, t.y - y) < 95)) continue;
-    out.push({ x: Math.round(x), y: Math.round(y), lean: (rng() - 0.5) * 30, h: 62 + rng() * 22, seed: rng() });
+    if (Math.hypot(x - VIEWPOINT.x, y - VIEWPOINT.y) < VIEWPOINT.r + 50) continue;
+    if (tooClose(x, y)) continue;
+    let kind;
+    if (d === 'backwaters' || d === 'beach' || d === 'paddy') kind = kindRoll < 0.85 ? 'palm' : 'banana';
+    else if (d === 'tea') kind = 'mango';
+    else kind = kindRoll < 0.4 ? 'mango' : kindRoll < 0.65 ? 'banana' : 'palm';
+    const t = { x: Math.round(x), y: Math.round(y), kind, v };
+    out.push(t);
+    const k = Math.floor(x / C) + ',' + Math.floor(y / C);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(t);
   }
   return out;
 })();
 
 const SOLIDS = [
   ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h })),
-  { x: LAKE.x + 10, y: LAKE.y + 10, w: LAKE.w - 20, h: LAKE.h - 20 },
-  ...TREES.map((t) => ({ x: t.x - 9, y: t.y - 7, w: 18, h: 14 })),
+  ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h })),
+  ...TREES.map((t) => {
+    const [w, h] = TREE_FOOT[t.kind];
+    return { x: t.x - w / 2, y: t.y - h / 2, w, h };
+  }),
 ];
+const WATER_SOLID = WATER.map((w) => ({ x: w.x + 12, y: w.y + 12, w: w.w - 24, h: w.h - 24 }));
+
+// Spatial grid so collision checks stay cheap on a big map.
+const CELL = 200;
+const GRID = new Map();
+for (const s of SOLIDS) {
+  for (let cx = Math.floor(s.x / CELL); cx <= Math.floor((s.x + s.w) / CELL); cx++) {
+    for (let cy = Math.floor(s.y / CELL); cy <= Math.floor((s.y + s.h) / CELL); cy++) {
+      const k = cx + cy * 1000;
+      if (!GRID.has(k)) GRID.set(k, []);
+      GRID.get(k).push(s);
+    }
+  }
+}
+
+const overlaps = (x, y, r, s) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
+const onBridge = (x, y) => BRIDGES.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
 
 function blocked(x, y, r = PLAYER_R) {
   if (x < r + 10 || y < r + 10 || x > WORLD.w - r - 10 || y > WORLD.h - r - 10) return true;
-  for (const s of SOLIDS) {
-    if (x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h) return true;
+  for (const w of WATER_SOLID) if (overlaps(x, y, r, w) && !onBridge(x, y)) return true;
+  for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
+    for (let cy = Math.floor((y - r) / CELL); cy <= Math.floor((y + r) / CELL); cy++) {
+      const list = GRID.get(cx + cy * 1000);
+      if (list) for (const s of list) if (overlaps(x, y, r, s)) return true;
+    }
   }
   return false;
 }
@@ -109,22 +233,34 @@ function moveWithCollision(x, y, dx, dy, r = PLAYER_R) {
   return [nx, ny];
 }
 
-function randomWalkable(rng = Math.random, margin = 30) {
+// A free spot anywhere, or within `around.r` of `around.x/y` when given.
+function randomWalkable(rng = Math.random, margin = 30, around = null) {
   for (let i = 0; i < 80; i++) {
-    const x = 60 + rng() * (WORLD.w - 120);
-    const y = 60 + rng() * (WORLD.h - 120);
+    const x = around ? around.x + (rng() * 2 - 1) * around.r : 60 + rng() * (WORLD.w - 120);
+    const y = around ? around.y + (rng() * 2 - 1) * around.r : 60 + rng() * (WORLD.h - 120);
     if (!blocked(x, y, margin)) return [x, y];
   }
-  return [SPAWN.x, SPAWN.y];
+  return around ? randomWalkable(rng, margin) : [SPAWN.x, SPAWN.y];
 }
 
+// Distance from a point to the edge of a zone's footprint (0 when inside).
+function rectDist(x, y, z) {
+  const dx = Math.max(z.x - x, 0, x - (z.x + z.w)), dy = Math.max(z.y - y, 0, y - (z.y + z.h));
+  return Math.hypot(dx, dy);
+}
+
+// Anything you stand close to can be used: near the building itself or near its door.
 function zoneAt(x, y) {
   let best = null, bd = ZONE_RADIUS;
   for (const z of ZONES) {
-    const d = Math.hypot(x - z.door[0], y - z.door[1]);
+    const d = Math.min(rectDist(x, y, z), Math.hypot(x - z.door[0], y - z.door[1]));
     if (d < bd) { bd = d; best = z; }
   }
   return best;
+}
+
+function near(p, x, y) {
+  return Math.abs(p.x - x) < AOI.x && Math.abs(p.y - y) < AOI.y;
 }
 
 function cleanText(s, max) {
@@ -157,6 +293,7 @@ class RoomCore {
     this.lastCoinAt = 0;
     this.lbDirty = false;
     this.lbSavedAt = 0;
+    this.tickN = 0;
   }
 
   async load() {
@@ -174,7 +311,8 @@ class RoomCore {
     const id = 'p' + (++this.seq).toString(36) + Math.random().toString(36).slice(2, 6);
     this.players.set(id, {
       id, conn, joined: false, x: SPAWN.x, y: SPAWN.y, d: Math.PI / 2, name: '', color: 0, score: 0,
-      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, bucket: 0, bucketAt: 0, dirty: false,
+      budget: 120, lastMoveAt: 0, lastChat: -Infinity, lastEmote: -Infinity, lastSign: -Infinity, lastTravel: -Infinity,
+      bucket: 0, bucketAt: 0, dirty: false, farDirty: false,
     });
     return id;
   }
@@ -199,6 +337,13 @@ class RoomCore {
     }
   }
 
+  // Send only to players whose view could include (x, y).
+  broadcastNear(msg, x, y) {
+    for (const p of this.players.values()) {
+      if (p.joined && near(p, x, y)) p.conn.send(msg);
+    }
+  }
+
   handle(id, msg) {
     const p = this.players.get(id);
     if (!p || !msg || typeof msg.t !== 'string') return;
@@ -216,6 +361,7 @@ class RoomCore {
       case 'emote': return this.emote(p, msg, now);
       case 'grab': return this.grab(p, msg);
       case 'sign': return this.sign(p, msg, now);
+      case 'travel': return this.travel(p, msg, now);
       case 'ping': return p.conn.send({ t: 'pong', ts: msg.ts });
     }
   }
@@ -271,7 +417,22 @@ class RoomCore {
     const e = Number(msg.e);
     if (!Number.isInteger(e) || e < 0 || e >= EMOTES.length) return;
     p.lastEmote = now;
-    this.broadcast({ t: 'emote', id: p.id, e });
+    this.broadcastNear({ t: 'emote', id: p.id, e }, p.x, p.y);
+  }
+
+  // Auto-rickshaw: from the stand you are standing at to any other stand.
+  travel(p, msg, now) {
+    if (now - p.lastTravel < TRAVEL_COOLDOWN) return p.conn.send({ t: 'err', text: 'The driver needs a moment' });
+    const from = zoneAt(p.x, p.y);
+    if (!from || from.kind !== 'stand') return;
+    const to = STANDS.find((z) => z.id === msg.to);
+    if (!to || to === from) return;
+    let [x, y] = to.door;
+    for (let i = 0; i < 20 && blocked(x, y); i++) { x = to.door[0] + (Math.random() - 0.5) * 60; y = to.door[1] + Math.random() * 30; }
+    p.lastTravel = now;
+    p.x = x; p.y = y; p.d = Math.PI / 2;
+    p.budget = 120; p.lastMoveAt = now; p.dirty = true;
+    p.conn.send({ t: 'tp', x: Math.round(x), y: Math.round(y), to: to.id });
   }
 
   grab(p, msg) {
@@ -325,20 +486,33 @@ class RoomCore {
   }
 
   // Call every ~100 ms while anyone is connected.
+  // Nearby players get every move; far ones get a catch-up once a second (enough for the minimap).
   tick() {
     const now = this.now();
+    const full = ++this.tickN % 10 === 0;
     const moved = [];
     for (const p of this.players.values()) {
-      if (p.joined && p.dirty) {
-        moved.push([p.id, Math.round(p.x), Math.round(p.y), +p.d.toFixed(2)]);
-        p.dirty = false;
-      }
+      if (p.joined && p.dirty) { moved.push(p); p.dirty = false; p.farDirty = true; }
     }
-    if (moved.length) this.broadcast({ t: 's', p: moved });
+    const far = full ? [...this.players.values()].filter((p) => p.joined && p.farDirty) : [];
+    if (moved.length || far.length) {
+      const row = (p) => [p.id, Math.round(p.x), Math.round(p.y), +p.d.toFixed(2)];
+      for (const r of this.players.values()) {
+        if (!r.joined) continue;
+        const list = [];
+        for (const p of moved) if (p !== r && near(r, p.x, p.y)) list.push(row(p));
+        for (const p of far) if (p !== r && !near(r, p.x, p.y)) list.push(row(p));
+        if (list.length) r.conn.send({ t: 's', p: list });
+      }
+      for (const p of far) p.farDirty = false;
+    }
 
-    if (this.online() > 0 && this.coins.size < MAX_COINS && now - this.lastCoinAt > 2200) {
+    if (this.online() > 0 && this.coins.size < MAX_COINS && now - this.lastCoinAt > 1200) {
       this.lastCoinAt = now;
-      const [x, y] = randomWalkable(Math.random, 26);
+      // Most coins land near someone, so a big map still has coins where people are.
+      const joined = [...this.players.values()].filter((p) => p.joined);
+      const p = joined[Math.floor(Math.random() * joined.length)];
+      const [x, y] = Math.random() < 0.75 ? randomWalkable(Math.random, 26, { x: p.x, y: p.y, r: 900 }) : randomWalkable(Math.random, 26);
       const golden = Math.random() < 0.08;
       const c = { id: 'c' + (++this.coinSeq).toString(36), x: Math.round(x), y: Math.round(y), v: golden ? 5 : 1 };
       this.coins.set(c.id, c);
@@ -353,11 +527,480 @@ class RoomCore {
   }
 }
 
+// world-paint.js
+// Paints the static world in 512px tiles, on demand, and caches them.
+// A 6000x4000 map as one canvas would be ~96 MB of pixels; tiles keep memory
+// to what the camera has actually seen.
+
+
+const T = 512;
+
+function mulberry(a) {
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function rr(g, x, y, w, h, r) {
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, w, h, r);
+  else g.rect(x, y, w, h);
+}
+
+const hit = (x, y, w, h, t, m = 0) => x + w + m > t.x0 && x - m < t.x1 && y + h + m > t.y0 && y - m < t.y1;
+
+const FONT = 'ui-sans-serif,system-ui,sans-serif';
+
+// ---- buildings, one design per project so no two look the same ----------------
+
+function shadow(g, x, y, w, h) { g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, x + 10, y, w + 8, h + 16, 12); g.fill(); }
+
+function signPlate(g, z, y) {
+  const { x, w, accent, label } = z;
+  g.font = `600 20px ${FONT}`;
+  const tw = g.measureText(label).width + 30;
+  g.fillStyle = 'rgba(0,0,0,.25)'; rr(g, x + w / 2 - tw / 2 + 3, y + 3, tw, 34, 8); g.fill();
+  g.fillStyle = '#111'; rr(g, x + w / 2 - tw / 2, y, tw, 34, 8); g.fill();
+  g.fillStyle = accent; g.fillRect(x + w / 2 - tw / 2 + 10, y + 27, tw - 20, 3);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, x + w / 2, y + 15);
+}
+
+function door(g, z, color) {
+  const { x, y, w, h, accent } = z;
+  g.fillStyle = color; rr(g, x + w / 2 - 23, y + h - 56, 46, 56, [22, 22, 0, 0]); g.fill();
+  g.fillStyle = accent; g.beginPath(); g.arc(x + w / 2 + 12, y + h - 26, 3, 0, 7); g.fill();
+}
+
+function windows(g, z, y0, frame, glass) {
+  const { x, w } = z;
+  for (const wx of [x + 30, x + w - 80]) {
+    g.fillStyle = frame; rr(g, wx, y0, 50, 34, 4); g.fill();
+    g.fillStyle = glass; rr(g, wx + 4, y0 + 4, 42, 26, 3); g.fill();
+    g.strokeStyle = frame; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(wx + 25, y0 + 4); g.lineTo(wx + 25, y0 + 30); g.stroke();
+  }
+}
+
+// Oppam: Kerala tiled-roof house with a garden and a bench.
+function drawOppam(g, z) {
+  const { x, y, w, h, accent } = z;
+  const roofH = h * 0.56;
+  shadow(g, x, y + roofH, w, h - roofH);
+  g.fillStyle = '#f2e6cc'; rr(g, x, y + roofH - 12, w, h - roofH + 12, 6); g.fill();
+  g.fillStyle = '#d8c59b'; g.fillRect(x, y + h - 14, w, 14);
+  g.fillStyle = accent; g.fillRect(x, y + roofH - 4, w, 5);
+  windows(g, z, y + roofH + 16, '#5b3b1d', '#ffe9a8');
+  door(g, z, '#6b3f1f');
+  g.fillStyle = '#9c3b22';
+  g.beginPath(); g.moveTo(x - 18, y + roofH); g.lineTo(x + w + 18, y + roofH); g.lineTo(x + w - 34, y - 6); g.lineTo(x + 34, y - 6); g.closePath(); g.fill();
+  g.save(); g.clip();
+  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 2;
+  for (let yy = y; yy < y + roofH; yy += 12) { g.beginPath(); g.moveTo(x - 20, yy); g.lineTo(x + w + 20, yy); g.stroke(); }
+  g.restore();
+  g.fillStyle = '#7a2c18'; g.fillRect(x + 34, y - 10, w - 68, 8);
+  signPlate(g, z, y + roofH * 0.36);
+  // garden: flower beds and a bench
+  for (const bx of [x - 34, x + w + 8]) {
+    g.fillStyle = '#7a5530'; rr(g, bx, y + h - 40, 26, 40, 6); g.fill();
+    for (let i = 0; i < 5; i++) { g.fillStyle = ['#f472b6', '#fde047', '#fff'][i % 3]; g.beginPath(); g.arc(bx + 6 + (i % 2) * 12, y + h - 32 + i * 7, 4, 0, 7); g.fill(); }
+  }
+  g.fillStyle = '#5c3d20'; g.fillRect(x + w / 2 + 40, y + h + 4, 56, 8); g.fillRect(x + w / 2 + 44, y + h + 12, 5, 8); g.fillRect(x + w / 2 + 87, y + h + 12, 5, 8);
+}
+
+// Club Travalet: travel agency, striped awning, bus parked outside, luggage.
+function drawTravalet(g, z) {
+  const { x, y, w, h, accent } = z;
+  shadow(g, x, y + 40, w, h - 40);
+  g.fillStyle = '#e9eef5'; rr(g, x, y + 40, w, h - 40, 8); g.fill();
+  g.fillStyle = accent; g.fillRect(x, y + 40, w, 36);
+  g.fillStyle = '#dbe3ee'; g.fillRect(x, y + h - 14, w, 14);
+  windows(g, z, y + 110, '#334155', '#bae6fd');
+  door(g, z, '#1e3a5f');
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = i % 2 ? '#fff' : accent;
+    g.beginPath(); const sx = x - 6 + i * ((w + 12) / 9);
+    g.moveTo(sx, y + 76); g.lineTo(sx + (w + 12) / 9, y + 76); g.lineTo(sx + (w + 12) / 9, y + 96); g.quadraticCurveTo(sx + (w + 12) / 18, y + 106, sx, y + 96); g.fill();
+  }
+  signPlate(g, z, y + 4);
+  // bus
+  const bx = x + w + 24, by = y + h - 46;
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(bx + 70, by + 52, 74, 9, 0, 0, 7); g.fill();
+  g.fillStyle = '#f59e0b'; rr(g, bx, by, 140, 46, 10); g.fill();
+  g.fillStyle = '#fef3c7'; for (let i = 0; i < 5; i++) { rr(g, bx + 10 + i * 24, by + 8, 18, 14, 3); g.fill(); }
+  g.fillStyle = '#1f2937'; g.beginPath(); g.arc(bx + 30, by + 46, 8, 0, 7); g.arc(bx + 110, by + 46, 8, 0, 7); g.fill();
+  // signpost + luggage
+  g.fillStyle = '#5c3d20'; g.fillRect(x - 50, y + h - 60, 6, 64);
+  g.fillStyle = accent; rr(g, x - 84, y + h - 70, 70, 20, 4); g.fill();
+  g.fillStyle = '#7c2d12'; rr(g, x - 44, y + h - 14, 26, 18, 3); g.fill();
+  g.fillStyle = '#1d4ed8'; rr(g, x - 20, y + h - 8, 22, 14, 3); g.fill();
+}
+
+// Finance App: small bank with columns, ATM and an SMS tower.
+function drawBank(g, z) {
+  const { x, y, w, h, accent } = z;
+  shadow(g, x, y + 50, w, h - 50);
+  g.fillStyle = '#f1f5f1'; rr(g, x, y + 56, w, h - 56, 4); g.fill();
+  g.fillStyle = '#d4ddd4'; g.fillRect(x, y + h - 14, w, 14);
+  g.fillStyle = '#cfd8cf';
+  g.beginPath(); g.moveTo(x - 14, y + 62); g.lineTo(x + w / 2, y + 8); g.lineTo(x + w + 14, y + 62); g.closePath(); g.fill();
+  g.fillStyle = accent; g.beginPath(); g.arc(x + w / 2, y + 40, 14, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = `700 16px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('₹', x + w / 2, y + 41);
+  g.fillStyle = '#e5e7e5';
+  for (let i = 0; i < 5; i++) { g.fillRect(x + 22 + i * 64, y + 76, 14, h - 92); g.fillStyle = i % 2 ? '#e5e7e5' : '#dde3dd'; }
+  door(g, z, '#14532d');
+  signPlate(g, z, y + 74);
+  // ATM
+  g.fillStyle = '#1f2937'; rr(g, x + w + 22, y + h - 74, 44, 74, 6); g.fill();
+  g.fillStyle = '#86efac'; rr(g, x + w + 28, y + h - 66, 32, 22, 3); g.fill();
+  // SMS tower
+  const tx = x - 40;
+  g.strokeStyle = '#64748b'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(tx - 14, y + h); g.lineTo(tx, y - 20); g.lineTo(tx + 14, y + h); g.stroke();
+  for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(tx - 14 + i * 2.5, y + h - i * 50); g.lineTo(tx + 14 - i * 2.5, y + h - i * 50); g.stroke(); }
+  g.fillStyle = accent; g.beginPath(); g.arc(tx, y - 22, 5, 0, 7); g.fill();
+}
+
+// UniTide: glass office with a team board.
+function drawOffice(g, z) {
+  const { x, y, w, h, accent } = z;
+  shadow(g, x, y + 20, w, h - 20);
+  g.fillStyle = '#334155'; rr(g, x, y + 20, w, h - 20, 8); g.fill();
+  const glass = g.createLinearGradient(0, y + 30, 0, y + h);
+  glass.addColorStop(0, '#7dd3fc'); glass.addColorStop(1, '#bae6fd');
+  g.fillStyle = glass;
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) { rr(g, x + 12 + c * 54, y + 56 + r * 70, 46, 56, 4); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,.35)';
+  for (let c = 0; c < 6; c++) { g.beginPath(); g.moveTo(x + 14 + c * 54, y + 58); g.lineTo(x + 34 + c * 54, y + 58); g.lineTo(x + 14 + c * 54, y + 90); g.fill(); }
+  g.fillStyle = accent; g.fillRect(x, y + 20, w, 8);
+  door(g, z, '#0f172a');
+  signPlate(g, z, y - 8);
+  // team board
+  g.fillStyle = '#5c3d20'; g.fillRect(x - 70, y + h - 40, 5, 44); g.fillRect(x - 28, y + h - 40, 5, 44);
+  g.fillStyle = '#fff'; rr(g, x - 80, y + h - 96, 66 + 20, 58, 4); g.fill();
+  g.fillStyle = accent; for (let i = 0; i < 3; i++) g.fillRect(x - 72, y + h - 88 + i * 16, 20 + i * 14, 8);
+  // bike rack
+  g.strokeStyle = '#475569'; g.lineWidth = 3;
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x + w + 24 + i * 26, y + h + 4, 9, 0, 7); g.stroke(); }
+}
+
+const BUILDERS = { oppam: drawOppam, 'club-travalet': drawTravalet, 'finance-app': drawBank, unitide: drawOffice };
+
+function drawWall(g, z) {
+  const { x, y, w, h } = z;
+  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
+  g.fillStyle = '#7a5532'; rr(g, x, y, w, h, 8); g.fill();
+  g.fillStyle = '#9c7045'; rr(g, x + 6, y + 6, w - 12, h - 14, 5); g.fill();
+  g.fillStyle = '#5c3d20';
+  for (const px of [x + 20, x + w - 28]) g.fillRect(px, y + h - 6, 8, 18);
+  g.fillStyle = '#111'; rr(g, x + w / 2 - 60, y - 22, 120, 26, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = `600 14px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('Guestbook', x + w / 2, y - 9);
+}
+
+function drawStall(g, z) {
+  const { x, y, w, h } = z;
+  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
+  g.fillStyle = '#8a5a2b'; rr(g, x, y + 24, w, h - 24, 4); g.fill();
+  g.fillStyle = '#6b4220'; g.fillRect(x, y + 24, w, 8);
+  for (let i = 0; i < 7; i++) {
+    g.fillStyle = i % 2 ? '#fff7ed' : '#f97316';
+    g.beginPath(); const sx = x - 8 + (i * (w + 16)) / 7;
+    g.moveTo(sx, y); g.lineTo(sx + (w + 16) / 7, y); g.lineTo(sx + (w + 16) / 7, y + 26);
+    g.quadraticCurveTo(sx + (w + 16) / 14, y + 34, sx, y + 26); g.fill();
+  }
+  g.fillStyle = '#fef3c7'; g.font = `600 13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('Chai Kada', x + w / 2, y + 52);
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x + 22 + i * 26, y + 66, 10, 12);
+    g.fillStyle = '#c2803a'; g.fillRect(x + 23 + i * 26, y + 70, 8, 7);
+  }
+}
+
+function drawBoard(g, z) {
+  const { x, y, w, h } = z;
+  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
+  g.fillStyle = '#5c3d20'; g.fillRect(x + 14, y + 40, 8, h - 40); g.fillRect(x + w - 22, y + 40, 8, h - 40);
+  g.fillStyle = '#1f2937'; rr(g, x, y, w, 58, 8); g.fill();
+  g.strokeStyle = '#eab308'; g.lineWidth = 3; rr(g, x + 3, y + 3, w - 6, 52, 6); g.stroke();
+  g.fillStyle = '#fde68a'; g.font = `600 13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('Scoreboard', x + w / 2, y + 29);
+}
+
+// Auto-rickshaw stand: a parked rickshaw and a small sign.
+function drawStand(g, z) {
+  const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(cx + 4, cy + 22, 42, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#facc15'; rr(g, cx - 34, cy - 20, 68, 36, 10); g.fill();
+  g.fillStyle = '#1f2937'; g.beginPath(); g.moveTo(cx - 30, cy - 18); g.quadraticCurveTo(cx, cy - 36, cx + 30, cy - 18); g.lineTo(cx + 30, cy - 12); g.lineTo(cx - 30, cy - 12); g.fill();
+  g.fillStyle = '#bae6fd'; rr(g, cx + 6, cy - 12, 22, 14, 3); g.fill();
+  g.fillStyle = '#111'; for (const dx of [-22, 22]) { g.beginPath(); g.arc(cx + dx, cy + 18, 7, 0, 7); g.fill(); }
+  g.fillStyle = '#111'; rr(g, cx - 26, cy + 38, 52, 18, 4); g.fill();
+  g.fillStyle = '#fde68a'; g.font = `600 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Auto', cx, cy + 47);
+}
+
+// ---- nature ------------------------------------------------------------------
+
+function trunk(g, t, h, lean, w) {
+  g.strokeStyle = '#7a5530'; g.lineWidth = w; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(t.x, t.y); g.quadraticCurveTo(t.x + lean * 0.2, t.y - h * 0.5, t.x + lean, t.y - h); g.stroke();
+}
+
+function treeBottom(g, t) {
+  const r = mulberry(t.x * 31 + t.y);
+  g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(t.x + 20, t.y + 2, 32, 10, 0, 0, 7); g.fill();
+  if (t.kind === 'palm') {
+    const h = 62 + r() * 22, lean = (r() - 0.5) * 30;
+    trunk(g, t, h, lean, 9);
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
+    for (let k = 1; k < 6; k++) { const q = k / 6, px = t.x + lean * q, py = t.y - h * q; g.beginPath(); g.moveTo(px - 4, py); g.lineTo(px + 4, py - 1); g.stroke(); }
+  } else if (t.kind === 'banana') {
+    g.fillStyle = '#9ca36a'; g.beginPath(); g.ellipse(t.x, t.y - 20, 6, 22, 0, 0, 7); g.fill();
+  } else {
+    trunk(g, t, 40, 0, 12);
+  }
+}
+
+function treeTop(g, t) {
+  const r = mulberry(t.x * 31 + t.y);
+  if (t.kind === 'palm') {
+    const h = 62 + r() * 22, lean = (r() - 0.5) * 30, seed = r();
+    const cx = t.x + lean, cy = t.y - h;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + seed * 3, len = 40 + ((k * 7 + seed * 10) % 12);
+      const ex = cx + Math.cos(a) * len, ey = cy + Math.sin(a) * len * 0.62 + 10;
+      g.strokeStyle = k % 2 ? '#2f7d32' : '#3c9440'; g.lineWidth = 9; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx, cy); g.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, cy + Math.sin(a) * len * 0.3 - 12, ex, ey); g.stroke();
+    }
+    g.fillStyle = '#6b4a1f';
+    for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(cx - 5 + k * 5, cy + 5, 4.2, 0, 7); g.fill(); }
+  } else if (t.kind === 'banana') {
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + (k - 2.5) * 0.55, len = 44 + (k % 2) * 8;
+      const ex = t.x + Math.cos(a) * len, ey = t.y - 36 + Math.sin(a) * len * 0.7 + 14;
+      g.fillStyle = k % 2 ? '#4d9a3a' : '#5fb04a';
+      g.beginPath(); g.moveTo(t.x, t.y - 36); g.quadraticCurveTo((t.x + ex) / 2 - 8, (t.y - 36 + ey) / 2 - 14, ex, ey); g.quadraticCurveTo((t.x + ex) / 2 + 8, (t.y - 36 + ey) / 2 - 4, t.x, t.y - 36); g.fill();
+    }
+    g.fillStyle = '#e5c13d'; g.beginPath(); g.ellipse(t.x + 6, t.y - 24, 4, 7, 0.4, 0, 7); g.fill();
+  } else {
+    const cy = t.y - 62;
+    g.fillStyle = '#2f6f2a'; g.beginPath(); g.arc(t.x - 22, cy + 8, 28, 0, 7); g.arc(t.x + 22, cy + 8, 28, 0, 7); g.arc(t.x, cy - 12, 34, 0, 7); g.fill();
+    g.fillStyle = '#3f8a37'; g.beginPath(); g.arc(t.x - 8, cy - 4, 24, 0, 7); g.arc(t.x + 14, cy + 4, 20, 0, 7); g.fill();
+    g.fillStyle = '#f59e0b'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(t.x - 18 + k * 18, cy + 6 + (k % 2) * 8, 4, 0, 7); g.fill(); }
+  }
+}
+
+function drawPaddy(g, p, i) {
+  g.fillStyle = '#8a6a3c'; rr(g, p.x - 8, p.y - 8, p.w + 16, p.h + 16, 10); g.fill();
+  g.fillStyle = '#4aa8b8'; rr(g, p.x, p.y, p.w, p.h, 6); g.fill();
+  const r = mulberry(i * 977 + 5);
+  g.fillStyle = i % 3 === 0 ? '#86c04a' : '#5fae3e';
+  g.fillRect(p.x + 6, p.y + 6, p.w - 12, p.h - 12);
+  for (let k = 0; k < 90; k++) {
+    g.strokeStyle = r() < 0.5 ? '#3f8a2e' : '#a3d65a'; g.lineWidth = 1.5;
+    const x = p.x + 10 + r() * (p.w - 20), y = p.y + 10 + r() * (p.h - 20);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y - 6); g.stroke();
+  }
+}
+
+function drawStallRow(g, s) {
+  const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#14b8a6'];
+  const c = colors[s.i % colors.length];
+  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, s.x + 6, s.y + 10, s.w, s.h, 6); g.fill();
+  g.fillStyle = '#8a5a2b'; rr(g, s.x, s.y + 22, s.w, s.h - 22, 4); g.fill();
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = i % 2 ? '#fff' : c;
+    g.fillRect(s.x - 4 + i * ((s.w + 8) / 5), s.y, (s.w + 8) / 5, 24);
+  }
+  const goods = ['#f87171', '#fbbf24', '#86efac', '#fdba74', '#c4b5fd'];
+  for (let i = 0; i < 6; i++) { g.fillStyle = goods[(s.i + i) % goods.length]; g.beginPath(); g.arc(s.x + 14 + i * 16, s.y + 38, 6, 0, 7); g.fill(); }
+}
+
+function drawBoat(g, b) {
+  g.save(); g.translate(b.x, b.y); g.rotate(b.a);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(4, 12, 70, 10, 0, 0, 7); g.fill();
+  g.fillStyle = '#7c4a21'; g.beginPath(); g.moveTo(-70, -4); g.quadraticCurveTo(0, 22, 70, -4); g.quadraticCurveTo(0, 6, -70, -4); g.fill();
+  g.fillStyle = '#1d4ed8'; g.fillRect(-60, -6, 120, 5);
+  g.strokeStyle = '#5c3d20'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -4); g.lineTo(0, -46); g.stroke();
+  g.fillStyle = '#f8fafc'; g.beginPath(); g.moveTo(2, -44); g.lineTo(38, -10); g.lineTo(2, -10); g.fill();
+  g.restore();
+}
+
+function drawSign(g, s) {
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(s.x + 4, s.y + 6, 16, 5, 0, 0, 7); g.fill();
+  g.fillStyle = '#5c3d20'; g.fillRect(s.x - 3, s.y - 56, 6, 60);
+  g.font = `600 11px ${FONT}`;
+  const w = Math.max(...s.lines.map((l) => g.measureText(l).width)) + 16;
+  g.fillStyle = '#7a5532'; rr(g, s.x - w / 2, s.y - 78, w, s.lines.length * 15 + 8, 5); g.fill();
+  g.fillStyle = '#fef3c7'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  s.lines.forEach((l, i) => g.fillText(l, s.x, s.y - 68 + i * 15));
+}
+
+function drawViewpoint(g) {
+  const { x, y, r } = VIEWPOINT;
+  g.fillStyle = '#b8a47a'; g.beginPath(); g.arc(x, y, r + 8, 0, 7); g.fill();
+  g.fillStyle = '#d9c898'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.strokeStyle = '#8a7a52'; g.lineWidth = 8; g.beginPath(); g.arc(x, y, r - 4, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  g.fillStyle = '#5c3d20'; g.fillRect(x - 40, y + 16, 80, 8); g.fillRect(x - 34, y + 24, 6, 14); g.fillRect(x + 28, y + 24, 6, 14);
+  g.fillStyle = '#fef3c7'; g.font = `600 13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Viewpoint', x, y - 28);
+}
+
+// ---- tile painting -----------------------------------------------------------
+
+function grass(g, t, rng) {
+  const tint = (t.x0 + t.y0) % 3;
+  g.fillStyle = ['#5f9e46', '#5a9a42', '#64a44a'][tint];
+  g.fillRect(t.x0, t.y0, T, T);
+  // lighter towards the middle of the map, darker at the edges
+  const d = Math.hypot((t.x0 + T / 2) - SPAWN.x, (t.y0 + T / 2) - SPAWN.y) / 3600;
+  g.fillStyle = `rgba(20,60,15,${Math.min(0.28, d * 0.3)})`; g.fillRect(t.x0, t.y0, T, T);
+  for (let i = 0; i < 520; i++) {
+    const x = t.x0 + rng() * T, y = t.y0 + rng() * T;
+    g.strokeStyle = rng() < 0.5 ? 'rgba(40,90,30,.35)' : 'rgba(160,210,110,.28)';
+    g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 3, y - 4 - rng() * 4); g.stroke();
+  }
+  const flowers = ['#fde047', '#f472b6', '#fff', '#fb923c'];
+  for (let i = 0; i < 34; i++) {
+    g.fillStyle = flowers[Math.floor(rng() * 4)];
+    g.beginPath(); g.arc(t.x0 + rng() * T, t.y0 + rng() * T, 2 + rng() * 1.5, 0, 7); g.fill();
+  }
+}
+
+function paintBottom(g, t, rng) {
+  grass(g, t, rng);
+
+  if (hit(SAND.x, SAND.y, SAND.w, SAND.h, t, 40)) {
+    g.fillStyle = '#e8d6a4'; rr(g, SAND.x, SAND.y, SAND.w, SAND.h, SAND.r); g.fill();
+    g.fillStyle = '#d8c48a';
+    for (let i = 0; i < 80; i++) { const x = t.x0 + rng() * T, y = t.y0 + rng() * T; if (x > SAND.x + 60 && y > SAND.y + 60 && x < SAND.x + SAND.w - 60) g.fillRect(x, y, 2, 2); }
+  }
+
+  for (const w of WATER) {
+    if (!hit(w.x, w.y, w.w, w.h, t, 60)) continue;
+    g.fillStyle = '#e3cf9c'; rr(g, w.x - 22, w.y - 18, w.w + 44, w.h + 36, w.r + 12); g.fill();
+    const wg = g.createLinearGradient(0, w.y, 0, w.y + w.h);
+    wg.addColorStop(0, w.id === 'sea' ? '#2f8fb0' : '#2b8a9a'); wg.addColorStop(1, w.id === 'sea' ? '#1b5f86' : '#1d6475');
+    g.fillStyle = wg; rr(g, w.x, w.y, w.w, w.h, w.r); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; rr(g, w.x + 6, w.y + 6, w.w - 12, w.h - 12, w.r - 6); g.stroke();
+  }
+
+  for (const p of PADDY.keys()) if (hit(PADDY[p].x, PADDY[p].y, PADDY[p].w, PADDY[p].h, t, 20)) drawPaddy(g, PADDY[p], p);
+
+  // viewpoint hill
+  if (hit(VIEWPOINT.x - 130, VIEWPOINT.y - 130, 260, 260, t)) drawViewpoint(g);
+
+  // roads
+  const road = (w, c, skip) => {
+    g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round';
+    for (let i = 0; i < PATHS.length; i++) {
+      const [x1, y1, x2, y2] = PATHS[i];
+      if (!hit(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), t, 50)) continue;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    }
+  };
+  road(70, '#c9ad76'); road(60, '#e4cf9f');
+  for (let i = 0; i < 120; i++) {
+    const x = t.x0 + rng() * T, y = t.y0 + rng() * T;
+    g.fillStyle = 'rgba(150,120,70,.18)'; g.fillRect(x, y, 2, 2);
+  }
+
+  // bridges and pier planks
+  for (const b of BRIDGES) {
+    if (!hit(b.x, b.y, b.w, b.h, t, 20)) continue;
+    g.fillStyle = '#6b4a2a'; g.fillRect(b.x - 14, b.y, b.w + 28, b.h);
+    g.fillStyle = '#9c7045'; g.fillRect(b.x - 6, b.y, b.w + 12, b.h);
+    g.strokeStyle = 'rgba(60,35,15,.5)'; g.lineWidth = 2;
+    for (let yy = b.y; yy < b.y + b.h; yy += 16) { g.beginPath(); g.moveTo(b.x - 6, yy); g.lineTo(b.x + b.w + 6, yy); g.stroke(); }
+  }
+
+  // plaza
+  if (hit(SPAWN.x - PLAZA_R - 10, SPAWN.y - PLAZA_R - 10, PLAZA_R * 2 + 20, PLAZA_R * 2 + 20, t)) {
+    g.fillStyle = '#c9ad76'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R + 6, 0, 7); g.fill();
+    g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(160,130,80,.35)'; g.lineWidth = 2;
+    for (let r = 30; r < PLAZA_R; r += 30) { g.beginPath(); g.arc(SPAWN.x, SPAWN.y, r, 0, 7); g.stroke(); }
+    for (let a = 0; a < 16; a++) {
+      const an = (a / 16) * Math.PI * 2;
+      g.beginPath(); g.moveTo(SPAWN.x + Math.cos(an) * 30, SPAWN.y + Math.sin(an) * 30);
+      g.lineTo(SPAWN.x + Math.cos(an) * PLAZA_R, SPAWN.y + Math.sin(an) * PLAZA_R); g.stroke();
+    }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(SPAWN.x + 4, SPAWN.y + 8, 22, 9, 0, 0, 7); g.fill();
+    g.fillStyle = '#b8862b'; g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y + 2, 20, 8, 0, 0, 7); g.fill();
+    g.fillStyle = '#d4a23a'; g.fillRect(SPAWN.x - 3, SPAWN.y - 34, 6, 36);
+    g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y - 34, 14, 5, 0, 0, 7); g.fill();
+  }
+
+  for (const s of STALLS) if (hit(s.x, s.y, s.w, s.h, t, 20)) drawStallRow(g, s);
+  for (const b of BOATS) if (hit(b.x - 90, b.y - 60, 180, 100, t)) drawBoat(g, b);
+
+  for (const z of ZONES) {
+    if (!hit(z.x - 100, z.y - 40, z.w + 220, z.h + 90, t)) continue;
+    if (z.kind === 'project') BUILDERS[z.id](g, z);
+    else if (z.kind === 'guestbook') drawWall(g, z);
+    else if (z.kind === 'about') drawStall(g, z);
+    else if (z.kind === 'leaderboard') drawBoard(g, z);
+    else if (z.kind === 'stand') drawStand(g, z);
+  }
+  for (const s of SIGNS) if (hit(s.x - 60, s.y - 90, 120, 100, t)) drawSign(g, s);
+  for (const tr of TREES) if (hit(tr.x - 40, tr.y - 10, 80, 20, t)) treeBottom(g, tr);
+
+  // hedge at the map edge
+  g.strokeStyle = '#2f5f24'; g.lineWidth = 22; g.strokeRect(0, 0, WORLD.w, WORLD.h);
+  g.strokeStyle = '#3e7a2f'; g.lineWidth = 8; g.strokeRect(14, 14, WORLD.w - 28, WORLD.h - 28);
+}
+
+function paintTop(g, t) {
+  for (const tr of TREES) if (hit(tr.x - 70, tr.y - 130, 140, 140, t)) treeTop(g, tr);
+}
+
+function createWorldPainter() {
+  const tiles = new Map();
+  const MAX = 90;
+
+  function tile(tx, ty) {
+    const key = tx + ty * 1000;
+    let e = tiles.get(key);
+    if (!e) {
+      e = { bottom: null, top: null };
+      tiles.set(key, e);
+      if (tiles.size > MAX) tiles.delete(tiles.keys().next().value);
+    }
+    return e;
+  }
+
+  function make(tx, ty, layer) {
+    const c = document.createElement('canvas');
+    c.width = c.height = T;
+    const g = c.getContext('2d');
+    g.translate(-tx * T, -ty * T);
+    const t = { x0: tx * T, y0: ty * T, x1: tx * T + T, y1: ty * T + T };
+    g.save(); g.beginPath(); g.rect(t.x0, t.y0, T, T); g.clip();
+    if (layer === 'bottom') paintBottom(g, t, mulberry(tx * 7919 + ty * 104729 + 7));
+    else paintTop(g, t);
+    g.restore();
+    return c;
+  }
+
+  function draw(ctx, layer, view) {
+    const x0 = Math.max(0, Math.floor(view.x0 / T)), x1 = Math.min(Math.floor((WORLD.w - 1) / T), Math.floor(view.x1 / T));
+    const y0 = Math.max(0, Math.floor(view.y0 / T)), y1 = Math.min(Math.floor((WORLD.h - 1) / T), Math.floor(view.y1 / T));
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const e = tile(tx, ty);
+        if (!e[layer]) e[layer] = make(tx, ty, layer);
+        // +1 overlap avoids hairline seams between tiles when zoomed
+        ctx.drawImage(e[layer], tx * T, ty * T, T + 1, T + 1);
+      }
+    }
+  }
+  return { bottom: (ctx, view) => draw(ctx, 'bottom', view), top: (ctx, view) => draw(ctx, 'top', view) };
+}
+
 // lobby-client.js
 // Framework-agnostic client for the amegh.me live lobby.
 //   const game = mountLobby(element, { wsUrl: 'wss://lobby.amegh.me/lobby/ws' });
 //   game.destroy();
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
+
 
 
 const DEFAULT_INFO = {
@@ -557,7 +1200,7 @@ const CSS = `
 .lb-live.off{background:#ef4444;animation:none}
 @keyframes lb-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 .lb-right{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;z-index:3}
-.lb-mini{width:190px;height:119px;padding:0;overflow:hidden;cursor:pointer}
+.lb-mini{width:200px;height:133px;padding:0;overflow:hidden;cursor:pointer}
 .lb-mini canvas{width:100%;height:100%;display:block}
 .lb-btn{appearance:none;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
 .lb-btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
@@ -607,10 +1250,13 @@ const CSS = `
 .lb-row.me{background:rgba(255,255,255,.14)}
 .lb-toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:6;padding:8px 14px;font-size:13px;pointer-events:none;transition:opacity .3s}
 .lb-hidden{display:none!important}
+.lb-travel{display:flex;flex-direction:column;gap:6px;margin:12px 0 4px}
+.lb-travel button{display:flex;justify-content:space-between;align-items:baseline;text-align:left;width:100%}
+.lb-travel small{color:rgba(255,255,255,.55);font-size:12px}
 .lb-x{float:right;margin:-6px -6px 0 0;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer}
 .lb-x:hover{background:rgba(255,255,255,.1)}
 @media (max-width:640px){
- .lb-mini{width:130px;height:81px}
+ .lb-mini{width:132px;height:88px}
  .lb-emotes{bottom:62px;right:10px;flex-direction:column;padding:4px}
  .lb-emotes button{width:34px;height:34px;font-size:17px}
  .lb-emotes button span{display:none}
@@ -636,205 +1282,14 @@ function shade(hex, amt) {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-function rr(g, x, y, w, h, r) {
-  g.beginPath();
-  if (g.roundRect) g.roundRect(x, y, w, h, r);
-  else g.rect(x, y, w, h);
-}
-
-// ---------------------------------------------------------------------------
-// Static world painting (done once to offscreen canvases)
-// ---------------------------------------------------------------------------
-function mulberry(a) {
-  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-
-function paintWorld() {
-  const bottom = document.createElement('canvas');
-  const top = document.createElement('canvas');
-  bottom.width = top.width = WORLD.w;
-  bottom.height = top.height = WORLD.h;
-  const g = bottom.getContext('2d');
-  const gt = top.getContext('2d');
-  const rng = mulberry(7);
-
-  // grass
-  const grad = g.createRadialGradient(SPAWN.x, SPAWN.y, 100, SPAWN.x, SPAWN.y, 1500);
-  grad.addColorStop(0, '#6fae4e'); grad.addColorStop(1, '#4f8a3a');
-  g.fillStyle = grad; g.fillRect(0, 0, WORLD.w, WORLD.h);
-  for (let i = 0; i < 5200; i++) {
-    const x = rng() * WORLD.w, y = rng() * WORLD.h;
-    g.strokeStyle = rng() < 0.5 ? 'rgba(40,90,30,.35)' : 'rgba(160,210,110,.28)';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 3, y - 4 - rng() * 4); g.stroke();
-  }
-  const flowers = ['#fde047', '#f472b6', '#fff', '#fb923c'];
-  for (let i = 0; i < 340; i++) {
-    g.fillStyle = flowers[Math.floor(rng() * 4)];
-    g.beginPath(); g.arc(rng() * WORLD.w, rng() * WORLD.h, 2 + rng() * 1.5, 0, 7); g.fill();
-  }
-
-  // lake shore + water base
-  g.fillStyle = '#e3cf9c';
-  rr(g, LAKE.x - 22, LAKE.y - 18, LAKE.w + 44, LAKE.h + 36, 120); g.fill();
-  const wg = g.createLinearGradient(0, LAKE.y, 0, LAKE.y + LAKE.h);
-  wg.addColorStop(0, '#2b8a9a'); wg.addColorStop(1, '#1d6475');
-  g.fillStyle = wg; rr(g, LAKE.x, LAKE.y, LAKE.w, LAKE.h, 110); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3;
-  rr(g, LAKE.x + 6, LAKE.y + 6, LAKE.w - 12, LAKE.h - 12, 104); g.stroke();
-
-  // roads
-  const road = (w, c) => {
-    g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round';
-    for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
-  };
-  road(70, '#c9ad76'); road(60, '#e4cf9f');
-  for (let i = 0; i < 900; i++) {
-    const s = PATHS[Math.floor(rng() * PATHS.length)], t = rng();
-    const x = s[0] + (s[2] - s[0]) * t + (rng() - 0.5) * 50, y = s[1] + (s[3] - s[1]) * t + (rng() - 0.5) * 50;
-    g.fillStyle = 'rgba(150,120,70,.18)'; g.fillRect(x, y, 2, 2);
-  }
-
-  // plaza
-  g.fillStyle = '#c9ad76'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R + 6, 0, 7); g.fill();
-  g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, PLAZA_R, 0, 7); g.fill();
-  for (let r = 30; r < PLAZA_R; r += 30) {
-    g.strokeStyle = 'rgba(160,130,80,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(SPAWN.x, SPAWN.y, r, 0, 7); g.stroke();
-  }
-  for (let a = 0; a < 16; a++) {
-    const an = (a / 16) * Math.PI * 2;
-    g.beginPath(); g.moveTo(SPAWN.x + Math.cos(an) * 30, SPAWN.y + Math.sin(an) * 30);
-    g.lineTo(SPAWN.x + Math.cos(an) * PLAZA_R, SPAWN.y + Math.sin(an) * PLAZA_R); g.stroke();
-  }
-  // nilavilakku-style lamp at centre
-  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(SPAWN.x + 4, SPAWN.y + 8, 22, 9, 0, 0, 7); g.fill();
-  g.fillStyle = '#b8862b'; g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y + 2, 20, 8, 0, 0, 7); g.fill();
-  g.fillStyle = '#d4a23a'; g.fillRect(SPAWN.x - 3, SPAWN.y - 34, 6, 36);
-  g.beginPath(); g.ellipse(SPAWN.x, SPAWN.y - 34, 14, 5, 0, 0, 7); g.fill();
-
-  // buildings
-  for (const z of ZONES) {
-    if (z.kind === 'project') drawBuilding(g, z);
-    else if (z.kind === 'guestbook') drawWall(g, z);
-    else if (z.kind === 'about') drawStall(g, z);
-    else if (z.kind === 'leaderboard') drawBoard(g, z);
-  }
-
-  // palms: trunk below, fronds above players
-  for (const t of TREES) {
-    const cx = t.x + t.lean, cy = t.y - t.h;
-    g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(t.x + 22, t.y + 2, 34, 11, 0, 0, 7); g.fill();
-    g.strokeStyle = '#7a5530'; g.lineWidth = 9; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(t.x, t.y); g.quadraticCurveTo(t.x + t.lean * 0.2, t.y - t.h * 0.5, cx, cy); g.stroke();
-    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
-    for (let k = 1; k < 6; k++) {
-      const q = k / 6, px = t.x + (cx - t.x) * q, py = t.y + (cy - t.y) * q;
-      g.beginPath(); g.moveTo(px - 4, py); g.lineTo(px + 4, py - 1); g.stroke();
-    }
-    const n = 8;
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + t.seed * 3;
-      const len = 40 + ((k * 7 + t.seed * 10) % 12);
-      const ex = cx + Math.cos(a) * len, ey = cy + Math.sin(a) * len * 0.62 + 10;
-      gt.strokeStyle = k % 2 ? '#2f7d32' : '#3c9440'; gt.lineWidth = 9; gt.lineCap = 'round';
-      gt.beginPath(); gt.moveTo(cx, cy); gt.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, cy + Math.sin(a) * len * 0.3 - 12, ex, ey); gt.stroke();
-      gt.strokeStyle = 'rgba(255,255,255,.12)'; gt.lineWidth = 2;
-      gt.beginPath(); gt.moveTo(cx, cy); gt.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, cy + Math.sin(a) * len * 0.3 - 12, ex, ey); gt.stroke();
-    }
-    gt.fillStyle = '#6b4a1f';
-    for (let k = 0; k < 3; k++) { gt.beginPath(); gt.arc(cx - 5 + k * 5, cy + 5, 4.2, 0, 7); gt.fill(); }
-  }
-
-  // hedge border
-  g.strokeStyle = '#2f5f24'; g.lineWidth = 22; g.strokeRect(0, 0, WORLD.w, WORLD.h);
-  g.strokeStyle = '#3e7a2f'; g.lineWidth = 8; g.strokeRect(14, 14, WORLD.w - 28, WORLD.h - 28);
-  return { bottom, top };
-}
-
-function drawBuilding(g, z) {
-  const { x, y, w, h, accent, label } = z;
-  const roofH = h * 0.56;
-  g.fillStyle = 'rgba(0,0,0,.22)'; rr(g, x + 10, y + roofH, w + 8, h - roofH + 16, 12); g.fill();
-  // walls
-  g.fillStyle = '#f2e6cc'; rr(g, x, y + roofH - 12, w, h - roofH + 12, 6); g.fill();
-  g.fillStyle = '#d8c59b'; g.fillRect(x, y + h - 14, w, 14);
-  g.fillStyle = accent; g.fillRect(x, y + roofH - 4, w, 5);
-  // windows
-  for (const wx of [x + 30, x + w - 80]) {
-    g.fillStyle = '#5b3b1d'; rr(g, wx, y + roofH + 16, 50, 34, 4); g.fill();
-    g.fillStyle = '#ffe9a8'; rr(g, wx + 4, y + roofH + 20, 42, 26, 3); g.fill();
-    g.strokeStyle = '#5b3b1d'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(wx + 25, y + roofH + 20); g.lineTo(wx + 25, y + roofH + 46); g.stroke();
-  }
-  // door
-  const dw = 46, dh = 56;
-  g.fillStyle = '#6b3f1f'; rr(g, x + w / 2 - dw / 2, y + h - dh, dw, dh, [22, 22, 0, 0]); g.fill();
-  g.fillStyle = accent; g.beginPath(); g.arc(x + w / 2 + 12, y + h - 26, 3, 0, 7); g.fill();
-  // Kerala sloped roof
-  g.fillStyle = '#9c3b22';
-  g.beginPath(); g.moveTo(x - 18, y + roofH); g.lineTo(x + w + 18, y + roofH); g.lineTo(x + w - 34, y - 6); g.lineTo(x + 34, y - 6); g.closePath(); g.fill();
-  g.save(); g.clip();
-  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 2;
-  for (let yy = y; yy < y + roofH; yy += 12) { g.beginPath(); g.moveTo(x - 20, yy); g.lineTo(x + w + 20, yy); g.stroke(); }
-  g.strokeStyle = 'rgba(255,255,255,.08)';
-  for (let xx = x - 20; xx < x + w + 20; xx += 16) { g.beginPath(); g.moveTo(xx, y); g.lineTo(xx, y + roofH); g.stroke(); }
-  g.restore();
-  g.fillStyle = '#7a2c18'; g.fillRect(x + 34, y - 10, w - 68, 8);
-  // gable ends (kerala style)
-  g.fillStyle = '#c8572f';
-  g.beginPath(); g.moveTo(x + 34, y - 6); g.lineTo(x + 14, y - 22); g.lineTo(x + 46, y - 6); g.fill();
-  g.beginPath(); g.moveTo(x + w - 34, y - 6); g.lineTo(x + w - 14, y - 22); g.lineTo(x + w - 46, y - 6); g.fill();
-  // sign
-  g.font = '700 20px ui-sans-serif,system-ui,sans-serif';
-  const tw = g.measureText(label).width + 30;
-  g.fillStyle = 'rgba(0,0,0,.25)'; rr(g, x + w / 2 - tw / 2 + 3, y + roofH * 0.36 + 3, tw, 34, 8); g.fill();
-  g.fillStyle = '#111'; rr(g, x + w / 2 - tw / 2, y + roofH * 0.36, tw, 34, 8); g.fill();
-  g.fillStyle = accent; g.fillRect(x + w / 2 - tw / 2 + 10, y + roofH * 0.36 + 27, tw - 20, 3);
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(label, x + w / 2, y + roofH * 0.36 + 15);
-}
-
-function drawWall(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#7a5532'; rr(g, x, y, w, h, 8); g.fill();
-  g.fillStyle = '#9c7045'; rr(g, x + 6, y + 6, w - 12, h - 14, 5); g.fill();
-  g.fillStyle = '#5c3d20';
-  for (const px of [x + 20, x + w - 28]) g.fillRect(px, y + h - 6, 8, 18);
-  g.fillStyle = '#111'; rr(g, x + w / 2 - 70, y - 22, 140, 26, 7); g.fill();
-  g.fillStyle = '#fff'; g.font = '700 14px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('✍️ GUESTBOOK', x + w / 2, y - 9);
-}
-
-function drawStall(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#8a5a2b'; rr(g, x, y + 24, w, h - 24, 4); g.fill();
-  g.fillStyle = '#6b4220'; g.fillRect(x, y + 24, w, 8);
-  // awning stripes
-  for (let i = 0; i < 7; i++) {
-    g.fillStyle = i % 2 ? '#fff7ed' : '#f97316';
-    g.beginPath(); const sx = x - 8 + (i * (w + 16)) / 7;
-    g.moveTo(sx, y); g.lineTo(sx + (w + 16) / 7, y); g.lineTo(sx + (w + 16) / 7, y + 26);
-    g.quadraticCurveTo(sx + (w + 16) / 14, y + 34, sx, y + 26); g.fill();
-  }
-  g.fillStyle = '#fef3c7'; g.font = '700 13px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('CHAI KADA ☕', x + w / 2, y + 52);
-  // glasses
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x + 22 + i * 26, y + 66, 10, 12);
-    g.fillStyle = '#c2803a'; g.fillRect(x + 23 + i * 26, y + 70, 8, 7);
-  }
-}
-
-function drawBoard(g, z) {
-  const { x, y, w, h } = z;
-  g.fillStyle = 'rgba(0,0,0,.2)'; rr(g, x + 8, y + 12, w, h, 8); g.fill();
-  g.fillStyle = '#5c3d20'; g.fillRect(x + 14, y + 40, 8, h - 40); g.fillRect(x + w - 22, y + 40, 8, h - 40);
-  g.fillStyle = '#1f2937'; rr(g, x, y, w, 58, 8); g.fill();
-  g.strokeStyle = '#eab308'; g.lineWidth = 3; rr(g, x + 3, y + 3, w - 6, 52, 6); g.stroke();
-  g.fillStyle = '#fde68a'; g.font = '700 13px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('🏆 SCORES', x + w / 2, y + 29);
+// Fog of war: 100px cells, remembered between visits.
+const FOG = { cell: 100, cols: WORLD.w / 100, rows: WORLD.h / 100, key: 'amegh-lobby-explored-v2' };
+function loadExplored() {
+  try {
+    const raw = localStorage.getItem(FOG.key);
+    if (raw && raw.length === FOG.cols * FOG.rows) return Uint8Array.from(raw, (c) => (c === '1' ? 1 : 0));
+  } catch {}
+  return new Uint8Array(FOG.cols * FOG.rows);
 }
 
 // ---------------------------------------------------------------------------
@@ -855,9 +1310,10 @@ function mountLobby(root, opts = {}) {
     <div class="lb-top">
       <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>amegh.me</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
       <div class="lb-pill lb-glass"><span class="lb-live" data-live></span><span data-online>–</span><span class="lb-muted">online</span></div>
+      <div class="lb-pill lb-glass lb-hide-sm"><span class="lb-muted">Now in</span><b data-district>Town square</b></div>
     </div>
     <div class="lb-right">
-      <div class="lb-mini lb-glass" title="Click to travel"><canvas width="380" height="238"></canvas></div>
+      <div class="lb-mini lb-glass" title="Click to travel"><canvas width="400" height="266"></canvas></div>
       <div style="display:flex;gap:6px">
         <button class="lb-btn lb-glass" data-act="scores">🪙 <b data-score>0</b></button>
         <a class="lb-btn lb-glass lb-hide-sm" href="${esc(o.exitHref)}" style="text-decoration:none">Exit</a>
@@ -886,12 +1342,12 @@ function mountLobby(root, opts = {}) {
   const joinEl = $('[data-join]');
   const toastEl = $('.lb-toast');
 
-  const world = paintWorld();
+  const world = createWorldPainter();
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
     profile: null, lastSent: 0, sentX: 0, sentY: 0, cam: { x: SPAWN.x, y: SPAWN.y }, zoom: 1, w: 0, h: 0,
-    pointerDown: false,
+    pointerDown: false, district: null, zoomMul: 1, explored: loadExplored(), exploredDirty: false, exploredSaved: 0, flash: 0,
   };
   let raf = 0, last = performance.now(), destroyed = false, toastTimer = 0;
 
@@ -911,8 +1367,9 @@ function mountLobby(root, opts = {}) {
       <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;padding:11px">Enter lobby →</button><a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
       <div class="lb-help">
         <span class="lb-key">WASD</span><span>Move (or click / tap where to go)</span>
-        <span class="lb-key">E</span><span>Enter a building or interact</span>
-        <span class="lb-key">↵</span><span>Chat</span>
+        <span class="lb-key">E</span><span>Use whatever you stand near (Enter works too)</span>
+        <span class="lb-key">↵</span><span>Chat, or use a nearby place</span>
+        <span class="lb-key">T</span><span>Chat from anywhere</span>
         <span class="lb-key">1–6</span><span>Emotes</span>
       </div>
     </form>`;
@@ -983,6 +1440,7 @@ function mountLobby(root, opts = {}) {
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
+        reveal(S.me.x, S.me.y);
         joinEl.classList.add('lb-hidden');
         $('.lb-chat').classList.remove('lb-hidden');
         $('.lb-emotes').classList.remove('lb-hidden');
@@ -1004,6 +1462,16 @@ function mountLobby(root, opts = {}) {
           if (p) { p.tx = x; p.ty = y; p.d = d; }
         }
         break;
+      case 'tp': {
+        if (!S.me) break;
+        S.me.x = m.x; S.me.y = m.y; S.sentX = m.x; S.sentY = m.y; S.target = null; S.flash = 1;
+        S.cam.x = m.x; S.cam.y = m.y;
+        reveal(m.x, m.y);
+        closePanel();
+        const st = STANDS.find((z) => z.id === m.to);
+        toast('Arrived at ' + (st ? st.label : 'a new district'));
+        break;
+      }
       case 'correct': if (S.me) { S.me.x = m.x; S.me.y = m.y; S.target = null; } break;
       case 'chat': {
         const p = playerById(m.id);
@@ -1053,6 +1521,15 @@ function mountLobby(root, opts = {}) {
         <p>${esc(info.text || '')}</p>
         <div class="lb-chips">${(info.chips || []).map((c) => `<span>${esc(c)}</span>`).join('')}</div>
         <div class="lb-actions">${info.href ? `<a class="lb-btn primary" href="${esc(o.siteUrl + info.href)}" target="_blank" rel="noopener">Read case study →</a>` : ''}<button class="lb-btn" data-close>Back to lobby</button></div>`;
+    } else if (kind === 'stand') {
+      const dests = STANDS.filter((z) => z !== zone);
+      html = `<span class="lb-tag">Auto-rickshaw stand</span><h2>Where to</h2>
+        <p style="margin-bottom:4px">Hop in and the driver takes you straight to another part of the town.</p>
+        <div class="lb-travel">${dests.map((z) => {
+          const d = DISTRICTS.find((x) => x.id === z.district);
+          const seen = isExplored(z.door[0], z.door[1]);
+          return `<button class="lb-btn" data-to="${esc(z.id)}"><span>${esc(d.name)}</span><small>${esc(seen ? d.blurb : 'Not visited yet')}</small></button>`;
+        }).join('')}</div>`;
     } else if (kind === 'about') {
       const a = o.about;
       html = `<span class="lb-tag">☕ Chai Kada · ${esc(a.place)}</span>
@@ -1077,6 +1554,7 @@ function mountLobby(root, opts = {}) {
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close">×</button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
     panelEl.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
+    panelEl.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'travel', to: b.dataset.to })));
     const f = panelEl.querySelector('[data-sign]');
     if (f) f.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1099,8 +1577,13 @@ function mountLobby(root, opts = {}) {
     if (e.key === 'Escape') { if (S.panel) closePanel(); else if (typing()) chatInput.blur(); return; }
     if (typing() || S.panel) return;
     if (KEYMAP[e.code]) { S.keys.add(KEYMAP[e.code]); S.target = null; e.preventDefault(); return; }
+    if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
+    if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+      S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.key === '-' || e.key === '_' ? 0.9 : 1.1)));
+      resize(); return;
+    }
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= EMOTES.length) transport.send({ t: 'emote', e: n - 1 });
   }
@@ -1151,6 +1634,46 @@ function mountLobby(root, opts = {}) {
     S.target = { x: ((e.clientX - r.left) / r.width) * WORLD.w, y: ((e.clientY - r.top) / r.height) * WORLD.h };
   });
 
+  // ---------- fog of war ----------
+  const fogCanvas = document.createElement('canvas');
+  fogCanvas.width = FOG.cols; fogCanvas.height = FOG.rows;
+  const fogCtx = fogCanvas.getContext('2d');
+  const fogImg = fogCtx.createImageData(FOG.cols, FOG.rows);
+  let fogDirty = true;
+  const cellAt = (x, y) => Math.floor(x / FOG.cell) + Math.floor(y / FOG.cell) * FOG.cols;
+  function isExplored(x, y) { return S.explored[cellAt(x, y)] === 1; }
+  function reveal(x, y) {
+    const R = 5, cx = Math.floor(x / FOG.cell), cy = Math.floor(y / FOG.cell);
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      if (i * i + j * j > R * R) continue;
+      const gx = cx + i, gy = cy + j;
+      if (gx < 0 || gy < 0 || gx >= FOG.cols || gy >= FOG.rows) continue;
+      const k = gx + gy * FOG.cols;
+      if (!S.explored[k]) { S.explored[k] = 1; fogDirty = true; S.exploredDirty = true; }
+    }
+  }
+  function saveFog(now) {
+    if (!S.exploredDirty || now - S.exploredSaved < 4000) return;
+    S.exploredDirty = false; S.exploredSaved = now;
+    try { localStorage.setItem(FOG.key, Array.from(S.explored).join('')); } catch {}
+  }
+  function paintFog() {
+    if (!fogDirty) return;
+    fogDirty = false;
+    for (let i = 0; i < S.explored.length; i++) {
+      fogImg.data[i * 4] = 11; fogImg.data[i * 4 + 1] = 14; fogImg.data[i * 4 + 2] = 12;
+      fogImg.data[i * 4 + 3] = S.explored[i] ? 0 : 225;
+    }
+    fogCtx.putImageData(fogImg, 0, 0);
+  }
+
+  canvas.addEventListener('wheel', (e) => {
+    if (!S.joined || S.panel) return;
+    e.preventDefault();
+    S.zoomMul = Math.max(0.55, Math.min(1.6, S.zoomMul * (e.deltaY > 0 ? 0.92 : 1.08)));
+    resize();
+  }, { passive: false });
+
   // ---------- loop ----------
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1158,7 +1681,8 @@ function mountLobby(root, opts = {}) {
     S.w = r.width; S.h = r.height;
     canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
     S.dpr = dpr;
-    S.zoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
+    S.baseZoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
+    S.zoom = Math.max(0.4, Math.min(1.8, S.baseZoom * S.zoomMul));
   }
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -1202,11 +1726,17 @@ function mountLobby(root, opts = {}) {
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a chai with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a chai with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
       }
+      const dist = districtAt(me.x, me.y);
+      if (dist?.id !== S.district?.id) {
+        S.district = dist;
+        if (dist) { $('[data-district]').textContent = dist.name; if (S.joined && S.districtSeen) toast(dist.name + ' · ' + dist.blurb, 2600); S.districtSeen = true; }
+      }
+      reveal(me.x, me.y);
       // camera
       const k = 1 - Math.exp(-dt * 8);
       S.cam.x += (me.x - S.cam.x) * k; S.cam.y += (me.y - S.cam.y) * k;
@@ -1223,6 +1753,7 @@ function mountLobby(root, opts = {}) {
       p.moving = Math.hypot(dx, dy) > 1.2;
     }
     S.fx = S.fx.filter((f) => now - f.t0 < f.dur);
+    if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
   }
 
   function drawAvatar(p, t, isMe) {
@@ -1298,25 +1829,38 @@ function mountLobby(root, opts = {}) {
   }
 
   function drawDynamic(t, view) {
-    // water shimmer
-    ctx.save();
-    ctx.beginPath(); rr(ctx, LAKE.x, LAKE.y, LAKE.w, LAKE.h, 110); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 14; i++) {
-      const wx = LAKE.x + ((i * 137 + t * 18) % LAKE.w), wy = LAKE.y + 30 + ((i * 59) % (LAKE.h - 60));
-      ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
+    // water shimmer (only what is on screen)
+    for (const w of WATER) {
+      if (w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
+      ctx.save();
+      ctx.beginPath(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+      const n = Math.round(w.w / 150);
+      for (let i = 0; i < n; i++) {
+        const wx = w.x + ((i * 137 + t * 18) % w.w), wy = w.y + 30 + ((i * 59) % (w.h - 60));
+        if (wx < view.x0 - 30 || wx > view.x1 || wy < view.y0 || wy > view.y1) continue;
+        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 12, wy - 4 + Math.sin(t * 2 + i) * 2, wx + 24, wy); ctx.stroke();
+      }
+      if (w.id === 'lake') {
+        const hx = w.x + w.w / 2 + Math.sin(t * 0.08) * (w.w / 2 - 300), hy = w.y + w.h / 2 + Math.sin(t * 1.3) * 2;
+        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#5a3416';
+        ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
+        ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c9a25e';
+        ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
+        for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
+      } else {
+        // sea: slow swell lines
+        ctx.strokeStyle = 'rgba(255,255,255,.22)';
+        for (let i = 0; i < 24; i++) {
+          const wx = w.x + ((i * 251 + t * 10) % w.w), wy = w.y + 40 + ((i * 83) % (w.h - 80));
+          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
-    // houseboat
-    const hx = LAKE.x + LAKE.w / 2 + Math.sin(t * 0.12) * (LAKE.w / 2 - 170), hy = LAKE.y + LAKE.h / 2 + Math.sin(t * 1.3) * 2;
-    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(hx + 6, hy + 24, 118, 14, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#5a3416';
-    ctx.beginPath(); ctx.moveTo(hx - 120, hy + 2); ctx.quadraticCurveTo(hx - 130, hy - 16, hx - 136, hy - 22);
-    ctx.lineTo(hx - 100, hy + 22); ctx.lineTo(hx + 100, hy + 22); ctx.lineTo(hx + 136, hy - 22); ctx.quadraticCurveTo(hx + 130, hy - 16, hx + 120, hy + 2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#c9a25e';
-    ctx.beginPath(); ctx.moveTo(hx - 84, hy + 4); ctx.quadraticCurveTo(hx, hy - 52, hx + 84, hy + 4); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
-    for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(hx + i * 22, hy + 3); ctx.lineTo(hx + i * 18, hy - 26 + Math.abs(i) * 4); ctx.stroke(); }
-    ctx.restore();
 
     // lamp flame
     ctx.fillStyle = `rgba(255,190,60,${0.8 + Math.sin(t * 9) * 0.15})`;
@@ -1355,7 +1899,7 @@ function mountLobby(root, opts = {}) {
     if (S.nearZone) {
       const z = S.nearZone;
       ctx.strokeStyle = `rgba(255,255,255,${0.45 + Math.sin(t * 5) * 0.25})`; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.ellipse(z.door[0], z.door[1] + 6, 34, 14, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      rr(ctx, z.x - 10, z.y - 10, z.w + 20, z.h + 20, 14); ctx.stroke(); ctx.setLineDash([]);
     }
 
     // move target marker
@@ -1393,16 +1937,14 @@ function mountLobby(root, opts = {}) {
     ctx.fillStyle = '#2f5f24'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (S.w / 2 - S.cam.x * zoom), dpr * (S.h / 2 - S.cam.y * zoom));
     const view = { x0: S.cam.x - S.w / 2 / zoom - 60, x1: S.cam.x + S.w / 2 / zoom + 60, y0: S.cam.y - S.h / 2 / zoom - 80, y1: S.cam.y + S.h / 2 / zoom + 80 };
-    const sx = Math.max(0, view.x0), sy = Math.max(0, view.y0);
-    const sw = Math.min(WORLD.w, view.x1) - sx, sh = Math.min(WORLD.h, view.y1) - sy;
-    if (sw > 0 && sh > 0) ctx.drawImage(world.bottom, sx, sy, sw, sh, sx, sy, sw, sh);
+    world.bottom(ctx, view);
     drawDynamic(t, view);
 
     const all = [...S.players.values()];
     if (S.me) all.push(S.me);
     all.sort((a, b) => a.ry - b.ry);
     for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawAvatar(p, t, p === S.me);
-    if (sw > 0 && sh > 0) ctx.drawImage(world.top, sx, sy, sw, sh, sx, sy, sw, sh);
+    world.top(ctx, view);
     for (const p of all) if (p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
 
     const now = performance.now();
@@ -1423,19 +1965,46 @@ function mountLobby(root, opts = {}) {
       }
       ctx.globalAlpha = 1;
     }
-    renderMini();
+    if (S.flash > 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgba(0,0,0,${S.flash})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    renderMini(performance.now());
   }
 
-  function renderMini() {
+  let miniBase = null;
+  function buildMiniBase(W, H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const sx = W / WORLD.w, sy = H / WORLD.h;
+    g.fillStyle = '#4f8a3a'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#e8d6a4'; rr(g, 2950 * sx, 3230 * sy, 3150 * sx, 900 * sy, 14); g.fill();
+    g.fillStyle = '#6aa844';
+    for (const p of PADDY) g.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy);
+    g.strokeStyle = '#d8c08b'; g.lineWidth = 4; g.lineCap = 'round';
+    for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1 * sx, y1 * sy); g.lineTo(x2 * sx, y2 * sy); g.stroke(); }
+    for (const w of WATER) { g.fillStyle = w.id === 'sea' ? '#2f8fb0' : '#2b8a9a'; rr(g, w.x * sx, w.y * sy, w.w * sx, w.h * sy, 12); g.fill(); }
+    g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); g.fill();
+    for (const z of ZONES) {
+      g.fillStyle = z.kind === 'stand' ? '#facc15' : z.accent;
+      if (z.kind === 'stand') { g.beginPath(); g.arc((z.x + z.w / 2) * sx, (z.y + z.h / 2) * sy, 3, 0, 7); g.fill(); }
+      else { rr(g, z.x * sx, z.y * sy, Math.max(4, z.w * sx), Math.max(4, z.h * sy), 2); g.fill(); }
+    }
+    return c;
+  }
+
+  function renderMini(now) {
     const W = mini.width, H = mini.height, sx = W / WORLD.w, sy = H / WORLD.h;
-    mctx.fillStyle = '#3f7a30'; mctx.fillRect(0, 0, W, H);
-    mctx.strokeStyle = '#d8c08b'; mctx.lineWidth = 5; mctx.lineCap = 'round';
-    for (const [x1, y1, x2, y2] of PATHS) { mctx.beginPath(); mctx.moveTo(x1 * sx, y1 * sy); mctx.lineTo(x2 * sx, y2 * sy); mctx.stroke(); }
-    mctx.fillStyle = '#2b8a9a'; rr(mctx, LAKE.x * sx, LAKE.y * sy, LAKE.w * sx, LAKE.h * sy, 18); mctx.fill();
-    mctx.fillStyle = '#eadbb5'; mctx.beginPath(); mctx.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); mctx.fill();
-    for (const z of ZONES) { mctx.fillStyle = z.accent; rr(mctx, z.x * sx, z.y * sy, z.w * sx, z.h * sy, 3); mctx.fill(); }
+    if (!miniBase) miniBase = buildMiniBase(W, H);
+    mctx.drawImage(miniBase, 0, 0);
+    paintFog();
+    mctx.imageSmoothingEnabled = true;
+    mctx.drawImage(fogCanvas, 0, 0, W, H);
     mctx.fillStyle = '#fcd34d';
-    for (const c of S.coins.values()) { mctx.beginPath(); mctx.arc(c.x * sx, c.y * sy, c.v > 1 ? 3.5 : 2.2, 0, 7); mctx.fill(); }
+    for (const c of S.coins.values()) {
+      if (!isExplored(c.x, c.y)) continue;
+      mctx.beginPath(); mctx.arc(c.x * sx, c.y * sy, c.v > 1 ? 3.5 : 2.2, 0, 7); mctx.fill();
+    }
     for (const p of S.players.values()) {
       mctx.fillStyle = COLORS[p.color]; mctx.beginPath(); mctx.arc(p.rx * sx, p.ry * sy, 4, 0, 7); mctx.fill();
     }
@@ -1446,6 +2015,7 @@ function mountLobby(root, opts = {}) {
       mctx.strokeStyle = 'rgba(255,255,255,.6)'; mctx.lineWidth = 1.5;
       mctx.strokeRect(S.cam.x * sx - vw / 2, S.cam.y * sy - vh / 2, vw, vh);
     }
+    saveFog(now);
   }
 
   function frame(now) {
