@@ -5,13 +5,12 @@
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
 
 import { createAdmin } from './admin-ui.js';
+import * as ROOM from './room-core.js';
 import {
   WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
   moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
 } from './room-core.js';
-import { createWorldPainter, rr, rickshawBody, rickshawTop, drawBus, drawJcb, drawElephant, drawJeepTop, drawBikeTop, drawRoadworkGround, drawRoadworkProps, lampPositions } from './world-paint.js';
-import { blueprint, drawBlueprint } from './blueprint.js';
-import { istHour, partOfDay, weatherLabel, skyAt, darkness, drawTint, createNightFx, createFireflies, createFireworks, createWeatherFx } from './sky.js';
+import { istHour, partOfDay, weatherLabel, skyAt, darkness } from './sky.js';
 
 const DEFAULT_INFO = {
   oppam: {
@@ -312,6 +311,16 @@ const CSS = `
 .lb-item[disabled] b,.lb-item[disabled] .lb-d{color:rgba(255,255,255,.6)}
 .lb-item[disabled] .lb-boost{color:rgba(255,255,255,.7)}
 .lb-item[disabled] .lb-price{background:rgba(255,255,255,.2);color:rgba(255,255,255,.85)}
+.lb-cam{position:absolute;left:12px;bottom:84px;z-index:5;display:flex;gap:8px}
+.lb-cam button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(20,20,20,.7);color:#fff;display:grid;place-items:center;padding:0}
+.lb-loader{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);color:#f2f2f0;transition:opacity .5s}
+.lb-loader.done{opacity:0;pointer-events:none}
+.lb-loader-card{width:min(360px,86%);text-align:center}
+.lb-loader-title{font-size:22px;font-weight:600;margin-bottom:6px}
+.lb-loader-step{font-size:13px;color:rgba(255,255,255,.65);min-height:20px;margin-bottom:16px}
+.lb-loader-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.lb-loader-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .25s}
+.lb-loader-pct{margin-top:10px;font-size:12px;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums}
 .lb-badge{display:block;font-size:12px;color:var(--text3);margin-bottom:12px}
 .lb-list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;margin-bottom:16px}
 .lb-entry{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font-size:13px}
@@ -357,6 +366,8 @@ const timeAgo = (t) => {
   if (s < 86400) return Math.floor(s / 3600) + 'h ago';
   return Math.floor(s / 86400) + 'd ago';
 };
+
+function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
 
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
@@ -434,31 +445,7 @@ function makeRide(path, dur, label) {
   return { path, segs, len, dur: dur * 1000, t0: performance.now(), dir: 1, dust: 0, label };
 }
 
-function drawRickshaw(g, p, t, col) {
-  const r = p.ride, bump = Math.sin(t * 34) * 0.8;
-  g.save();
-  g.translate(p.rx, p.ry + bump);
-  const passenger = (face) => () => { g.save(); g.translate(face === 'side' ? -6 : 0, -3); g.scale(0.72, 0.72); drawCharacter(g, 0, 0, p.k, col, face === 'back' ? -Math.PI / 2 : face === 'front' ? Math.PI / 2 : 0, false, t, p.phase || 0, false); g.restore(); };
-  // side view on a mostly horizontal road; from above, rotated to the road, when it runs up or down the screen
-  if (r.top) rickshawTop(g, t, r.ang, true);
-  else { g.scale(r.dir, 1); rickshawBody(g, t, passenger('side')); }
-  g.restore();
-}
 
-// An umbrella held over the head.
-function drawUmbrella(g, x, y, t, col, moving) {
-  const sway = moving ? Math.sin(t * 6) * 1.5 : 0, cx = x + 3 + sway, cy = y - 50;
-  g.strokeStyle = '#3a3a44'; g.lineWidth = 2; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(x + 11, y + 2); g.lineTo(cx, cy + 2); g.stroke();
-  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(cx + 3, cy + 12, 28, 6, 0, 0, 7); g.fill();
-  const gr = g.createLinearGradient(0, cy - 20, 0, cy + 6); gr.addColorStop(0, shade(col, 0.18)); gr.addColorStop(1, shade(col, -0.22));
-  g.fillStyle = gr; g.beginPath(); g.moveTo(cx - 29, cy + 4); g.quadraticCurveTo(cx - 24, cy - 24, cx, cy - 24); g.quadraticCurveTo(cx + 24, cy - 24, cx + 29, cy + 4);
-  for (let k = 4; k >= 0; k--) g.quadraticCurveTo(cx - 29 + (k + 0.5) * 11.6 + 5.8, cy + 9, cx - 29 + k * 11.6, cy + 4);
-  g.closePath(); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1;
-  for (let k = 1; k < 5; k++) { g.beginPath(); g.moveTo(cx, cy - 24); g.lineTo(cx - 29 + k * 11.6, cy + 4); g.stroke(); }
-  g.fillStyle = '#2a2a33'; g.beginPath(); g.arc(cx, cy - 25, 2, 0, 7); g.fill();
-}
 
 // Fog of war: 100px cells, remembered between visits.
 const FOG = { cell: 100, cols: WORLD.w / 100, rows: WORLD.h / 100, key: 'amegh-lobby-explored-v2' };
@@ -526,7 +513,6 @@ export function mountLobby(root, opts = {}) {
   const joinEl = $('[data-join]');
   const toastEl = $('.lb-toast');
 
-  const world = createWorldPainter();
   const S = {
     myId: null, me: null, players: new Map(), coins: new Map(), guestbook: [], leaderboard: [],
     keys: new Set(), target: null, nearZone: null, panel: null, fx: [], connected: false, joined: false,
@@ -538,20 +524,24 @@ export function mountLobby(root, opts = {}) {
   // ---------- time of day and weather ----------
   // Kerala time. ?time=21.5 and ?weather=rain&intensity=3 force a look, for testing.
   const qs = new URLSearchParams(location.search);
+  let r3 = null; // the three.js view, when ?3d is on
   let forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
   const forcedWeather = qs.has('weather') ? { kind: qs.get('weather'), rain: Number(qs.get('intensity')) || 2, cloud: 80, temp: 27 } : null;
   S.weather = forcedWeather || { kind: 'clear', rain: 0, cloud: 0, temp: null };
-  const bp = qs.has('blueprint') ? blueprint() : null; // ?blueprint draws the map plan over the world
-  const weatherFx = createWeatherFx();
-  const nightFx = createNightFx();
-  const fireflies = createFireflies();
-  const fireworks = createFireworks();
   // ?event=pooram and ?event=chase force the festival procession or the ATM chase on, for testing
   const urlPooram = (qs.get('event') || '').includes('pooram');
   let forcePooram = urlPooram;
   const forceChase = (qs.get('event') || '').includes('chase');
   // The pooram is held in fair weather and daylight: rain or night calls it off. If it is called off with the elephants already
   // standing, they walk out; an admin or ?event=pooram override still forces it on.
+  // Room-wide settings an admin can change (and that late joiners are told on arrival): the event clocks, forced events and the time of day.
+  const forced3 = { chase: false, ghost: false, work: null, collide: false };
+  function applySettings(st) {
+    if (!st) return;
+    S.st = st; ROOM.applySim(st);
+    forcePooram = urlPooram || !!st.pooram;
+    forced3.ghost = qs.has('ghost') || !!st.ghosts; forced3.work = qs.get('work') || st.work || null;
+  }
   function pooramNow() {
     const base = pooramState(busNow(), forcePooram);
     if (forcePooram) return base;
@@ -565,14 +555,8 @@ export function mountLobby(root, opts = {}) {
     const into = Math.max(S.poOff, POORAM.duration - POORAM.enter) + (base.into - S.poOff);
     return into >= POORAM.duration ? { ...base, active: false } : { ...base, into };
   }
-  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
-  const lights = [
-    { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
-    ...lampPositions().map((l) => ({ x: l.x, y: l.y - 58, r: 290, a: 0.6 })),
-    ...ZONES.filter((z) => z.kind !== 'stand').map((z) => ({ x: z.door[0], y: z.door[1] - 24, r: 190, a: 0.5 })),
-    ...ZONES.filter((z) => z.id === 'lighthouse').map((z) => ({ x: z.x + z.w / 2, y: z.y - 152, r: 220, a: 0.7, beam: true })),
-  ];
-  let skyHudAt = 0, lastRender = 0, lastFw = 0;
+  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : S.st?.hour != null ? S.st.hour : istHour());
+  let skyHudAt = 0;
   function updateSkyHud(now) {
     if (now - skyHudAt < 3000) return;
     skyHudAt = now;
@@ -602,11 +586,22 @@ export function mountLobby(root, opts = {}) {
   try { saved = JSON.parse(localStorage.getItem('amegh-lobby-profile')); } catch {}
   const rnd = (n) => Math.floor(Math.random() * n);
   const pick = { color: saved?.color ?? rnd(COLORS.length), skin: saved?.skin ?? rnd(SKINS.length), hair: saved?.hair ?? rnd(HAIR_STYLES.length), hc: saved?.hc ?? rnd(HAIR_COLORS.length) };
+  // A returning visitor goes straight in as the name and look they chose before; the form is for new visitors (and for anyone who
+  // used "Change name or look" in the scoreboard, which forgets the saved choice in this browser and reloads).
+  const isReturning = !!(saved?.name && String(saved.name).trim());
+  let sameVisit = false; try { sameVisit = sessionStorage.getItem('amegh-lobby-session') === '1'; } catch {}
+  let lastSeen = null; try { lastSeen = JSON.parse(localStorage.getItem('amegh-lobby-last')); } catch {}
+  const ago = (ms) => { const m = Math.round(ms / 60000); return m < 2 ? 'a moment ago' : m < 90 ? m + ' minutes ago' : m < 60 * 36 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+  // refreshing during the same visit goes straight back in; coming back later asks whether to continue or start as someone new
+  if (isReturning && sameVisit) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); }
+  const back = isReturning && !sameVisit;
   joinEl.innerHTML = `
     <form class="lb-card lb-glass">
       ${demo ? '<div class="lb-badge">Demo mode: other visitors are simulated</div>' : ''}
-      <h2>Welcome to the lobby</h2>
-      <p>Walk around Kozhikode, Amegh’s home city. See his work, meet whoever else is here right now, collect coins and leave a note in the guestbook.</p>
+      ${back ? `<h2>Welcome back, ${esc(saved.name)}</h2>
+      <p>${lastSeen ? `You have <b>${lastSeen.wallet} coins</b> to spend and ${lastSeen.score} collected in all, from ${lastSeen.visits} visit${lastSeen.visits === 1 ? '' : 's'}. Last here ${ago(Date.now() - lastSeen.at)}.` : 'Your progress on this device is saved.'} Carry on where you left off, or start as someone new.</p>`
+      : `<h2>Welcome to the lobby</h2>
+      <p>Walk around Kozhikode, Amegh’s home city. See his work, meet whoever else is here right now, collect coins and leave a note in the guestbook.</p>`}
       <label class="lb-label" for="lb-name">Your name</label>
       <input id="lb-name" class="lb-field" maxlength="16" placeholder="For example Priya" value="${esc(saved?.name || '')}" autocomplete="nickname" required>
       <div class="lb-look">
@@ -621,7 +616,7 @@ export function mountLobby(root, opts = {}) {
           <div class="lb-swatches" data-group="hc">${HAIR_COLORS.map((c, i) => `<button type="button" data-v="${i}" style="background:${c}" aria-label="Hair colour ${i + 1}"></button>`).join('')}</div>
         </div>
       </div>
-      <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;justify-content:center;padding:12px">Enter lobby</button><a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
+      <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;justify-content:center;padding:12px">${back ? `Continue as ${esc(saved.name)}` : 'Enter lobby'}</button>${back ? '<button class="lb-btn" type="button" data-new>Start as a new player</button>' : ''}<a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
       <div class="lb-help">
         <span class="lb-key">WASD</span><span>Move (or click / tap where to go)</span>
         <span class="lb-key">E</span><span>Use whatever you stand near (Enter works too)</span>
@@ -656,7 +651,16 @@ export function mountLobby(root, opts = {}) {
     if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
   });
-  setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
+  joinEl.querySelector('[data-new]')?.addEventListener('click', () => {
+    if (!window.confirm('Start as a new player? This browser will forget the saved name and progress. (Your old progress stays on the server, anonymous, until you use "Forget this device" from the scoreboard before you leave.)')) return;
+    try { for (const k of ['amegh-lobby-profile', 'amegh-lobby-device', 'amegh-lobby-last']) localStorage.removeItem(k); sessionStorage.removeItem('amegh-lobby-session'); } catch {}
+    location.reload();
+  });
+  if (!S.profile) setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
+
+  // what the welcome-back card shows next time: progress as of the last moment in this browser
+  const saveLast = () => { if (S.joined && S.me) { try { localStorage.setItem('amegh-lobby-last', JSON.stringify({ score: S.me.score || 0, wallet: S.wallet || 0, visits: S.visits || 1, at: Date.now() })); } catch {} } };
+  window.addEventListener('pagehide', saveLast); setInterval(saveLast, 15000);
 
   // ---------- helpers ----------
   function toast(text, ms = 2200) {
@@ -706,7 +710,7 @@ export function mountLobby(root, opts = {}) {
       case 'welcome': {
         const rejoin = S.joined;
         S.myId = m.id;
-        S.me = { ...m.you, rx: m.you.x, ry: m.you.y, phase: 0, bubble: null, moving: false };
+        S.me = { ...m.you, rx: m.you.x, ry: m.you.y, phase: 0, bubble: null, moving: false }; S.visits = m.visits;
         S.players.clear(); m.players.forEach(addPlayer);
         S.coins.clear(); m.coins.forEach((c) => S.coins.set(c.id, { ...c, born: performance.now() }));
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
@@ -722,7 +726,8 @@ export function mountLobby(root, opts = {}) {
         syncGear();
         rainHint();
         S.buffs = m.buffs || {};
-        if (m.st) forcePooram = urlPooram || !!m.st.pooram;
+        applySettings(m.st);
+        try { sessionStorage.setItem('amegh-lobby-session', '1'); } catch {}
         setCoins(m.wallet ?? S.me.score);
         updateOnline();
         if (!rejoin) {
@@ -781,11 +786,11 @@ export function mountLobby(root, opts = {}) {
           setCoins(m.wallet);
           if (m.v > 1) toast('Golden coin, +' + m.v);
         }
-        if (S.panel === 'scores') openPanel('scores');
+        if (S.panel === 'scores') openPanel('scores', undefined, true);
         break;
       }
-      case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores'); break;
-      case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook'); break;
+      case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores', undefined, true); break;
+      case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook', undefined, true); break;
       case 'unsign': S.guestbook = S.guestbook.filter((e) => e.id !== m.id); break;
       case 'weather': if (!forcedWeather) { S.weather = m.w; skyHudAt = 0; rainHint(); syncGear(); } break;
       case 'forgot': {
@@ -802,12 +807,12 @@ export function mountLobby(root, opts = {}) {
         break;
       }
       case 'admin': admin.handle(m); break;
-      case 'admin-state': forcePooram = urlPooram || !!m.st.pooram; admin.state(m.st); break;
+      case 'admin-state': applySettings(m.st); admin.state(m.st); break;
       case 'wallet': setCoins(m.wallet); break;
       case 'bought': {
         S.buffs = m.buffs; setCoins(m.wallet);
         toast(`${m.name}: ${BUFFS[m.buff].label}`, 2600);
-        if (S.panel) { openPanel(S.panel, S.panelZone); const c = panelEl.querySelector('.lb-card'); if (c) c.style.animation = 'none'; }
+        if (S.panel) openPanel(S.panel, S.panelZone, true);
         break;
       }
       case 'buffs': { const p = playerById(m.id); if (p) p.bf = m.bf; break; }
@@ -884,11 +889,12 @@ export function mountLobby(root, opts = {}) {
   }
   function setCoins(n) { S.wallet = n || 0; $('[data-score]').textContent = S.wallet; }
   const buffLeft = (k) => Math.max(0, ((S.buffs?.[k] || 0) - busNow()) / 1000);
+  const priceOf = (i) => Math.max(1, Math.ceil(i.price * (S.st?.priceMul || 1)));
   function shopHtml(zone) {
     const sh = SHOP_ZONES.includes(zone.id) || zone.kind === 'shop' ? (zone.shop || SHOPS[zone.id]) : null;
     if (!sh) return '';
-    const miss = (i) => i.price - S.wallet;
-    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < i.price ? 'disabled' : ''}><b>${esc(i.name)}</b><span class="lb-d">${esc(i.text)}</span><span class="lb-boost">${S.wallet < i.price ? `Need ${miss(i)} more ${miss(i) === 1 ? 'coin' : 'coins'}` : `${esc(BUFFS[i.buff].hint)} for ${i.secs}s`}</span><span class="lb-price">${i.price}</span></button>`).join('')}</div>`;
+    const miss = (i) => priceOf(i) - S.wallet;
+    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < priceOf(i) ? 'disabled' : ''}><b>${esc(i.name)}</b><span class="lb-d">${esc(i.text)}</span><span class="lb-boost">${S.wallet < priceOf(i) ? `Need ${miss(i)} more ${miss(i) === 1 ? 'coin' : 'coins'}` : `${esc(BUFFS[i.buff].hint)} for ${i.secs}s`}</span><span class="lb-price">${priceOf(i)}</span></button>`).join('')}</div>`;
   }
   function buffHud() {
     const host = $('[data-buffs]'); if (!host) return;
@@ -896,7 +902,9 @@ export function mountLobby(root, opts = {}) {
     if (host.dataset.h !== html) { host.dataset.h = html; host.innerHTML = html; }
   }
   setInterval(buffHud, 500);
-  function openPanel(kind, zone) {
+  // quiet: the panel is already showing and its data changed, so redraw it in place: no fade-in again, same scroll position
+  function openPanel(kind, zone, quiet = false) {
+    const prevScroll = quiet ? panelEl.querySelector('.lb-card')?.scrollTop || 0 : 0;
     S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
     let html = '';
@@ -958,7 +966,7 @@ export function mountLobby(root, opts = {}) {
         <div style="margin-bottom:16px">${S.leaderboard.map((e, i) => `<div class="lb-row ${S.me && e.name === S.me.name ? 'me' : ''}"><span>${i + 1}. <b style="color:${COLORS[e.color]}">${esc(e.name)}</b></span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${e.score}</span></div>`).join('') || '<p>No scores yet.</p>'}</div>
         <span class="lb-label">Online now</span>
         <div>${online.map((p) => `<div class="lb-row ${p === S.me ? 'me' : ''}"><span><b style="color:${COLORS[p.color]}">${esc(p.name)}</b>${p === S.me ? ' (you)' : ''}</span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${p.score}</span></div>`).join('')}</div>
-        <p class="lb-muted" style="font-size:12px;margin:16px 0 0">Your coins are saved to this browser, so you can pick up where you left off. No account or password. <button type="button" class="lb-linkbtn" data-forget>Forget this device</button></p>`;
+        <p class="lb-muted" style="font-size:12px;margin:16px 0 0">Your coins are saved to this browser, so you can pick up where you left off. No account or password. <button type="button" class="lb-linkbtn" data-change>Change name or look</button> · <button type="button" class="lb-linkbtn" data-forget>Forget this device</button></p>`;
     }
     if (kind === 'shop') {
       html = `<span class="lb-tag">Market</span><h2><span class="lb-accent" style="background:${zone.accent || '#f97316'}"></span>${esc(zone.label)}</h2><p>Spend the coins you collect. Everything here gives a short boost.</p><div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
@@ -966,6 +974,7 @@ export function mountLobby(root, opts = {}) {
     if (kind === 'landmark' || kind === 'about' || kind === 'shop') html = html.replace(/<div class="lb-actions">/, shopHtml(zone) + '<div class="lb-actions">');
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
+    if (quiet) { const c = panelEl.querySelector('.lb-card'); if (c) { c.style.animation = 'none'; c.scrollTop = prevScroll; } }
     panelEl.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
     panelEl.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'buy', shop: zone.id, item: b.dataset.buy })));
     panelEl.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'travel', to: b.dataset.to })));
@@ -979,6 +988,7 @@ export function mountLobby(root, opts = {}) {
   panelEl.addEventListener('pointerdown', (e) => { if (e.target === panelEl) closePanel(); });
   panelEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board });
+    if (e.target.closest('[data-change]')) { try { localStorage.removeItem('amegh-lobby-profile'); } catch {} location.reload(); return; }
     if (e.target.closest('[data-forget]')) { transport.send({ t: 'forget' }); closePanel(); }
   });
   function interact() {
@@ -1000,6 +1010,7 @@ export function mountLobby(root, opts = {}) {
     if (KEYMAP[e.code]) { S.keys.add(KEYMAP[e.code]); S.target = null; e.preventDefault(); return; }
     if (e.key === 'Enter' && S.nearZone) { e.preventDefault(); interact(); return; }
     if (e.key === 'Enter' || e.key === 't' || e.key === 'T') { e.preventDefault(); chatInput.focus(); return; }
+    if (r3 && (e.key === '[' || e.key === ']')) { r3.orbit(e.key === '[' ? 45 : -45); return; }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
     if (e.key === 'u' || e.key === 'U') { toggleGear(1); return; }
     if (e.key === 'r' || e.key === 'R') { toggleGear(2); return; }
@@ -1034,11 +1045,14 @@ export function mountLobby(root, opts = {}) {
   promptEl.addEventListener('click', interact);
 
   const toWorld = (cx, cy) => {
+    if (r3) { const q = r3.pick(cx, cy); if (q) return q; }
     const r = canvas.getBoundingClientRect();
     return [(cx - r.left) / S.zoom + S.cam.x - S.w / 2 / S.zoom, (cy - r.top) / S.zoom + S.cam.y - S.h / 2 / S.zoom];
   };
+  canvas.addEventListener('contextmenu', (e) => { if (r3) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!S.joined) return;
+    if (r3 && (e.button === 2 || e.shiftKey)) { S.orbit = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture?.(e.pointerId); return; } // right-drag (or shift-drag) turns the camera
     if (typing()) chatInput.blur();
     S.pointerDown = true;
     canvas.setPointerCapture?.(e.pointerId);
@@ -1049,11 +1063,12 @@ export function mountLobby(root, opts = {}) {
     S.target = { x, y };
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (S.orbit) { r3?.orbit(e.clientX - S.orbit.x, e.clientY - S.orbit.y); S.orbit = { x: e.clientX, y: e.clientY }; return; }
     if (!S.pointerDown) return;
     const [x, y] = toWorld(e.clientX, e.clientY);
     S.target = { x, y };
   });
-  const up = () => { S.pointerDown = false; };
+  const up = () => { S.pointerDown = false; S.orbit = null; };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   mini.addEventListener('pointerdown', () => { if (S.joined) toggleMap(true); });
@@ -1173,6 +1188,7 @@ export function mountLobby(root, opts = {}) {
     S.dpr = dpr;
     S.baseZoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
     S.zoom = Math.max(0.4, Math.min(1.8, S.baseZoom * S.zoomMul));
+    r3?.resize();
   }
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -1216,6 +1232,7 @@ export function mountLobby(root, opts = {}) {
       if (S.keys.has('r')) vx += 1;
       if (S.keys.has('u')) vy -= 1;
       if (S.keys.has('d')) vy += 1;
+      if ((vx || vy) && r3) { const c = Math.cos(r3.yaw), sn = Math.sin(r3.yaw); [vx, vy] = [vx * c + vy * sn, vy * c - vx * sn]; } // keys are relative to the 3D camera
       if (!vx && !vy && S.target) {
         const dx = S.target.x - me.x, dy = S.target.y - me.y, d = Math.hypot(dx, dy);
         if (d < 6) S.target = S.pointerDown ? S.target : null;
@@ -1223,7 +1240,7 @@ export function mountLobby(root, opts = {}) {
       }
       const len = Math.hypot(vx, vy);
       me.moving = false;
-      if (len > 0 && !S.panel) {
+      if (len > 0 && !S.panel && !(me.hitUntil > performance.now())) {
         vx /= len; vy /= len;
         const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y)) * (buffLeft('speed') > 0 ? BUFFS.speed.mul : 1);
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
@@ -1277,226 +1294,39 @@ export function mountLobby(root, opts = {}) {
     }
     S.fx = S.fx.filter((f) => now - f.t0 < f.dur);
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
+    if (r3 && S.joined) busHits();
+  }
+  // A moving city bus knocks over anyone it runs into (3D view): they are thrown aside, lie stunned for a moment and get up.
+  // The throw is a real (short) step for you, within what the server allows; for everyone else it is only the picture.
+  function busHits() {
+    const nowB = busNow(), pn = performance.now();
+    for (let i = 0; i < BUS.count; i++) {
+      const st = busState(nowB, i);
+      if (st.state !== 'move') continue;
+      const c = Math.cos(st.ang), sn = Math.sin(st.ang);
+      const test = (p, px, py) => {
+        if (!p || p.hitUntil > pn || p.onBus || p.busRide || p.ride) return null;
+        const dx = px - st.x, dy = py - st.y, lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+        return Math.abs(lx) < 92 && Math.abs(ly) < 40 ? { ly } : null;
+      };
+      const me = S.me, h = me && test(me, me.x, me.y);
+      if (h) {
+        const side = h.ly >= 0 ? 1 : -1; let ux = c * 0.55 - sn * side, uy = sn * 0.55 + c * side; const ul = Math.hypot(ux, uy); ux /= ul; uy /= ul;
+        const ox = me.x, oy = me.y;
+        for (let k = 0; k < 4; k++) { const [nx, ny] = moveWithCollision(me.x, me.y, ux * 22, uy * 22); me.x = nx; me.y = ny; }
+        me.rx = me.x; me.ry = me.y; S.target = null; S.keys.clear();
+        me.fly = { t0: pn, dx: ox - me.x, dy: oy - me.y }; me.hitUntil = pn + 2600;
+        S.flash = 0.35; toast('Knocked over by the bus!', 2400);
+      }
+      for (const p of S.players.values()) {
+        const hp = test(p, p.rx, p.ry);
+        if (hp) { p.fly = { t0: pn, dx: 0, dy: 0 }; p.hitUntil = pn + 2600; }
+      }
+    }
   }
 
-  // ---------- town life: kids playing football on the beach ----------
-  const KID_LOOKS = [[2, 4, 1], [1, 0, 3], [3, 2, 0], [0, 3, 2], [2, 1, 4], [1, 4, 0]];
-  const KID_BASE = [[-100, -42], [-62, 8], [-112, 44], [100, 40], [64, -8], [112, -44]];
-  const PASS = 1.5;
-  function kidAt(i, t) {
-    const [bx, by] = KID_BASE[i], cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
-    return [cx + bx + Math.cos(t * 0.9 + i * 1.3) * 24, cy + by + Math.sin(t * 1.1 + i * 1.7) * 18];
-  }
-  function footballBall(t) {
-    const k = Math.floor(t / PASS), f = (t / PASS) % 1, a = k % 6, b = (k * 5 + 1) % 6 === a ? (a + 3) % 6 : (k * 5 + 1) % 6;
-    const [ax, ay] = kidAt(a, k * PASS), [bx, by] = kidAt(b, (k + 1) * PASS);
-    const goal = k % 9 === 8, gx = (b >= 3 ? PITCH.x + 12 : PITCH.x + PITCH.w - 12), gy = PITCH.y + PITCH.h / 2;
-    const tx = goal ? gx : bx, ty = goal ? gy : by;
-    return { x: ax + (tx - ax) * f, y: ay + (ty - ay) * f, z: Math.sin(f * Math.PI) * (goal ? 22 : 14), goalAt: goal ? (k + 1) * PASS : -1 };
-  }
-  function pushNpcs(all, t, view) {
-    pushEvents(all, t, view);
-    // kids on the beach pitch: two teams of three and one ball
-    const cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
-    if (cx > view.x0 - 220 && cx < view.x1 + 220 && cy > view.y0 - 160 && cy < view.y1 + 160) {
-      const ball = footballBall(t), cheering = ball.goalAt > 0 && (t - 0) % (PASS * 9) > PASS * 8.0;
-      for (let i = 0; i < 6; i++) {
-        const [x, y] = kidAt(i, t), d = Math.atan2(ball.y - y, ball.x - x), hop = cheering ? Math.abs(Math.sin(t * 9 + i)) * 7 : 0;
-        all.push({ draw: (tt) => { ctx.save(); ctx.translate(x, y - hop); ctx.scale(0.74, 0.74); drawCharacter(ctx, 0, 0, KID_LOOKS[i], i < 3 ? '#ef4444' : '#3b82f6', d, !cheering, tt, i * 1.7, false); ctx.restore(); }, rx: x, ry: y });
-      }
-      all.push({ draw: () => {
-        ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(ball.x + 2, ball.y + 3, 6, 2.4, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.z - 4, 5, 0, 7); ctx.fill();
-        ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(ball.x + 1, ball.y - ball.z - 4, 2, 0, 7); ctx.fill();
-      }, rx: ball.x, ry: ball.y + 2 });
-    }
-  }
-  // ---------- timed events: the pooram at Thali Temple and the ATM robbery chase ----------
-  const DRUM_LOOKS = [[2, 0, 0], [3, 3, 1], [1, 1, 3], [4, 4, 2], [2, 2, 0], [3, 0, 4], [1, 3, 1], [2, 4, 3]];
-  function drawDrummer(dir, i, t, moving, inst) {
-    ctx.scale(0.9, 0.9);
-    drawCharacter(ctx, 0, 0, DRUM_LOOKS[i % 8], '#f4f4ee', dir > 0 ? 0 : Math.PI, moving, t, i * 1.3, false);
-    ctx.fillStyle = '#d92d20'; ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-2, -26); ctx.lineTo(8, -6); ctx.lineTo(2, -6); ctx.closePath(); ctx.fill();
-    ctx.scale(dir, 1);
-    if (inst === 'kombu') {
-      // a curved brass horn, raised and blown in phrases
-      const up = Math.max(0, Math.sin(t * 0.9 + i)) * 6;
-      ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(6, -22); ctx.quadraticCurveTo(30, -26 - up, 32, -46 - up); ctx.stroke();
-      ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(32, -47 - up, 5, 0, 7); ctx.fill();
-      return;
-    }
-    const hit = Math.sin(t * 18 + i * 1.7) * 0.5 + 0.5; // the sticks keep the beat
-    ctx.fillStyle = '#7a4a24'; rr(ctx, 6, -12, 22, 12, 4); ctx.fill(); ctx.fillStyle = '#f1e2c4'; ctx.beginPath(); ctx.ellipse(28, -6, 3, 6, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#e8c070'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(26, -14 - hit * 8); ctx.stroke();
-  }
-  function drawFlagBearer(dir, k, t) {
-    ctx.save(); ctx.scale(0.9, 0.9);
-    drawCharacter(ctx, 0, 0, [2, 1, k], '#f4f4ee', dir > 0 ? 0 : Math.PI, false, t, k * 2.1, false);
-    ctx.restore();
-    ctx.strokeStyle = '#6a4a1a'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(10, -120); ctx.stroke();
-    const wave = Math.sin(t * 5 + k);
-    ctx.fillStyle = k ? '#16a34a' : '#d92d20'; ctx.beginPath(); ctx.moveTo(10, -118); ctx.quadraticCurveTo(26, -112 + wave * 4, 44 * dir, -108 + wave * 6); ctx.lineTo(10 + 30 * dir, -88 + wave * 3); ctx.lineTo(10, -92); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f5c542'; ctx.beginPath(); ctx.arc(10, -122, 3, 0, 7); ctx.fill();
-  }
-  function pushEvents(all, t, view) {
-    const inView = (x, y, m = 220) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m * 0.6;
-    const ps = pooramNow();
-    if (ps.active) {
-      for (const m of POORAM_CAST) {
-        const pos = pooramAt(ps.into, m);
-        if (!inView(pos.x, pos.y)) continue;
-        all.push({ rx: pos.x, ry: pos.y + (m.kind === 'elephant' ? 2 : 0), draw: (tt) => {
-          ctx.save(); ctx.translate(pos.x, pos.y);
-          if (m.kind === 'elephant') { ctx.scale(pos.dir, 1); const bt = busNow() / 1000; drawElephant(ctx, tt, { k: m.k, moving: pos.moving, kuda: bt % 20 >= 12 && !pos.moving, kt: bt }); }
-          else if (m.kind === 'drummer') drawDrummer(pos.dir, m.k, tt, pos.moving, m.inst);
-          else drawFlagBearer(pos.dir, m.k, tt);
-          ctx.restore();
-        } });
-      }
-    }
-    // PWD road works on the bus route: the crew comes, digs or patches, and goes; buses wait for them to finish
-    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: ['patch', 'leak'].includes(qs.get('work')) ? qs.get('work') : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch|leak shows one for testing
-    for (const w of works) {
-      if (!inView(w.x, w.y, 260)) continue;
-      const tn = busNow() / 1000, fade = Math.max(0, Math.min(1, (tn - (w.w0 - 8)) / 5, (w.w1 + 8 - tn) / 5));
-      all.push({ rx: w.x, ry: view.y0 + 0.5, draw: (tt) => drawRoadworkGround(ctx, tt, w, fade) }); // on the road, so under everything else
-      all.push({ rx: w.x, ry: w.y + 20, draw: (tt) => drawRoadworkProps(ctx, tt, w, fade) });
-    }
-    // the ATM chase
-    const cs = chaseState(busNow()), ct = forceChase ? (busNow() / 1000) % 45 : cs.t;
-    S.chaseId = forceChase ? -2 : cs.id;
-    const known = !forceChase && S.chase && S.chase.id === cs.id ? S.chase.tc : null;
-    const a = chaseActors(ct, known);
-    S.chaseNow = a.phase === 'idle' ? null : a;
-    if (a.phase === 'idle') return;
-    const flash = Math.floor(t * 4) % 2;
-    const angs = (S.angs ||= new Map());
-    // vehicles turn toward where the road goes, easing round the corners
-    const turn = (key, target) => {
-      const prev = angs.get(key);
-      if (!prev) { angs.set(key, { a: target, t }); return target; }
-      let d = target - prev.a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      prev.a += d * Math.min(1, (t - prev.t) * 7); prev.t = t; return prev.a;
-    };
-    const person = (pos, look, col, moving, extra) => {
-      if (!inView(pos.x, pos.y)) return;
-      all.push({ rx: pos.x, ry: pos.y, draw: (tt) => { ctx.save(); ctx.translate(pos.x, pos.y); ctx.scale(0.92, 0.92); drawCharacter(ctx, 0, 0, look, col, pos.dir > 0 ? 0 : Math.PI, moving, tt, 3.1, false); if (extra) extra(); ctx.restore(); } });
-    };
-    const th = a.thief, riding = a.state === 'run' || a.phase === 'alarm';
-    if (inView(th.x, th.y)) {
-      if (riding) {
-        all.push({ rx: th.x, ry: th.y, draw: (tt) => { ctx.save(); ctx.translate(th.x, th.y - 6); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0), moving: a.phase === 'run', bag: true }); ctx.restore(); } });
-      } else {
-        // caught: off the bike, which lies where he left it, with the bag in his hand
-        all.push({ rx: th.x - 30, ry: th.y - 4, draw: (tt) => { ctx.save(); ctx.translate(th.x - 30, th.y - 4); drawBikeTop(ctx, tt, { ang: turn('thief', th.ang ?? 0) + 0.5, rider: false }); ctx.restore(); } });
-        person(th, [2, 0, 3], '#2b2b33', false, () => {
-          ctx.fillStyle = '#8a5a2a'; rr(ctx, 8, -8, 14, 14, 4); ctx.fill(); ctx.fillStyle = '#f5c542'; ctx.font = '700 10px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('\u20b9', 15, -1);
-        });
-      }
-    }
-    a.police.forEach((p, i) => {
-      if (!inView(p.x, p.y)) return;
-      all.push({ rx: p.x, ry: p.y, draw: (tt) => { ctx.save(); ctx.translate(p.x, p.y - 4); drawJeepTop(ctx, tt, { ang: turn('jeep' + i, p.ang ?? 0), moving: a.phase !== 'held', flash: (flash + i) % 2 === 0 }); ctx.restore(); } });
-    });
-  }
-  // ---------- the churchyard: drifting mist, candle flames and now and then a ghost ----------
+  // ---------- the churchyard: a ghost nearby gives a shiver ----------
   const GHOST_LINES = ['A cold breeze moves through the graves', 'Something pale drifts between the stones', 'A faint bell, from a church with no bell-ringer', 'The candle flames all lean the same way'];
-  function drawGhost(g, t) {
-    const x = g.x + Math.sin(g.p * 4 + g.seed * 6) * 26, y = g.y - 8 - g.p * 64 + Math.sin(t * 1.6 + g.seed * 6) * 4;
-    const bias = S.ghostBias || 0, fade = Math.pow(Math.sin(Math.PI * g.p), 0.8), flick = Math.sin(t * 13 + g.seed * 40) > 0.88 ? 0.3 : 1;
-    const a = Math.min(0.85, (0.3 + 0.55 * bias) * fade * flick);
-    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a;
-    const halo = ctx.createRadialGradient(0, -20, 2, 0, -20, 30); halo.addColorStop(0, 'rgba(190,220,255,.4)'); halo.addColorStop(1, 'rgba(190,220,255,0)');
-    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -20, 30, 0, 7); ctx.fill();
-    // the classic ghost: a rounded head, a sheet that flares and ends in a wavy hem, two black oval eyes and an "oooh" mouth.
-    // three variants: plain, a small one with its arms up, and a tall wobbly one with a wide-open mouth.
-    const sc = g.kind === 1 ? 0.62 : g.kind === 2 ? 0.88 : 0.76, /* about the size of the characters */ tilt = Math.sin(t * 1.3 + g.seed * 9) * 0.07;
-    ctx.scale(sc, sc * (g.kind === 2 ? 1.08 : 1)); ctx.rotate(tilt);
-    const hw = 17, top = -52, hem = 4, wave = (k) => Math.sin(t * 4 + k * 1.7 + g.seed * 6) * 2.2;
-    const body = () => {
-      ctx.beginPath(); ctx.moveTo(-hw, hem);
-      ctx.bezierCurveTo(-hw - 3, top + 14, -hw + 2, top, 0, top); ctx.bezierCurveTo(hw - 2, top, hw + 3, top + 14, hw, hem);
-      const n = 5, w = (2 * hw) / n;
-      for (let k = 0; k < n; k++) { const x1 = hw - (k + 1) * w, xm = hw - (k + 0.5) * w; ctx.quadraticCurveTo(xm, hem + 9 + wave(k), x1, hem + (k % 2 ? 1 : -1) * 1.5); }
-      ctx.closePath();
-    };
-    // arms: stubby rounded sleeves of the sheet, hanging, or raised for a "boo"
-    const arm = (side) => {
-      ctx.save(); ctx.translate(side * (hw - 2), top + 26); ctx.rotate(side * (g.kind === 1 ? -2.3 : -0.55 + Math.sin(t * 2 + side) * 0.25));
-      ctx.beginPath(); ctx.ellipse(0, 9, 6, 13, 0, 0, 7); ctx.fill(); ctx.restore();
-    };
-    ctx.fillStyle = 'rgba(244,250,255,.96)'; arm(-1); arm(1); body(); ctx.fill();
-    const sh = ctx.createLinearGradient(-hw, 0, hw, 0); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(1, 'rgba(120,160,210,.35)');
-    ctx.fillStyle = sh; body(); ctx.fill();
-    ctx.strokeStyle = 'rgba(190,220,255,.8)'; ctx.lineWidth = 1.4; body(); ctx.stroke();
-    // face
-    ctx.fillStyle = 'rgba(12,14,28,.92)';
-    ctx.beginPath(); ctx.ellipse(-6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.ellipse(6.5, top + 20, 3.4, 5.4, 0, 0, 7); ctx.fill();
-    const mo = g.kind === 2 ? 8.5 : 5.5 + Math.sin(t * 3 + g.seed * 5) * 1.2;
-    ctx.beginPath(); ctx.ellipse(0, top + 33, 4.2, mo, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-7.4, top + 18, 1, 1.6, 0, 0, 7); ctx.ellipse(5.6, top + 18, 1, 1.6, 0, 0, 7); ctx.fill();
-    ctx.restore();
-  }
-  function drawGraveyardLife(t, view) {
-    const G = GRAVEYARD;
-    if (G.x > view.x1 + 260 || G.x + G.w < view.x0 - 260 || G.y > view.y1 + 260 || G.y + G.h < view.y0 - 260) return;
-    const wk = S.weather?.kind, dk = S.dark || 0;
-    const bias = qs.has('ghost') ? 1 : Math.min(1, dk + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
-    S.ghostBias = bias;
-    ctx.save();
-    // mist lying low over the graves
-    const mist = 0.07 + 0.3 * bias;
-    for (let k = 0; k < 9; k++) {
-      const px = G.x - 50 + ((k * 83 + t * (5 + (k % 3) * 3)) % (G.w + 100)), py = G.y + 30 + ((k * 37) % (G.h - 40)) + Math.sin(t * 0.4 + k) * 6;
-      ctx.save(); ctx.translate(px, py); ctx.scale(1, 0.26);
-      const m = ctx.createRadialGradient(0, 0, 4, 0, 0, 74); const q = mist * (0.55 + 0.45 * Math.sin(t * 0.3 + k * 1.7));
-      m.addColorStop(0, `rgba(225,238,248,${q})`); m.addColorStop(1, 'rgba(225,238,248,0)');
-      ctx.fillStyle = m; ctx.beginPath(); ctx.arc(0, 0, 74, 0, 7); ctx.fill(); ctx.restore();
-    }
-    // candles left on a few graves
-    for (let i = 0; i < GRAVES.length; i += 5) {
-      const gr = GRAVES[i], fl = 0.7 + 0.3 * Math.sin(t * 9 + i * 3) + (Math.sin(t * 23 + i) > 0.9 ? -0.3 : 0);
-      ctx.fillStyle = '#f1e7c9'; ctx.fillRect(gr.x + 9, gr.y - 1, 3, 6);
-      ctx.fillStyle = `rgba(255,190,80,${0.55 + 0.35 * fl})`; ctx.beginPath(); ctx.ellipse(gr.x + 10.5, gr.y - 4, 2, 3.4 * fl, 0, 0, 7); ctx.fill();
-      const gl = ctx.createRadialGradient(gr.x + 10, gr.y - 3, 1, gr.x + 10, gr.y - 3, 22 + 14 * bias); gl.addColorStop(0, `rgba(255,190,90,${0.22 + 0.3 * bias})`); gl.addColorStop(1, 'rgba(255,190,90,0)');
-      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(gr.x + 10, gr.y - 3, 22 + 14 * bias, 0, 7); ctx.fill();
-    }
-    // the ghosts, if any are about
-    const me = S.me;
-    for (const gh of ghostsAt(busNow(), bias)) {
-      drawGhost(gh, t);
-      if (me && !S.ghostSeen?.has(gh.id) && Math.hypot(me.x - gh.x, me.y - gh.y) < 420) {
-        (S.ghostSeen ||= new Set()).add(gh.id);
-        toast(GHOST_LINES[Math.floor(hash01(gh.id, 31) * GHOST_LINES.length)], 3400);
-      }
-    }
-    // a faint chill over the whole yard when someone walks in at night
-    if (me && bias > 0.5 && me.x > G.x && me.x < G.x + G.w && me.y > G.y && me.y < G.y + G.h + 30) {
-      ctx.fillStyle = `rgba(120,160,230,${0.07 * bias})`; ctx.fillRect(G.x - 40, G.y - 40, G.w + 80, G.h + 100);
-    }
-    ctx.restore();
-  }
-  // bunting over the temple road while the pooram is on, and the ATM alarm light
-  function drawFestival(t, view) {
-    if (pooramNow().active && view.x1 > 2540 && view.x0 < 3380 && view.y1 > 2600 && view.y0 < 2900) {
-      const cols = ['#d92d20', '#f5c542', '#16a34a', '#2563eb', '#f97316'];
-      for (const gy of [2644]) {
-        ctx.strokeStyle = 'rgba(60,40,20,.7)'; ctx.lineWidth = 1.4;
-        for (let x = 2574; x < 3344; x += 110) {
-          const mx = x + 55;
-          ctx.beginPath(); ctx.moveTo(x, gy); ctx.quadraticCurveTo(mx, gy + 26, x + 110, gy); ctx.stroke();
-          for (let k = 1; k < 8; k++) { const q = k / 8, px = x + 110 * q, py = gy + 26 * 2 * q * (1 - q) + 0; ctx.fillStyle = cols[(k + (x / 110 | 0)) % 5]; ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py); ctx.lineTo(px, py + 13); ctx.closePath(); ctx.fill(); }
-        }
-        ctx.fillStyle = '#6a4a1a'; for (const px of [2574, 3344]) ctx.fillRect(px - 2, gy - 6, 4, 30);
-      }
-    }
-    const a = S.chaseNow;
-    if (a && (a.phase === 'alarm' || (a.phase === 'run' && a.thief.x > ATM.x - 400)) && view.x1 > ATM.x - 200 && view.x0 < ATM.x + 200 && view.y1 > ATM.y - 200 && view.y0 < ATM.y + 200) {
-      const p = Math.floor(t * 4) % 2;
-      const gr = ctx.createRadialGradient(ATM.x, ATM.y - 36, 4, ATM.x, ATM.y - 36, 90); gr.addColorStop(0, p ? 'rgba(255,60,50,.55)' : 'rgba(255,60,50,.2)'); gr.addColorStop(1, 'rgba(255,60,50,0)');
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ATM.x, ATM.y - 36, 90, 0, 7); ctx.fill();
-    }
-  }
   // you can catch the thief by getting close to him and pressing E
   function thiefPrompt() {
     const a = S.chaseNow, me = S.me;
@@ -1507,41 +1337,10 @@ export function mountLobby(root, opts = {}) {
     else { S.nearZone = undefined; promptEl.classList.add('lb-hidden'); }
   }
 
-  const busDir = [1, 1];
-  function drawBusEntity(e, t) {
-    let riders = 0;
-    for (const p of S.players.values()) if (p.onBus && p.onBus.bus === e.bus) riders++;
-    if (S.me?.busRide?.bus === e.bus) riders++;
-    // side view on a mostly horizontal road; from above, rotated to the road, when it runs up or down the screen
-    const dx = Math.cos(e.st.ang), dy = Math.sin(e.st.ang);
-    const view = Math.abs(dy) > Math.abs(dx) * 0.8 ? 'top' : 'side';
-    ctx.save(); ctx.translate(e.st.x, e.st.y + (view === 'top' ? 0 : 6));
-    if (view === 'side') ctx.scale(busDir[e.bus], 1);
-    drawBus(ctx, t, { moving: e.st.state === 'move', riders: Math.min(5, riders), view, ang: e.st.ang });
-    ctx.restore();
-  }
 
-  function drawAvatar(p, t, isMe) {
-    const col = COLORS[p.color] || '#fff';
-    if (p.onBus || p.busRide) return; // inside the bus
-    if (p.ride) { drawRickshaw(ctx, p, t, col); return; }
-    if (isMe) {
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(p.rx, p.ry + 13, 19, 7, 0, 0, 7); ctx.stroke();
-    }
-    const blink = Math.floor(t * 0.6 + p.phase) % 7 === 0 && (t * 0.6 + p.phase) % 1 < 0.08;
-    const raining = S.weather.kind === 'rain' || S.weather.kind === 'storm', gear = p.g || 0;
-    drawCharacter(ctx, p.rx, p.ry, p.k, col, p.d ?? 1.57, p.moving, t, p.phase, blink, { gear, wet: raining && gear === 0 });
-    if (gear === 1) drawUmbrella(ctx, p.rx, p.ry, t, col, p.moving);
-    else if (raining && gear === 0) {
-      // rain drips off a soaked character
-      ctx.fillStyle = 'rgba(190,220,245,.8)';
-      for (let k = 0; k < 2; k++) { const q = ((t * 1.6 + k * 0.5 + p.phase) % 1); ctx.beginPath(); ctx.arc(p.rx - 4 + k * 8, p.ry - 24 + q * 22, 1.3, 0, 7); ctx.fill(); }
-    }
-  }
 
-  function drawLabel(p, t, isMe) {
-    const x = p.rx, y = p.ry - 46;
+  function drawLabel(p, t, isMe, at) {
+    const x = at ? at[0] : p.rx, y = at ? at[1] : p.ry - 46;
     ctx.font = '600 11px ui-sans-serif,system-ui,sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const talking = p.bubble && performance.now() < p.bubble.until;
@@ -1578,213 +1377,7 @@ export function mountLobby(root, opts = {}) {
     return lines.slice(0, 4);
   }
 
-  function drawDynamic(t, view) {
-    // sea swell, running toward the shore
-    if (view.x0 < 1250) {
-      const y0 = Math.max(0, view.y0 - 40), y1 = Math.min(WORLD.h, view.y1 + 40);
-      ctx.save();
-      ctx.beginPath(); ctx.moveTo(-300, y0);
-      for (let y = y0; y <= y1; y += 40) ctx.lineTo(coastX(y) - 14, y);
-      ctx.lineTo(-300, y1); ctx.closePath(); ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,.24)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      for (let i = 0; i < 70; i++) {
-        const wy = y0 + ((i * 83) % Math.max(1, y1 - y0)), reach = coastX(wy) + 100;
-        const wx = ((i * 251 + t * 16) % reach) - 100;
-        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 22, wy - 8 + Math.sin(t + i) * 3, wx + 44, wy); ctx.stroke();
-      }
-      ctx.restore();
-    }
-    // river glints drifting downstream
-    ctx.save(); ctx.strokeStyle = 'rgba(235,252,255,.38)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    for (const rv of RIVERS) {
-      for (let i = 1; i < rv.pts.length; i++) {
-        const [x1, y1] = rv.pts[i - 1], [x2, y2] = rv.pts[i];
-        if (Math.max(x1, x2) < view.x0 || Math.min(x1, x2) > view.x1 || Math.max(y1, y2) < view.y0 - 100 || Math.min(y1, y2) > view.y1 + 100) continue;
-        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-        for (let d = 0; d < len; d += 120) {
-          const pos = (d + t * 20) % len, lat = (((d * 7 + i * 13) % 9) - 4) / 9 * rv.w * 0.5;
-          const px = x1 + ux * pos - uy * lat, py = y1 + uy * pos + ux * lat;
-          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ux * 18, py + uy * 18); ctx.stroke();
-        }
-      }
-    }
-    ctx.restore();
-    // Mananchira Tank: ripples and the fountain
-    for (const w of WATER) {
-      if (w.id !== 'tank' || w.x > view.x1 || w.x + w.w < view.x0 || w.y > view.y1 || w.y + w.h < view.y0) continue;
-      const fx = w.x + w.w / 2, fy = w.y + w.h / 2;
-      ctx.save(); rr(ctx, w.x, w.y, w.w, w.h, w.r); ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
-      for (let k = 0; k < 3; k++) { const q = ((t * 0.6 + k / 3) % 1); ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.ellipse(fx, fy, 30 + q * 90, 14 + q * 42, 0, 0, 7); ctx.stroke(); }
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(235,252,255,.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * Math.PI * 2, hgt = 34 + Math.sin(t * 3 + k) * 6, sp = 22;
-        ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.quadraticCurveTo(fx + Math.cos(a) * sp * 0.5, fy - 14 - hgt, fx + Math.cos(a) * sp, fy - 6 + Math.sin(a) * 6); ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(fx, fy - 14); ctx.lineTo(fx, fy - 40 - Math.sin(t * 4) * 4); ctx.stroke();
-    }
-    // houseboat drifting along the Chaliyar
-    {
-      const rv = RIVERS.find((r) => r.id === 'chaliyar'), pts = rv.pts;
-      let total = 0; const segs = [];
-      for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
-      const span = total * 0.5, ph = (Math.sin(t * 0.045) * 0.5 + 0.5) * span + total * 0.2;
-      let d = ph, i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
-      const f = d / segs[i], hx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, hy = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + Math.sin(t * 1.3) * 2;
-      if (hx > view.x0 - 160 && hx < view.x1 + 160 && hy > view.y0 - 120 && hy < view.y1 + 120) {
-        const dir = Math.cos(t * 0.045) > 0 ? -1 : 1; // moving east (upstream) when the phase rises
-        ctx.save(); ctx.translate(hx, hy); ctx.scale(dir, 1);
-        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(6, 24, 118, 14, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#5a3416';
-        ctx.beginPath(); ctx.moveTo(-120, 2); ctx.quadraticCurveTo(-130, -16, -136, -22);
-        ctx.lineTo(-100, 22); ctx.lineTo(100, 22); ctx.lineTo(136, -22); ctx.quadraticCurveTo(130, -16, 120, 2); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c9a25e';
-        ctx.beginPath(); ctx.moveTo(-84, 4); ctx.quadraticCurveTo(0, -52, 84, 4); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,52,22,.5)'; ctx.lineWidth = 2;
-        for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(k * 22, 3); ctx.lineTo(k * 18, -26 + Math.abs(k) * 4); ctx.stroke(); }
-        ctx.restore();
-      }
-    }
 
-
-    // lamp flame
-    ctx.fillStyle = `rgba(255,190,60,${0.8 + Math.sin(t * 9) * 0.15})`;
-    ctx.beginPath(); ctx.ellipse(SPAWN.x, SPAWN.y - 42, 4, 8 + Math.sin(t * 11) * 1.5, 0, 0, 7); ctx.fill();
-    const glow = ctx.createRadialGradient(SPAWN.x, SPAWN.y - 40, 2, SPAWN.x, SPAWN.y - 40, 50);
-    glow.addColorStop(0, 'rgba(255,200,90,.35)'); glow.addColorStop(1, 'rgba(255,200,90,0)');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(SPAWN.x, SPAWN.y - 40, 50, 0, 7); ctx.fill();
-
-    // chai steam
-    const stall = ZONES.find((z) => z.id === 'chai');
-    ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) {
-      const sx = stall.x + 30 + i * 30, ph = (t * 0.8 + i * 0.33) % 1;
-      ctx.globalAlpha = 1 - ph;
-      ctx.beginPath(); ctx.moveTo(sx, stall.y + 60 - ph * 30); ctx.quadraticCurveTo(sx + 6 * Math.sin(t * 3 + i), stall.y + 50 - ph * 30, sx, stall.y + 40 - ph * 30); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // guestbook notes on the wall
-    const wall = ZONES.find((z) => z.id === 'guestbook');
-    const notes = S.guestbook.slice(-7);
-    const noteCols = ['#fef08a', '#fbcfe8', '#bbf7d0', '#bae6fd', '#fed7aa'];
-    notes.forEach((n, i) => {
-      const nx = wall.x + 24 + i * 64, ny = wall.y + 12, rot = ((i * 37) % 9 - 4) * 0.02;
-      ctx.save(); ctx.translate(nx + 26, ny + 22); ctx.rotate(rot);
-      ctx.fillStyle = noteCols[i % noteCols.length]; ctx.fillRect(-26, -22, 52, 44);
-      ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(0, -19, 3, 0, 7); ctx.fill();
-      ctx.fillStyle = '#222'; ctx.font = '600 8px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(n.name.slice(0, 10), 0, -7);
-      ctx.font = '7px ui-sans-serif,system-ui,sans-serif';
-      ctx.fillText(n.text.slice(0, 12), 0, 4); if (n.text.length > 12) ctx.fillText(n.text.slice(12, 22) + (n.text.length > 22 ? '…' : ''), 0, 13);
-      ctx.restore();
-    });
-
-    // zone highlight
-    if (S.nearZone) {
-      const z = S.nearZone;
-      ctx.strokeStyle = `rgba(255,255,255,${0.45 + Math.sin(t * 5) * 0.25})`; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
-      rr(ctx, z.x - 10, z.y - 10, z.w + 20, z.h + 20, 14); ctx.stroke(); ctx.setLineDash([]);
-    }
-
-    // move target marker
-    if (S.target && S.me) {
-      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
-      const r = 8 + Math.sin(t * 8) * 2;
-      ctx.beginPath(); ctx.ellipse(S.target.x, S.target.y, r, r * 0.45, 0, 0, 7); ctx.stroke();
-    }
-
-    // coins
-    for (const c of S.coins.values()) {
-      if (c.x < view.x0 || c.x > view.x1 || c.y < view.y0 || c.y > view.y1) continue;
-      const age = Math.min(1, (performance.now() - c.born) / 300);
-      const big = c.v > 1 ? 1.4 : 1;
-      const hover = Math.sin(t * 3 + c.x) * 3;
-      const sx = Math.abs(Math.cos(t * 2.5 + c.y)) * 0.8 + 0.2;
-      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 9, 8 * big, 3, 0, 0, 7); ctx.fill();
-      if (c.v > 1) {
-        const gl = ctx.createRadialGradient(c.x, c.y - 4, 2, c.x, c.y - 4, 34);
-        gl.addColorStop(0, 'rgba(255,230,120,.55)'); gl.addColorStop(1, 'rgba(255,230,120,0)');
-        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(c.x, c.y - 4, 34, 0, 7); ctx.fill();
-      }
-      ctx.save(); ctx.translate(c.x, c.y - 6 + hover); ctx.scale(sx * age * big, age * big);
-      ctx.fillStyle = '#b7791f'; ctx.beginPath(); ctx.arc(0, 0, COIN_R, 0, 7); ctx.fill();
-      ctx.fillStyle = c.v > 1 ? '#fff3b0' : '#fcd34d'; ctx.beginPath(); ctx.arc(0, 0, COIN_R - 2.5, 0, 7); ctx.fill();
-      ctx.fillStyle = '#d69e2e'; ctx.font = '700 11px ui-sans-serif,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(c.v > 1 ? '★' : '₹', 0, 1);
-      ctx.restore();
-    }
-  }
-
-  function render(t) {
-    const { dpr, zoom } = S;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2f5f24'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (S.w / 2 - S.cam.x * zoom), dpr * (S.h / 2 - S.cam.y * zoom));
-    const view = { x0: S.cam.x - S.w / 2 / zoom - 60, x1: S.cam.x + S.w / 2 / zoom + 60, y0: S.cam.y - S.h / 2 / zoom - 80, y1: S.cam.y + S.h / 2 / zoom + 80 };
-    world.bottom(ctx, view);
-    drawDynamic(t, view);
-
-    const sky = skyAt(hourNow(), S.weather);
-    S.dark = darkness(sky);
-    const all = [...S.players.values()];
-    if (S.me) all.push(S.me);
-    // the two city buses are drawn in the same depth order as the people
-    const nowBus = busNow();
-    pushNpcs(all, t, view);
-    for (let i = 0; i < BUS.count; i++) {
-      const st = busState(nowBus, i);
-      const dirx = Math.cos(st.ang);
-      if (Math.abs(dirx) > 0.3) busDir[i] = dirx > 0 ? 1 : -1;
-      all.push({ isBus: true, bus: i, st, rx: st.x, ry: st.y + 6 });
-    }
-    all.sort((a, b) => a.ry - b.ry);
-    for (const p of all) if (p.rx > view.x0 - 100 && p.rx < view.x1 + 100 && p.ry > view.y0 && p.ry < view.y1) { if (p.isBus) drawBusEntity(p, t); else if (p.draw) p.draw(t); else drawAvatar(p, t, p === S.me); }
-    drawFestival(t, view);
-    drawGraveyardLife(t, view);
-    world.top(ctx, view);
-    // time of day: one moonlit tint over everything (lifted a little so the night is always readable)
-    const dark = S.dark;
-    drawTint(ctx, canvas, { rgb: sky.rgb.map((v) => Math.round(v + (255 - v) * 0.3)) });
-    nightFx(ctx, dark, t, view, lights);
-    fireflies(ctx, t, dark, view, TREES, S.weather);
-    fireworks(ctx, Math.min(0.05, t - lastFw || 0.016), t, view, pooramNow().active, dark, 2860, 2600);
-    lastFw = t;
-    if (bp) drawBlueprint(ctx, view, bp);
-    weatherFx(ctx, canvas, S.weather, Math.min(0.1, t - lastRender || 0.016), S.dpr);
-    lastRender = t;
-    updateSkyHud(performance.now());
-    for (const p of all) if (!p.isBus && !p.draw && !p.onBus && !p.busRide && p.rx > view.x0 && p.rx < view.x1 && p.ry > view.y0 && p.ry < view.y1) drawLabel(p, t, p === S.me);
-
-    const now = performance.now();
-    for (const f of S.fx) {
-      const q = (now - f.t0) / f.dur;
-      ctx.globalAlpha = 1 - q * q;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      if (f.kind === 'emote') {
-        const p = playerById(f.id); if (!p) continue;
-        const s = q < 0.15 ? q / 0.15 * 1.3 : 1.3 - Math.min(0.3, (q - 0.15) * 2);
-        ctx.font = `${Math.round(26 * s)}px system-ui,"Apple Color Emoji","Segoe UI Emoji",sans-serif`;
-        ctx.fillText(f.text, p.rx + 30 + Math.sin(q * 8) * 4, p.ry - 20 - q * 46);
-      } else if (f.kind === 'dust') {
-        ctx.globalAlpha = (1 - q) * 0.45;
-        ctx.fillStyle = '#e9dcb8';
-        ctx.beginPath(); ctx.arc(f.x, f.y - q * 10, 5 + q * 12, 0, 7); ctx.fill();
-      } else {
-        ctx.font = `600 ${f.gold ? 22 : 16}px ui-sans-serif,system-ui,sans-serif`;
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.5)';
-        ctx.strokeText(f.text, f.x, f.y - 20 - q * 30);
-        ctx.fillStyle = f.gold ? '#fff3b0' : '#fcd34d'; ctx.fillText(f.text, f.x, f.y - 20 - q * 30);
-      }
-      ctx.globalAlpha = 1;
-    }
-    if (S.flash > 0) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = `rgba(0,0,0,${S.flash})`; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    renderMini(performance.now());
-  }
 
   let miniBase = null;
   function buildMiniBase(W, H) {
@@ -1848,12 +1441,87 @@ export function mountLobby(root, opts = {}) {
     saveFog(now);
   }
 
+  // ---------- the 3D view (?3d): three.js draws the world, this canvas becomes the overlay for names, bubbles and floating text ----------
+  // The game is 3D only. Without WebGL it cannot run, and says so.
+  const webgl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+  const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || Math.min(screen.width, screen.height) < 700 || /Mobi|Android/i.test(navigator.userAgent);
+  const quality = qs.get('quality') || (lowEnd ? 'low' : 'high');
+  if (!webgl) {
+    const msg = document.createElement('div'); msg.className = 'lb-loader'; msg.innerHTML = '<div class="lb-loader-card"><div class="lb-loader-title">This game needs WebGL</div><div class="lb-loader-step">Your browser or device has it turned off or does not support it. Try another browser, or turn on hardware acceleration.</div></div>'; root.appendChild(msg);
+  } else {
+    // a loading screen over everything until the 3D world is built (it is all made in code, so this is only the build time)
+    const loader = document.createElement('div'); loader.className = 'lb-loader';
+    loader.innerHTML = '<div class="lb-loader-card"><div class="lb-loader-title">Building Kozhikode</div><div class="lb-loader-step">Starting</div><div class="lb-loader-bar"><i></i></div><div class="lb-loader-pct">0%</div></div>';
+    root.appendChild(loader);
+    const stepEl = loader.querySelector('.lb-loader-step'), barEl = loader.querySelector('i'), pctEl = loader.querySelector('.lb-loader-pct');
+    const onProgress = (p, label) => { barEl.style.width = Math.round(p * 100) + '%'; pctEl.textContent = Math.round(p * 100) + '%'; stepEl.textContent = label; };
+    const closeLoader = () => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); };
+    import('../lobby3d/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, quality, forced: Object.assign(forced3, { chase: forceChase, ghost: qs.has('ghost') || !!S.st?.ghosts, work: qs.get('work') || S.st?.work || null, collide: qs.has('collide') }) }))
+            .then((r) => {
+        r3 = r; if (qs.has('debug')) window.__lobby = { r3, S, ROOM }; root.classList.add('lb-3d'); resize();
+        // on a touch screen there is no right-drag: two small buttons turn the camera
+        if (window.matchMedia?.('(pointer: coarse)').matches) {
+          const cam = document.createElement('div'); cam.className = 'lb-cam';
+          cam.innerHTML = '<button type="button" data-turn="-1" aria-label="Turn the camera left"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" data-turn="1" aria-label="Turn the camera right"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M9 6l6 6-6 6"/></svg></button>';
+          cam.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-turn]'); if (b) { e.stopPropagation(); r3.orbit(+b.dataset.turn * -45); } });
+          root.appendChild(cam);
+        } requestAnimationFrame(() => requestAnimationFrame(closeLoader)); })
+      .catch((e) => { console.warn('3D view failed', e); stepEl.textContent = 'The 3D world could not start in this browser. Try another browser or reload.'; });
+  }
+  // the ATM chase as the game sees it (the 3D view draws the thief and the jeep; this keeps the catch prompt and the toasts in step)
+  function chaseTick() {
+    const cs = chaseState(busNow()), ct = forceChase ? (busNow() / 1000) % 45 : cs.t;
+    S.chaseId = forceChase ? -2 : cs.id;
+    const known = !forceChase && S.chase && S.chase.id === cs.id ? S.chase.tc : null;
+    const a = chaseActors(ct, known);
+    S.chaseNow = a.phase === 'idle' ? null : a;
+    thiefPrompt();
+  }
+  // a ghost within sight gives a short shiver of a message, once each
+  function ghostShiver() {
+    const me = S.me; if (!me) return;
+    const wk = S.weather?.kind, bias = (qs.has('ghost') || S.st?.ghosts) ? 1 : Math.min(1, (S.dark || 0) + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
+    for (const gh of ghostsAt(busNow(), bias)) {
+      if (!S.ghostSeen?.has(gh.id) && Math.hypot(me.x - gh.x, me.y - gh.y) < 420) { (S.ghostSeen ||= new Set()).add(gh.id); toast(GHOST_LINES[Math.floor(hash01(gh.id, 31) * GHOST_LINES.length)], 3400); }
+    }
+  }
+  function render3d(t, dt) {
+    chaseTick(); ghostShiver();
+    const sky = skyAt(hourNow(), S.weather); S.dark = darkness(sky);
+    r3.render(t, dt, busNow());
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    const all = [...S.players.values()]; if (S.me) all.push(S.me);
+    for (const p of all) {
+      if (p.onBus || p.busRide) continue;
+      const [sx, sy, ok] = r3.project(p.rx, p.ry, 7.4);
+      if (ok && sx > -80 && sx < S.w + 80 && sy > -80 && sy < S.h + 80) drawLabel(p, t, p === S.me, [sx, sy]);
+    }
+    const now = performance.now();
+    for (const f of S.fx) {
+      const q = (now - f.t0) / f.dur;
+      ctx.globalAlpha = 1 - q * q; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (f.kind === 'emote') {
+        const p = playerById(f.id); if (!p) continue;
+        const [sx, sy] = r3.project(p.rx, p.ry, 7), s = q < 0.15 ? q / 0.15 * 1.3 : 1.3 - Math.min(0.3, (q - 0.15) * 2);
+        ctx.font = `${Math.round(26 * s)}px system-ui,"Apple Color Emoji","Segoe UI Emoji",sans-serif`; ctx.fillText(f.text, sx + 30 + Math.sin(q * 8) * 4, sy - 20 - q * 46);
+      } else if (f.kind === 'pop') {
+        const [sx, sy] = r3.project(f.x, f.y, 2);
+        ctx.font = `600 ${f.gold ? 22 : 16}px ui-sans-serif,system-ui,sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.5)';
+        ctx.strokeText(f.text, sx, sy - 20 - q * 30); ctx.fillStyle = f.gold ? '#fff3b0' : '#fcd34d'; ctx.fillText(f.text, sx, sy - 20 - q * 30);
+      }
+      ctx.globalAlpha = 1;
+    }
+    updateSkyHud(performance.now());
+    if (S.flash > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(0,0,0,${S.flash})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    renderMini(performance.now());
+  }
   function frame(now) {
     if (destroyed) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     update(dt, now);
-    render(now / 1000);
+    if (r3) render3d(now / 1000, dt);
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);

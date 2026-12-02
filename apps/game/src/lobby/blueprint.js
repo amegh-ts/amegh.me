@@ -3,12 +3,11 @@
 // so overlaps can be found by a test instead of by eye.
 //
 //   node scripts/blueprint.mjs            prints every overlap
-//   ?blueprint in the page URL            draws the boxes over the map
 //
-// Keep the boxes in step with the drawing code in world-paint.js. If you move or add something, run the test.
+// Keep the boxes in step with the 3D buildings in src/lobby3d/buildings.js. If you move or add something, run the test.
 
 import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
-import { lampPositions } from './world-paint.js';
+import { lampPositions } from './lamps.js';
 
 const ROAD_HALF = 36;
 
@@ -87,23 +86,4 @@ function roadLane(a, [x1, y1, x2, y2]) {
 export function describe(o) {
   const f = (i) => `${i.kind} "${i.id}" [${Math.round(i.x)},${Math.round(i.y)} ${Math.round(i.w)}x${Math.round(i.h)}]`;
   return `${f(o.a)} overlaps ${f(o.b)} by ${Math.round(o.area)} px²`;
-}
-
-// ?blueprint overlay: boxes drawn in world coordinates over the map.
-const COLORS = { zone: '#38bdf8', project: '#38bdf8', sign: '#f97316', stall: '#a78bfa', arch: '#f472b6', stand: '#facc15', busstop: '#22d3ee', board: '#fb923c', water: '#3b82f6', lamp: '#fde68a', road: '#ffffff', plaza: '#4ade80', landmark: '#38bdf8', guestbook: '#38bdf8', about: '#38bdf8', leaderboard: '#38bdf8' };
-export function drawBlueprint(ctx, view, bp) {
-  ctx.save();
-  ctx.lineWidth = 2;
-  ctx.font = '600 11px ui-monospace,monospace';
-  const bad = new Set(bp.overlaps.flatMap((o) => [o.a.id, o.b.id]));
-  for (const it of [...bp.roads, ...bp.items]) {
-    if (it.x > view.x1 || it.x + it.w < view.x0 || it.y > view.y1 || it.y + it.h < view.y0) continue;
-    const isBad = bad.has(it.id);
-    ctx.strokeStyle = isBad ? '#ef4444' : COLORS[it.kind] || '#38bdf8';
-    ctx.globalAlpha = it.kind === 'road' ? 0.25 : 0.95;
-    if (it.circle) { ctx.beginPath(); ctx.arc(it.x + it.w / 2, it.y + it.h / 2, it.w / 2, 0, 7); ctx.stroke(); } else ctx.strokeRect(it.x, it.y, it.w, it.h);
-    if (isBad) { ctx.fillStyle = 'rgba(239,68,68,.18)'; ctx.fillRect(it.x, it.y, it.w, it.h); }
-    if (it.kind !== 'lamp' && it.kind !== 'road') { ctx.globalAlpha = 1; ctx.fillStyle = isBad ? '#fecaca' : '#e2e8f0'; ctx.fillText(it.kind + ' ' + it.id.slice(0, 22), it.x + 3, it.y - 3); }
-  }
-  ctx.restore();
 }

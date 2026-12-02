@@ -1,6 +1,6 @@
 {
   "name": "@amegh/game",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,6 @@
     "dev:worker": "dotenvx run -- sh -c 'vite build && wrangler dev --var GAME_ADMIN_TOKEN:\"$GAME_ADMIN_TOKEN\"'",
     "build": "vite build",
     "test": "node test/core.test.mjs",
-    "build:demo": "node scripts/build-demo.mjs",
     "deploy": "vite build && wrangler deploy",
     "wrangler": "wrangler",
     "secrets:push": "dotenvx run -- sh -c 'printf %s \"$GAME_ADMIN_TOKEN\" | wrangler secret put GAME_ADMIN_TOKEN'",
@@ -18,5 +17,9 @@
     "@dotenvx/dotenvx": "^2.38.2",
     "vite": "8.3.7",
     "wrangler": "^4.169.0"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.14.0",
+    "three": "0.172.0"
   }
 }
