@@ -19,7 +19,7 @@ export function build(ctx) {
   // ---- lights ----
   const hemi = new THREE.HemisphereLight('#cfe6ff', '#6b7a4a', 0.75); group.add(hemi);
   const sun = new THREE.DirectionalLight('#fff4d6', 2.2);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+  sun.castShadow = true; sun.shadow.mapSize.set(ctx.quality === 'low' ? 1024 : 2048, ctx.quality === 'low' ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 400;
   group.add(sun); group.add(sun.target);
 
@@ -117,7 +117,7 @@ export function build(ctx) {
       transformed.y += sw * position.x * 0.22; transformed.z += sw * position.x * 0.16;`);
   };
   const topAt = (t, tv, s, yAdd = 0) => { const r = rnd(t, 3) * 6.28, c = Math.cos(r), sn = Math.sin(r); return [t.x * K + (tv.top.x * c + tv.top.z * sn) * s, H(t.x, t.y) + tv.top.y * s - 0.1 + yAdd, t.y * K + (-tv.top.x * sn + tv.top.z * c) * s]; };
-  const FR = 9, frondList = [];
+  const FR = ctx.quality === 'low' ? 6 : 9, frondList = [];
   for (const t of trees.palm) { const tv = trunkVar.find((q) => q.list.includes(t)); for (let k = 0; k < FR; k++) frondList.push({ t, k, tv }); }
   inst(makeFrond(), frondMat, frondList, (d, { t, k, tv }) => {
     const s = 0.85 + rnd(t, 1) * 0.4, ring = k < 3 ? 0 : k < 6 ? 1 : 2; // young upright fronds, spreading ones, old drooping ones
@@ -185,7 +185,7 @@ export function build(ctx) {
     sun.intensity = (0.5 + 1.9 * dayAmt) * (kind === 'storm' ? 0.4 : kind === 'rain' ? 0.55 : kind === 'cloudy' ? 0.7 : kind === 'fog' ? 0.6 : 1) + 0.25 * night;
     hemi.intensity = 0.4 + 0.45 * dayAmt + 0.12 * (1 - dayAmt); hemi.color.copy(col).lerp(new THREE.Color('#bcd4ff'), 0.4); hemi.groundColor.set('#506040').multiplyScalar(0.5 + 0.5 * dayAmt);
     // snap the shadow window to the texel grid so shadows do not swim as you walk
-    const q = 140 / 2048; sun.position.x = Math.round(sun.position.x / q) * q; sun.target.position.x = Math.round(px / q) * q;
+    const q = 140 / (ctx.quality === 'low' ? 1024 : 2048); sun.position.x = Math.round(sun.position.x / q) * q; sun.target.position.x = Math.round(px / q) * q;
     const top = col.clone().multiplyScalar(0.55 + 0.45 * dayAmt).lerp(new THREE.Color('#2a4a8a'), 0.35 * dayAmt);
     domeMat.uniforms.uHor.value.copy(col).lerp(new THREE.Color(kind === 'fog' ? '#c9d0d6' : '#d7e6f4'), 0.35); domeMat.uniforms.uTop.value.copy(top);
     if (kind === 'storm' || kind === 'rain') { domeMat.uniforms.uTop.value.lerp(new THREE.Color('#59616d'), 0.55); domeMat.uniforms.uHor.value.lerp(new THREE.Color('#7b838c'), 0.5); }

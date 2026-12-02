@@ -8,21 +8,29 @@ One Worker does everything: it serves the game page (static assets from `dist/`)
 index.html               page shell
 src/main.js              mounts the game; same-origin wss://<host>/lobby/ws in production
 src/lobby/room-core.js   world layout + authoritative room logic (shared by client and Worker)
-src/lobby/world-paint.js  paints the world in 512px tiles on demand (buildings, trees, water)
-src/lobby/lobby-client.js canvas game client (no dependencies)
+src/lobby/lobby-client.js the game client: state, input, network, HUD, panels (three.js draws the world)
+src/lobby/lamps.js        where the lamp posts stand
+src/lobby/blueprint.js    every placed object as a box, to find overlaps (a test)
+src/lobby3d/              the three.js renderer: terrain.js (ground, sea, roads, bridges), nature.js (sky, weather, trees),
+                          buildings.js, characters.js, vehicles.js, events.js (pooram, chase, ghosts, road works), physics.js (Rapier),
+                          plan.js (the layered plan of the world, checked by a test), index.js (camera, loop, loader)
 worker/index.js          Worker + Durable Object (the multiplayer server)
 public/                  favicon, robots.txt, 404.html
 test/core.test.mjs       room logic tests
-scripts/build-demo.mjs   writes demo/lobby-demo.html, a standalone demo with simulated visitors
 wrangler.jsonc           Worker config: Durable Object, vars, workers.dev only
 ```
+
+## The 3D view
+
+The game is drawn with three.js: a heightfield for the land, a wave shader for the sea, code-built buildings, people, vehicles and trees, and a Rapier physics layer for the football, cones and crates you can push. Everything is made in code, so there is nothing to download but the scripts; a loading screen shows while the world builds. Click or use WASD to move (keys follow the camera). Turn the camera with right-drag or shift-drag, the `[` and `]` keys, or the two arrow buttons on a touch screen; the wheel zooms. A lower-quality mode (smaller shadows, fewer leaves, no antialiasing) is used on phones and weaker machines, or with `?quality=low`. Browsers without WebGL see a message instead of the game. Test flags: `?time=21`, `?weather=rain`, `?event=pooram`, `?event=chase`, `?ghost`, `?work=dig|patch|leak`, `?collide`, `?debug`.
 
 ## Run locally
 
 ```bash
-pnpm dev           # http://localhost:5174, page only, demo mode with simulated visitors
+pnpm dev           # http://localhost:5174, page only, simulated visitors (no server)
 pnpm dev:worker    # build + wrangler dev, real multiplayer on http://localhost:8787
-pnpm test          # room logic tests
+pnpm test          # room logic, the map blueprint and the layered 3D plan
+node scripts/plan3d.mjs   # the plan: landscape, roads, bridges, structures, vegetation, props
 ```
 
 To run the Vite dev server against the local Worker: `VITE_LOBBY_WS_URL=ws://localhost:8787/lobby/ws pnpm dev` while `pnpm dev:worker` runs.
@@ -124,9 +132,9 @@ The Worker checks every purchase (you must be at the shop, and you must be able 
 
 ## Night, rain gear and the bus
 
-- **Night:** after dark the whole map takes a soft moonlit tint you can still see in. Lamps, doors and the lighthouse add smooth warm glows (`src/lobby/sky.js`). There are no dark layers, shadows or drifting cloud blobs: patches of darkness looked bad. On dry nights fireflies drift around the trees; rain and storms switch them off.
+- **Night:** the sky, sun and moon follow Kerala time; after dark the world gets moonlight, glowing windows, lamp posts that light the ground near you, stars and fireflies; rain and storms switch the fireflies off (`src/lobby3d/nature.js`, `buildings.js`).
 - **Rain gear:** press **U** for an umbrella or **R** for a raincoat (or use the buttons above the emotes); press again to put it away. In rain without gear a character looks soaked and hunched. Your choice is saved and everyone sees it. The server only stores and shares the number (0 none, 1 umbrella, 2 raincoat).
-- **Vehicles turn with the road:** buses and rickshaw rides are drawn side-on on mostly horizontal roads and from above, rotated to the road, on roads that run up or down the screen (`drawBus` and `rickshawTop` in `src/lobby/world-paint.js`).
+- **Vehicles follow the road:** buses, autos and the chase jeep turn with the road they are on (`src/lobby3d/vehicles.js`, `events.js`).
 - **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/lobby/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
 
 ## The blueprint
@@ -137,17 +145,17 @@ The Worker checks every purchase (you must be at the shop, and you must be able 
 node scripts/blueprint.mjs     # lists every overlap
 ```
 
-or add `?blueprint` to the page URL to draw the boxes over the map (overlaps in red). When you move or add something, update its entry in `ZONE_REACH` or `signBox` in `src/lobby/room-core.js` if its drawing changes size.
+or add `?collide` to the page URL to draw the game's collision boxes in red over the 3D world, to find walls that have no picture. When you move or add something, update its entry in `ZONE_REACH` or `signBox` in `src/lobby/room-core.js` if its size changes, then run `pnpm test` and `node scripts/plan3d.mjs`.
 
 ## Editing content
 
 - Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
 - Map layout (buildings, roads, coast, rivers, elevation, paddy, stalls, districts): `ZONES`, `PATHS`, `COAST`, `RIVERS`, `HILLS`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Bridges are created automatically where a road crosses a river. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
-- Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/lobby/room-core.js`; the character is drawn by `drawCharacter` in `src/lobby/lobby-client.js` (shared by the world and the join-screen preview).
-- Scenery props (bushes, rocks, flower patches, reeds, lily pads, lamp posts, parasols) are scattered from a fixed seed in `getDecor()` in `src/lobby/world-paint.js`. They are decoration only, never solid. Light comes from the top left, so shadows fall to the bottom right.
-- Building art: one drawing function per project in `src/lobby/world-paint.js` (`BUILDERS`).
-- Adding a landmark: add a zone with `kind: 'landmark'` in `src/lobby/room-core.js` (`small: true` for a plain info plaque), a drawing function in `LANDMARKS` in `src/lobby/world-paint.js` and an entry in `LANDMARK_INFO`.
-- Adding a project: add a zone with `kind: 'project'`, a builder in `BUILDERS` and a matching `DEFAULT_INFO` entry.
+- Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/lobby/room-core.js`; the 3D character is `makeHuman` in `src/lobby3d/characters.js`; `drawCharacter` in `src/lobby/lobby-client.js` draws the join-screen preview.
+- Trees and the sky: `src/lobby3d/nature.js` (palms, mangoes and bananas are built from code and instanced). Ground, sea, roads and bridges: `src/lobby3d/terrain.js`.
+- Building art: one function per place in `src/lobby3d/buildings.js`; vehicles in `vehicles.js`; the pooram, chase, ghosts and road works in `events.js`.
+- Adding a landmark: add a zone with `kind: 'landmark'` in `src/lobby/room-core.js`, a builder for it in `src/lobby3d/buildings.js` and an entry in `LANDMARK_INFO` in `lobby-client.js`.
+- Adding a project: add a zone with `kind: 'project'`, a builder in `buildings.js` and a matching `DEFAULT_INFO` entry.
 
 ## Safety built in
 

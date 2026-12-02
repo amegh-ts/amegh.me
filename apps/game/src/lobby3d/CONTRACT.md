@@ -29,8 +29,7 @@ export function build(ctx) { ... return { group, update(f) {} }; }
 
 ## Look
 Warm, soft, slightly stylised low-poly: matte colours, light top-left sun, rounded shapes, small details (windows, trims, awnings)
-rather than realism. The 2D painters in `src/lobby/world-paint.js` and the drawing code in `src/lobby/lobby-client.js` show every
-design (colours, proportions, what each thing looks like): reproduce them in 3D.
+rather than realism. Each module's header comment says what it draws.
 
 ## Shared factories (so modules can use each other)
 All factories return a `THREE.Group` whose origin is on the ground, FACING +x (forward), unless noted.

@@ -45,7 +45,7 @@ const CSS = `
 const WEATHER = ['clear', 'cloudy', 'rain', 'storm', 'fog'];
 const BUFFS = [['speed', 'Quick feet'], ['magnet', 'Coin magnet'], ['double', 'Double coins']];
 
-export function createAdmin({ root, send, zones, getTime, setTime, is3d = () => false }) {
+export function createAdmin({ root, send, zones, getTime, setTime }) {
   let opening = false, el = null, st = { pooram: false, double: false }, data = { players: [], audit: [] }, authed = false, note = '', tab = 'world', sel = 'me';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(POS_KEY)) || {}; } catch { return {}; } })();
   const pos = { x: saved.x ?? 12, y: saved.y ?? 150, min: !!saved.min };
@@ -78,7 +78,7 @@ export function createAdmin({ root, send, zones, getTime, setTime, is3d = () => 
         <div class="row" style="margin-top:5px"><button class="b" data-a="hour-all">Set for everyone</button><button class="b" data-a="hour-me">This screen only</button><button class="b" data-a="hour-live">Live time</button></div></div>
       <div><h4>Go to</h4><div class="row"><select data-go style="flex:1">${zones.map((z) => `<option value="${esc(z.id)}">${esc(z.label)}</option>`).join('')}</select><button class="b" data-a="go">Go</button></div>
         <div class="row" style="margin-top:5px"><input type="number" data-x placeholder="x"><input type="number" data-y placeholder="y"><button class="b" data-a="tpxy">Go to x, y</button></div></div>
-      <div><h4>How the game is drawn</h4><div class="row"><button class="b ${on(is3d())}" data-a="view" data-v="3d">3D</button><button class="b ${on(!is3d())}" data-a="view" data-v="2d">2D</button><button class="b" data-a="view" data-v="collide">Show collision boxes</button><button class="b" data-a="view" data-v="plan">Blueprint overlay</button></div><div class="hint">These reload the page for you only.</div></div>`;
+      <div><h4>Debug (this screen only)</h4><div class="row"><button class="b" data-a="view" data-v="collide">Show collision boxes</button><button class="b" data-a="view" data-v="normal">Normal view</button></div><div class="hint">Reloads the page for you only.</div></div>`;
     },
     events() {
       return `
@@ -166,8 +166,8 @@ export function createAdmin({ root, send, zones, getTime, setTime, is3d = () => 
       case 'go': a({ a: 'go', to: q('[data-go]').value }); break;
       case 'tpxy': a({ a: 'tpxy', x: q('[data-x]').value, y: q('[data-y]').value }); break;
       case 'view': {
-        const u = new URL(location.href); for (const k of ['3d', 'collide', 'blueprint']) u.searchParams.delete(k); u.searchParams.delete('view');
-        if (d.v === '3d') u.searchParams.set('3d', ''); else if (d.v === 'collide') { u.searchParams.set('3d', ''); u.searchParams.set('collide', ''); } else if (d.v === 'plan') u.searchParams.set('blueprint', '');
+        const u = new URL(location.href); u.searchParams.delete('collide');
+        if (d.v === 'collide') u.searchParams.set('collide', '');
         location.href = u.toString(); break;
       }
       case 'toggle': a({ a: 'set', key: d.key, value: !st[d.key] }); break;

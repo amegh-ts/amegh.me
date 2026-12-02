@@ -5,7 +5,7 @@
 // stay separate. At night the windows, doors, lantern bulbs and lamps glow, and up to 6 point lights follow the player.
 import * as THREE from 'three';
 import { K, mat, box, cyl, mesh, textTexture, signPlane, clamp } from './util.js';
-import { lampPositions } from '../lobby/world-paint.js';
+import { lampPositions } from '../lobby/lamps.js';
 
 // ---------------------------------------------------------------- palette
 const WOOD = '#6a4422', WOOD_D = '#4b3219', WOOD_L = '#9a6a3a', STONE = '#c9b58a', STONE_L = '#d8d2c2', STONE_D = '#a9a291', CREAM = '#f7edd4', BRASS = '#d9a840', GOLD = '#f2c14e';

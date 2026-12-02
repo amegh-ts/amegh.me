@@ -8,9 +8,10 @@
 import * as THREE from 'three';
 import { K, clamp } from './util.js';
 
-export async function create3d({ root, S, data, hourNow, pooramNow, forced = {}, onProgress = () => {} }) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+export async function create3d({ root, S, data, hourNow, pooramNow, forced = {}, onProgress = () => {}, quality = 'high' }) {
+  const low = quality === 'low'; // phones and weaker machines: a lower pixel ratio, no antialiasing, smaller shadow map, fewer leaves
+  const dpr = Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2);
+  const renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -21,7 +22,7 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1800);
-  const ctx = { THREE, scene, data, terrain: null };
+  const ctx = { THREE, scene, data, terrain: null, quality };
 
   // ---- modules: each builds a group and updates it every frame. A module that fails to load is skipped, not fatal. ----
   const mods = [];
