@@ -562,6 +562,14 @@ export function mountLobby(root, opts = {}) {
   const forceChase = (qs.get('event') || '').includes('chase');
   // The pooram is held in fair weather and daylight: rain or night calls it off. If it is called off with the elephants already
   // standing, they walk out; an admin or ?event=pooram override still forces it on.
+  // Room-wide settings an admin can change (and that late joiners are told on arrival): the event clocks, forced events and the time of day.
+  const forced3 = { chase: false, ghost: false, work: null, collide: false };
+  function applySettings(st) {
+    if (!st) return;
+    S.st = st; ROOM.applySim(st);
+    forcePooram = urlPooram || !!st.pooram;
+    forced3.ghost = qs.has('ghost') || !!st.ghosts; forced3.work = qs.get('work') || st.work || null;
+  }
   function pooramNow() {
     const base = pooramState(busNow(), forcePooram);
     if (forcePooram) return base;
@@ -575,7 +583,7 @@ export function mountLobby(root, opts = {}) {
     const into = Math.max(S.poOff, POORAM.duration - POORAM.enter) + (base.into - S.poOff);
     return into >= POORAM.duration ? { ...base, active: false } : { ...base, into };
   }
-  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : istHour());
+  const hourNow = () => (Number.isFinite(forcedTime) ? forcedTime : S.st?.hour != null ? S.st.hour : istHour());
   const lights = [
     { x: SPAWN.x, y: SPAWN.y - 40, r: 300, a: 0.6 },
     ...lampPositions().map((l) => ({ x: l.x, y: l.y - 58, r: 290, a: 0.6 })),
@@ -735,7 +743,7 @@ export function mountLobby(root, opts = {}) {
         syncGear();
         rainHint();
         S.buffs = m.buffs || {};
-        if (m.st) forcePooram = urlPooram || !!m.st.pooram;
+        applySettings(m.st);
         setCoins(m.wallet ?? S.me.score);
         updateOnline();
         if (!rejoin) {
@@ -794,11 +802,11 @@ export function mountLobby(root, opts = {}) {
           setCoins(m.wallet);
           if (m.v > 1) toast('Golden coin, +' + m.v);
         }
-        if (S.panel === 'scores') openPanel('scores');
+        if (S.panel === 'scores') openPanel('scores', undefined, true);
         break;
       }
-      case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores'); break;
-      case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook'); break;
+      case 'lb': S.leaderboard = m.leaderboard; if (S.panel === 'scores') openPanel('scores', undefined, true); break;
+      case 'sign': S.guestbook.push(m.entry); if (S.panel === 'guestbook') openPanel('guestbook', undefined, true); break;
       case 'unsign': S.guestbook = S.guestbook.filter((e) => e.id !== m.id); break;
       case 'weather': if (!forcedWeather) { S.weather = m.w; skyHudAt = 0; rainHint(); syncGear(); } break;
       case 'forgot': {
@@ -815,12 +823,12 @@ export function mountLobby(root, opts = {}) {
         break;
       }
       case 'admin': admin.handle(m); break;
-      case 'admin-state': forcePooram = urlPooram || !!m.st.pooram; admin.state(m.st); break;
+      case 'admin-state': applySettings(m.st); admin.state(m.st); break;
       case 'wallet': setCoins(m.wallet); break;
       case 'bought': {
         S.buffs = m.buffs; setCoins(m.wallet);
         toast(`${m.name}: ${BUFFS[m.buff].label}`, 2600);
-        if (S.panel) { openPanel(S.panel, S.panelZone); const c = panelEl.querySelector('.lb-card'); if (c) c.style.animation = 'none'; }
+        if (S.panel) openPanel(S.panel, S.panelZone, true);
         break;
       }
       case 'buffs': { const p = playerById(m.id); if (p) p.bf = m.bf; break; }
@@ -884,7 +892,7 @@ export function mountLobby(root, opts = {}) {
   const admin = createAdmin({
     root, send: (m) => transport.send(m),
     zones: ZONES.filter((z) => z.door && z.kind !== 'busstop').map((z) => ({ id: z.id, label: z.label })),
-    getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null),
+    getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null), is3d: () => !!r3,
     setTime: (h) => { forcedTime = h === null ? null : h; },
   });
   const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
@@ -897,11 +905,12 @@ export function mountLobby(root, opts = {}) {
   }
   function setCoins(n) { S.wallet = n || 0; $('[data-score]').textContent = S.wallet; }
   const buffLeft = (k) => Math.max(0, ((S.buffs?.[k] || 0) - busNow()) / 1000);
+  const priceOf = (i) => Math.max(1, Math.ceil(i.price * (S.st?.priceMul || 1)));
   function shopHtml(zone) {
     const sh = SHOP_ZONES.includes(zone.id) || zone.kind === 'shop' ? (zone.shop || SHOPS[zone.id]) : null;
     if (!sh) return '';
-    const miss = (i) => i.price - S.wallet;
-    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < i.price ? 'disabled' : ''}><b>${esc(i.name)}</b><span class="lb-d">${esc(i.text)}</span><span class="lb-boost">${S.wallet < i.price ? `Need ${miss(i)} more ${miss(i) === 1 ? 'coin' : 'coins'}` : `${esc(BUFFS[i.buff].hint)} for ${i.secs}s`}</span><span class="lb-price">${i.price}</span></button>`).join('')}</div>`;
+    const miss = (i) => priceOf(i) - S.wallet;
+    return `<div class="lb-shop"><span class="lb-label">Menu · you have ${S.wallet} ${S.wallet === 1 ? 'coin' : 'coins'}</span>${sh.items.map((i) => `<button class="lb-item" data-buy="${i.id}" ${S.wallet < priceOf(i) ? 'disabled' : ''}><b>${esc(i.name)}</b><span class="lb-d">${esc(i.text)}</span><span class="lb-boost">${S.wallet < priceOf(i) ? `Need ${miss(i)} more ${miss(i) === 1 ? 'coin' : 'coins'}` : `${esc(BUFFS[i.buff].hint)} for ${i.secs}s`}</span><span class="lb-price">${priceOf(i)}</span></button>`).join('')}</div>`;
   }
   function buffHud() {
     const host = $('[data-buffs]'); if (!host) return;
@@ -909,7 +918,9 @@ export function mountLobby(root, opts = {}) {
     if (host.dataset.h !== html) { host.dataset.h = html; host.innerHTML = html; }
   }
   setInterval(buffHud, 500);
-  function openPanel(kind, zone) {
+  // quiet: the panel is already showing and its data changed, so redraw it in place: no fade-in again, same scroll position
+  function openPanel(kind, zone, quiet = false) {
+    const prevScroll = quiet ? panelEl.querySelector('.lb-card')?.scrollTop || 0 : 0;
     S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
     let html = '';
@@ -979,6 +990,7 @@ export function mountLobby(root, opts = {}) {
     if (kind === 'landmark' || kind === 'about' || kind === 'shop') html = html.replace(/<div class="lb-actions">/, shopHtml(zone) + '<div class="lb-actions">');
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
+    if (quiet) { const c = panelEl.querySelector('.lb-card'); if (c) { c.style.animation = 'none'; c.scrollTop = prevScroll; } }
     panelEl.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
     panelEl.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'buy', shop: zone.id, item: b.dataset.buy })));
     panelEl.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => transport.send({ t: 'travel', to: b.dataset.to })));
@@ -1404,7 +1416,7 @@ export function mountLobby(root, opts = {}) {
       }
     }
     // PWD road works on the bus route: the crew comes, digs or patches, and goes; buses wait for them to finish
-    const works = qs.has('work') ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: ['patch', 'leak'].includes(qs.get('work')) ? qs.get('work') : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch|leak shows one for testing
+    const wkForce = qs.get('work') || S.st?.work, works = wkForce ? [{ x: 3600, y: 2027, ang: Math.PI / 2, kind: ['patch', 'leak'].includes(wkForce) ? wkForce : 'dig', w0: -1e9, w1: 1e12 }] : activeRoadworks(busNow()); // ?work=dig|patch|leak (or the admin) shows one
     for (const w of works) {
       if (!inView(w.x, w.y, 260)) continue;
       const tn = busNow() / 1000, fade = Math.max(0, Math.min(1, (tn - (w.w0 - 8)) / 5, (w.w1 + 8 - tn) / 5));
@@ -1490,7 +1502,7 @@ export function mountLobby(root, opts = {}) {
     const G = GRAVEYARD;
     if (G.x > view.x1 + 260 || G.x + G.w < view.x0 - 260 || G.y > view.y1 + 260 || G.y + G.h < view.y0 - 260) return;
     const wk = S.weather?.kind, dk = S.dark || 0;
-    const bias = qs.has('ghost') ? 1 : Math.min(1, dk + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
+    const bias = (qs.has('ghost') || S.st?.ghosts) ? 1 : Math.min(1, dk + (wk === 'fog' ? 0.35 : 0) + (wk === 'rain' || wk === 'storm' ? 0.15 : 0));
     S.ghostBias = bias;
     ctx.save();
     // mist lying low over the graves
@@ -1906,8 +1918,8 @@ export function mountLobby(root, opts = {}) {
     const stepEl = loader.querySelector('.lb-loader-step'), barEl = loader.querySelector('i'), pctEl = loader.querySelector('.lb-loader-pct');
     const onProgress = (p, label) => { barEl.style.width = Math.round(p * 100) + '%'; pctEl.textContent = Math.round(p * 100) + '%'; stepEl.textContent = label; };
     const closeLoader = () => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); };
-    import('../lobby3d/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, forced: { chase: forceChase, ghost: qs.has('ghost'), work: qs.get('work'), collide: qs.has('collide') } }))
-      .then((r) => { r3 = r; root.classList.add('lb-3d'); resize(); requestAnimationFrame(() => requestAnimationFrame(closeLoader)); })
+    import('../lobby3d/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, forced: Object.assign(forced3, { chase: forceChase, ghost: qs.has('ghost') || !!S.st?.ghosts, work: qs.get('work') || S.st?.work || null, collide: qs.has('collide') }) }))
+      .then((r) => { r3 = r; if (qs.has('debug')) window.__lobby = { r3, S, ROOM }; root.classList.add('lb-3d'); resize(); requestAnimationFrame(() => requestAnimationFrame(closeLoader)); })
       .catch((e) => { console.warn('3D view failed, staying in 2D', e); stepEl.textContent = '3D is not available here, using the 2D view'; setTimeout(closeLoader, 1200); });
   }
   function render3d(t, dt) {

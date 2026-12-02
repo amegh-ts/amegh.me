@@ -592,8 +592,10 @@ export function busArrival(nowMs, b, dest) {
 // melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
 // walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
 export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3330, y: 2735 };
+// Timed events run on the clock; an admin can shift the clock for one of them to start it now or stop it. Everyone gets the shifts.
+export const SIM = { pooramShift: 0, chaseShift: 0 };
 export function pooramState(nowMs, force = false) {
-  const t = nowMs / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
+  const t = (nowMs - SIM.pooramShift) / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
   const active = force || phase < POORAM.duration;
   const into = force ? ((t % POORAM.duration) + POORAM.duration) % POORAM.duration : phase;
   return { active, into, nextInMs: active ? 0 : (POORAM.period - phase) * 1000 };
@@ -651,7 +653,7 @@ export function walkRoad(dist) {
   }
 }
 export function chaseState(nowMs) {
-  const per = CHASE.period * 1000, rel = nowMs - CHASE.offset * 1000, id = Math.floor(rel / per), t = (rel - id * per) / 1000;
+  const per = CHASE.period * 1000, rel = nowMs - CHASE.offset * 1000 - SIM.chaseShift, id = Math.floor(rel / per), t = (rel - id * per) / 1000;
   return { id, t };
 }
 // Where everyone is. caughtT is the time (seconds into the event) a player caught him, or null.
@@ -854,6 +856,19 @@ export function rateKey(ip) {
   return full.slice(0, 4).map((g) => g.padStart(4, '0')).join(':') + '::/64';
 }
 
+// What an admin may change for the whole room, with the limits the server enforces.
+export const SETTING_DEFAULTS = { pooram: false, double: false, ghosts: false, work: null, hour: null, priceMul: 1, coinEvery: 1200, maxCoins: 40, goldChance: 0.08, pooramShift: 0, chaseShift: 0 };
+const SETTING_RULES = {
+  pooram: (v) => !!v, double: (v) => !!v, ghosts: (v) => !!v,
+  work: (v) => (['dig', 'patch', 'leak'].includes(v) ? v : null),
+  hour: (v) => (v === null || v === '' ? null : Math.max(0, Math.min(23.99, Number(v)) || 0)),
+  priceMul: (v) => Math.max(0.1, Math.min(10, Number(v) || 1)),
+  coinEvery: (v) => Math.max(250, Math.min(30000, Math.round(Number(v)) || 1200)),
+  maxCoins: (v) => Math.max(0, Math.min(150, Math.round(Number(v)) || 40)),
+  goldChance: (v) => Math.max(0, Math.min(1, Number(v) || 0)),
+};
+export function applySim(st) { SIM.pooramShift = Number(st?.pooramShift) || 0; SIM.chaseShift = Number(st?.chaseShift) || 0; }
+
 export class RoomCore {
   constructor(storage, opts = {}) {
     this.storage = storage || memoryStorage();
@@ -873,7 +888,7 @@ export class RoomCore {
     this.chase = { id: -1, tc: null, by: null };
     this.adminToken = String(opts.adminToken || '');
     this.adminOpen = !!opts.adminOpen; // demo mode only: there is nothing to protect
-    this.settings = { pooram: false, double: false };
+    this.settings = { ...SETTING_DEFAULTS };
     this.audit = [];
     this.adminTries = new Map();
     this.weatherLock = 0;
@@ -890,7 +905,8 @@ export class RoomCore {
   async load() {
     this.guestbook = (await this.storage.get('guestbook')) || [];
     this.leaderboard = (await this.storage.get('leaderboard')) || [];
-    this.settings = { pooram: false, double: false, ...((await this.storage.get('settings')) || {}) };
+    this.settings = { ...SETTING_DEFAULTS, ...((await this.storage.get('settings')) || {}) };
+    applySim(this.settings);
     this.audit = (await this.storage.get('audit')) || [];
   }
 
@@ -1055,6 +1071,7 @@ export class RoomCore {
   }
 
   chat(p, msg, now) {
+    if (p.muted) return p.conn.send({ t: 'err', text: 'You have been muted' });
     if (now - p.lastChat < 700) return p.conn.send({ t: 'err', text: 'Slow down a little' });
     const text = this.filterText(cleanText(msg.text, 140));
     if (!text) return;
@@ -1214,16 +1231,41 @@ export class RoomCore {
       case 'kick': { const q = by(msg.id); if (!q || q === p || q.admin) return; q.conn.send({ t: 'err', text: 'You were removed from the lobby' }); try { q.conn.close(); } catch {} this.disconnect(q.id); break; }
       case 'pooram': case 'double': {
         this.settings[a] = !!msg.on;
-        this.storage.put('settings', this.settings);
-        this.broadcast({ t: 'admin-state', st: this.settings });
+        this.saveSettings();
         break;
       }
-      case 'list': return send({ players: [...this.players.values()].filter((q) => q.joined).map((q) => ({ id: q.id, name: q.name, score: q.score, wallet: q.wallet, admin: !!q.admin })), audit: this.audit.slice(-25) });
+      case 'set': { // any one of the room-wide settings
+        const rule = SETTING_RULES[msg.key]; if (!rule) return;
+        this.settings[msg.key] = rule(msg.value);
+        this.saveSettings(); break;
+      }
+      case 'pooramNow': this.settings.pooramShift = now % (POORAM.period * 1000); this.settings.pooram = false; applySim(this.settings); this.saveSettings(); break;
+      case 'pooramStop': this.settings.pooramShift = now - (POORAM.duration + 5) * 1000; this.settings.pooram = false; applySim(this.settings); this.saveSettings(); break;
+      case 'chaseNow': this.settings.chaseShift = (now - CHASE.offset * 1000) % (CHASE.period * 1000); this.chase = { id: -1, tc: null, by: null }; applySim(this.settings); this.saveSettings(); break;
+      case 'wallet': { const q = msg.to === 'me' ? p : by(msg.to); if (!q) return; q.wallet = Math.max(0, Math.min(10_000_000, Math.round(Number(msg.n)) || 0)); q.profDirty = true; q.conn.send({ t: 'wallet', wallet: q.wallet }); break; }
+      case 'buff': {
+        const q = msg.to === 'me' ? p : by(msg.to), k = String(msg.buff), secs = Math.max(5, Math.min(3600, Math.round(Number(msg.secs)) || 120));
+        if (!q || !BUFFS[k]) return;
+        q.buffs[k] = Math.max(now, q.buffs[k] || 0) + secs * 1000; q.profDirty = true;
+        q.conn.send({ t: 'bought', item: 'admin', name: 'Boost', buff: k, wallet: q.wallet, buffs: q.buffs });
+        break;
+      }
+      case 'mute': { const q = by(msg.id); if (!q || q === p) return; q.muted = !!msg.on; q.conn.send({ t: 'err', text: q.muted ? 'You have been muted' : 'You can chat again' }); break; }
+      case 'goto': { const q = by(msg.id); if (!q || q === p) return; p.x = q.x + 40; p.y = q.y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x: p.x, y: p.y }); break; }
+      case 'tpxy': { const x = Number(msg.x), y = Number(msg.y); if (!Number.isFinite(x) || !Number.isFinite(y) || blocked(x, y, 14)) return send({ note: 'That spot is blocked' }); p.x = x; p.y = y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x, y }); break; }
+      case 'clearguestbook': this.guestbook = []; this.storage.put('guestbook', this.guestbook); this.broadcast({ t: 'sys', text: 'The guestbook was cleared' }); break;
+      case 'resetboard': this.leaderboard = []; this.storage.put('leaderboard', this.leaderboard); this.broadcast({ t: 'lb', leaderboard: this.leaderboard }); break;
+      case 'list': return send({ players: [...this.players.values()].filter((q) => q.joined).map((q) => ({ id: q.id, name: q.name, score: q.score, wallet: q.wallet, admin: !!q.admin, muted: !!q.muted, me: q === p })), audit: this.audit.slice(-25) });
       case 'revoke': p.admin = false; if (p.device) this.storage.delete('admin:' + p.device); return send({ ok: false, note: 'Admin removed from this device' });
       default: return;
     }
     this.log(p, a, JSON.stringify({ ...msg, t: undefined, a: undefined }).slice(0, 120), now);
     send({ done: a, st: this.settings });
+  }
+
+  saveSettings() {
+    this.storage.put('settings', this.settings);
+    this.broadcast({ t: 'admin-state', st: this.settings });
   }
 
   log(p, action, detail, now) {
@@ -1244,8 +1286,9 @@ export class RoomCore {
     if (!shop || shop.id !== msg.shop) return p.conn.send({ t: 'err', text: 'Walk up to the shop first' });
     const item = shop.items.find((i) => i.id === msg.item);
     if (!item) return;
-    if (p.wallet < item.price) return p.conn.send({ t: 'err', text: `You need ${item.price - p.wallet} more coin${item.price - p.wallet > 1 ? 's' : ''}` });
-    p.wallet -= item.price;
+    const price = Math.max(1, Math.ceil(item.price * this.settings.priceMul));
+    if (p.wallet < price) return p.conn.send({ t: 'err', text: `You need ${price - p.wallet} more coin${price - p.wallet > 1 ? 's' : ''}` });
+    p.wallet -= price;
     p.buffs[item.buff] = Math.max(now, p.buffs[item.buff] || 0) + item.secs * 1000;
     p.profDirty = true;
     p.conn.send({ t: 'bought', item: item.id, name: item.name, buff: item.buff, wallet: p.wallet, buffs: p.buffs });
@@ -1326,13 +1369,13 @@ export class RoomCore {
       for (const p of far) p.farDirty = false;
     }
 
-    if (this.online() > 0 && this.coins.size < MAX_COINS && now - this.lastCoinAt > 1200) {
+    if (this.online() > 0 && this.coins.size < this.settings.maxCoins && now - this.lastCoinAt > this.settings.coinEvery) {
       this.lastCoinAt = now;
       // Most coins land near someone, so a big map still has coins where people are.
       const joined = [...this.players.values()].filter((p) => p.joined);
       const p = joined[Math.floor(Math.random() * joined.length)];
       const [x, y] = Math.random() < 0.75 ? randomWalkable(Math.random, 26, { x: p.x, y: p.y, r: 900 }) : randomWalkable(Math.random, 26);
-      const golden = Math.random() < 0.08;
+      const golden = Math.random() < this.settings.goldChance;
       const c = { id: 'c' + (++this.coinSeq).toString(36), x: Math.round(x), y: Math.round(y), v: golden ? 5 : 1 };
       this.coins.set(c.id, c);
       this.broadcast({ t: 'coin+', c });

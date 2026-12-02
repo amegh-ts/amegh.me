@@ -140,13 +140,36 @@ export function build(ctx) {
   const crownMat = mat('#3d7a35', { flatShading: true });
   inst(crown, crownMat, trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y) + 5.4 * s, t.y * K); d.rotation.set(rnd(t, 7), rnd(t, 8) * 6, 0); d.scale.set(s * 1.05, s * (0.85 + rnd(t, 9) * 0.3), s * 1.05); });
   inst(new THREE.IcosahedronGeometry(1.8, 1), mat('#4a8d3b', { flatShading: true }), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K + 1.1 * s, H(t.x, t.y) + 7.1 * s, t.y * K - 0.8 * s); d.scale.set(s, s, s); });
-  // bananas: a short stem and a few big arching leaves
-  const bs = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6); bs.translate(0, 1.7, 0);
-  inst(bs, mat('#7a9a3a'), trees.banana, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.scale.set(s, s, s); });
-  const leaf = new THREE.PlaneGeometry(4.2, 1.4, 4, 1); leaf.translate(2.1, 0, 0);
-  const lp = leaf.attributes.position; for (let v = 0; v < lp.count; v++) lp.setY(v, lp.getY(v) - Math.pow(lp.getX(v) / 4.2, 2) * 1.6); leaf.computeVertexNormals();
-  const leafList = []; for (const t of trees.banana) for (let k = 0; k < 5; k++) leafList.push({ t, k });
-  inst(leaf, new THREE.MeshStandardMaterial({ color: '#58a843', side: THREE.DoubleSide, roughness: 0.9 }), leafList, (d, { t, k }) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y) + 3.2 * s, t.y * K); d.rotation.set(0, (k / 5) * 6.28 + rnd(t, 2), 0.35); d.scale.set(s, s, s); }, false);
+  // ---- bananas: a thick pseudostem, and leaves that each have a curved stalk running down into the stem top, a midrib and a
+  // drooping blade; a hanging bunch under the crown ----
+  const bs = new THREE.CylinderGeometry(0.28, 0.5, 4.4, 8); bs.translate(0, 2.2, 0);
+  { const pa = bs.attributes.position, cl = new Float32Array(pa.count * 3); for (let i = 0; i < pa.count; i++) { const y = pa.getY(i) / 4.4, band = Math.sin(y * 26) > 0.5 ? 0.88 : 1; cl[i * 3] = 0.62 * band; cl[i * 3 + 1] = 0.74 * band; cl[i * 3 + 2] = 0.34 * band; } bs.setAttribute('color', new THREE.BufferAttribute(cl, 3)); }
+  inst(bs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), trees.banana, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.35; d.position.set(t.x * K, H(t.x, t.y) - 0.05, t.y * K); d.rotation.set(0, rnd(t, 2) * 6.28, 0); d.scale.set(s, s, s); });
+  const makeBananaLeaf = () => {
+    const P = [], C = [], I = [], N = 12, L = 4.6;
+    const rib = (u) => [u * L, Math.sin(u * 1.2) * 1.5 - u * u * 1.7, 0];
+    const quad = (a, b, c, d, ca, cb) => { const o = P.length / 3; P.push(...a, ...b, ...c, ...d); for (const q of [ca, ca, cb, cb]) C.push(q.r, q.g, q.b); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); };
+    const g1 = new THREE.Color('#2f7d2a'), g2 = new THREE.Color('#6fbf45'), rb = new THREE.Color('#b9d982');
+    for (let k = 0; k < N; k++) {
+      const u0 = k / N, u1 = (k + 1) / N, p0 = rib(u0), p1 = rib(u1), c0 = g1.clone().lerp(g2, u0), c1 = g1.clone().lerp(g2, u1);
+      const w0 = k < 2 ? 0.06 : 0.62 * Math.sin(Math.min(1, u0 * 1.15 + 0.06) * Math.PI * 0.95) + 0.05, w1 = k < 2 ? 0.06 : 0.62 * Math.sin(Math.min(1, u1 * 1.15 + 0.06) * Math.PI * 0.95) + 0.05;
+      const droop0 = (k < 2 ? 0 : w0 * 0.55), droop1 = (k < 2 ? 0 : w1 * 0.55); // the blade folds down along the rib
+      quad([p0[0], p0[1] - droop0, -w0], [p0[0], p0[1], 0], [p1[0], p1[1] - droop1, -w1], [p1[0], p1[1], 0], c0, c1);   // left half
+      quad([p0[0], p0[1], 0], [p0[0], p0[1] - droop0, w0], [p1[0], p1[1], 0], [p1[0], p1[1] - droop1, w1], c0, c1);     // right half
+      quad([p0[0], p0[1] + 0.03, -0.05], [p0[0], p0[1] + 0.03, 0.05], [p1[0], p1[1] + 0.03, -0.05], [p1[0], p1[1] + 0.03, 0.05], rb, rb); // the pale midrib
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+  };
+  const leafList = []; for (const t of trees.banana) for (let k = 0; k < 7; k++) leafList.push({ t, k });
+  inst(makeBananaLeaf(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), leafList, (d, { t, k }) => {
+    const s = 0.85 + rnd(t, 1) * 0.35, young = k < 2, tilt = young ? 1.0 : k < 5 ? 0.45 : 0.05, yaw = (k / 7) * 6.28 + rnd(t, 2) * 6.28;
+    d.position.set(t.x * K, H(t.x, t.y) + 4.35 * s, t.y * K); d.rotation.set(0, yaw, tilt, 'YZX'); const ls = s * (young ? 0.8 : 1) * (0.92 + rnd(t, 30 + k) * 0.16); d.scale.set(ls, ls, ls);
+  });
+  // a hanging bunch of bananas under the crown
+  inst(new THREE.CylinderGeometry(0.16, 0.12, 1.1, 6), mat('#9bb83a'), trees.banana.flatMap((t) => [0, 1, 2, 3].map((k) => ({ t, k }))), (d, { t, k }) => {
+    const s = 0.85 + rnd(t, 1) * 0.35, a = (k / 4) * 6.28 + rnd(t, 4) * 3;
+    d.position.set(t.x * K + Math.cos(a) * 0.45 * s, H(t.x, t.y) + 3.7 * s, t.y * K + Math.sin(a) * 0.45 * s); d.rotation.set(Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25); d.scale.setScalar(s);
+  });
 
   let flashT = 0;
   const update = (f) => {

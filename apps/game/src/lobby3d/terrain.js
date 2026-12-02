@@ -149,16 +149,22 @@ export function build(ctx) {
   const water = { material: wmat };
 
   // ---- roads: all painted into one texture (edges first, then the surface) so junctions merge cleanly, laid over the ground ----
-  const bridgeLift = (x, y) => {
-    let best = 0;
-    for (const b of D.BRIDGES) {
-      const dx = Math.max(b.x - x, 0, x - (b.x + b.w)), dy = Math.max(b.y - y, 0, y - (b.y + b.h)), d = Math.hypot(dx, dy);
-      best = Math.max(best, 1 - smooth(0, 55, d));
+  // each bridge deck sits at 0.7, or just above the higher of its two banks if the ground there is higher (the highway bridges)
+  const decks = D.BRIDGES.map((b) => {
+    const r = bridgeRoad(b), half = bridgeLength(b) / 2 + 30, cx = b.x + b.w / 2, cy = b.y + b.h / 2, ux = Math.cos(r.ang), uy = Math.sin(r.ang);
+    const bank = Math.max(heightAt(cx - ux * half, cy - uy * half), heightAt(cx + ux * half, cy + uy * half));
+    return { b, y: Math.max(0.7, bank + 0.08) };
+  });
+  const bridgeAt = (x, y) => {
+    let best = { l: 0, y: 0.7 };
+    for (const d of decks) {
+      const b = d.b, dx = Math.max(b.x - x, 0, x - (b.x + b.w)), dy = Math.max(b.y - y, 0, y - (b.y + b.h)), l = 1 - smooth(0, 55, Math.hypot(dx, dy));
+      if (l > best.l) best = { l, y: d.y };
     }
     return best;
   };
-  // the height people and vehicles stand at on a road: the ground, rising onto a bridge deck (0.7)
-  ctx.terrain.roadY = (x, y) => { const g = heightAt(x, y), l = bridgeLift(x, y); return Math.max(g + 0.07, 0.07 + (0.7 - 0.07) * l + g * (1 - l)); };
+  // the height people and vehicles stand at on a road: the ground, rising onto a bridge deck
+  ctx.terrain.roadY = (x, y) => { const g = heightAt(x, y), br = bridgeAt(x, y); return Math.max(g + 0.07, (g + 0.07) * (1 - br.l) + br.y * br.l); };
   {
     const TW = 4096, TH = Math.round(4096 * H / W), sc = TW / W, rc = document.createElement('canvas'); rc.width = TW; rc.height = TH;
     const g = rc.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
@@ -167,12 +173,12 @@ export function build(ctx) {
     g.strokeStyle = '#b9a578'; g.lineWidth = 76 * sc; for (const r of D.ROADS) trace(r);               // edge
     g.strokeStyle = '#d5c196'; g.lineWidth = 58 * sc; for (const r of D.ROADS) trace(r);               // surface
     g.strokeStyle = 'rgba(255,248,225,.16)'; g.lineWidth = 3 * sc; g.setLineDash([22 * sc, 26 * sc]); for (const r of D.ROADS) trace(r); // a faint centre line
-    const tex = new THREE.CanvasTexture(rc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const tex = new THREE.CanvasTexture(rc); tex.flipY = false; /* canvas row 0 is the north edge, v = 0 */ tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     const rgeo = geo.clone(); const rp = rgeo.attributes.position, uv = rgeo.attributes.uv;
     for (let v = 0; v < rp.count; v++) { rp.setY(v, rp.getY(v) + 0.05); uv.setXY(v, rp.getX(v) / (W * K), rp.getZ(v) / (H * K)); }
     rgeo.deleteAttribute('color');
     const rm = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const roads = new THREE.Mesh(rgeo, rm); roads.receiveShadow = true; roads.renderOrder = 0; group.add(roads);
+    const roads = new THREE.Mesh(rgeo, rm); roads.name = 'roads'; roads.userData.canvas = rc; roads.receiveShadow = true; roads.renderOrder = 0; group.add(roads);
   }
 
   // ---- bridges: a wider plank deck on stone piers, with rails and posts. The deck top is at the height people walk at (0.7). ----
@@ -184,7 +190,7 @@ export function build(ctx) {
   })();
   for (const b of D.BRIDGES) {
     const road = bridgeRoad(b), len = bridgeLength(b) * K, wid = 8.6;
-    const g = new THREE.Group(); g.position.set((b.x + b.w / 2) * K, 0.7, (b.y + b.h / 2) * K);
+    const g = new THREE.Group(); g.position.set((b.x + b.w / 2) * K, decks.find((d) => d.b === b).y, (b.y + b.h / 2) * K);
     g.rotation.y = Math.PI / 2 - road.ang; // built along z; turned to run the way the road runs
     const pm = new THREE.MeshStandardMaterial({ map: plank.clone(), roughness: 0.9 }); pm.map.needsUpdate = true; pm.map.repeat.set(wid / 3.2, len / 3.2);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(wid, 0.34, len + 1.2), [mat('#7a5a34'), mat('#7a5a34'), pm, mat('#6a4c2a'), mat('#7a5a34'), mat('#7a5a34')]); deck.position.y = -0.17; deck.castShadow = deck.receiveShadow = true; g.add(deck);

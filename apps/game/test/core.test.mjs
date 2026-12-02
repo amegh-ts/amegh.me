@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
 import { plan as plan3d } from '../src/lobby3d/plan.js';
 import { createStorage } from '../worker/storage.js';
@@ -432,6 +432,22 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   assert(room.players.get(o).admin, 'the owner, from another address, gets in straight away');
   clk += 700_000; room.handle(evil, { t: 'admin', a: 'auth', token: 'open-sesame-open-1234' }); await flush();
   assert(room.players.get(evil).admin, 'and the wait ends (the right token works again after it)');
+  // the wider operator controls: room-wide settings with limits, event clocks, per-player actions
+  const gone = (n) => y.out.filter((m) => m.t === n).length;
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'priceMul', value: 999 }); assert.equal(room.settings.priceMul, 10, 'a setting is clamped to its limit');
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'coinEvery', value: 1 }); assert.equal(room.settings.coinEvery, 250);
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'maxCoins', value: 5 }); assert.equal(room.settings.maxCoins, 5);
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'hour', value: 22 }); assert.equal(room.settings.hour, 22); room.handle(y.id, { t: 'admin', a: 'set', key: 'hour', value: null }); assert.equal(room.settings.hour, null);
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'nonsense', value: 1 }); assert(!('nonsense' in room.settings), 'unknown settings are ignored');
+  room.handle(y.id, { t: 'admin', a: 'set', key: 'priceMul', value: 1 }); room.handle(y.id, { t: 'admin', a: 'set', key: 'coinEvery', value: 1200 }); room.handle(y.id, { t: 'admin', a: 'set', key: 'maxCoins', value: 40 });
+  assert(gone('admin-state') >= 3, 'every setting change is broadcast');
+  room.handle(y.id, { t: 'admin', a: 'pooramNow' }); assert(pooramState(clk).active && pooramState(clk).into < 2, 'start now begins a pooram'); room.handle(y.id, { t: 'admin', a: 'pooramStop' }); assert(!pooramState(clk).active, 'stop now ends it');
+  room.handle(y.id, { t: 'admin', a: 'chaseNow' }); assert(chaseState(clk).t < 1, 'start now begins the chase'); SIM.pooramShift = 0; SIM.chaseShift = 0; room.settings.pooramShift = 0; room.settings.chaseShift = 0;
+  room.handle(y.id, { t: 'admin', a: 'wallet', to: 'me', n: 77 }); assert.equal(y.p.wallet, 77);
+  room.handle(y.id, { t: 'admin', a: 'buff', to: 'me', buff: 'speed', secs: 60 }); assert(y.p.buffs.speed > clk, 'a boost can be granted');
+  const w2out = [], w2id = room.connect({ send: (m) => w2out.push(m), close() {} }); room.handle(w2id, { t: 'hello', name: 'W2', color: 0, device: '9'.repeat(32) }); await flush();
+  room.handle(y.id, { t: 'admin', a: 'mute', id: w2id, on: true }); w2out.length = 0; room.handle(w2id, { t: 'chat', text: 'hello' }); assert(w2out.some((m) => m.t === 'err' && /muted/.test(m.text)), 'a muted player cannot chat');
+  room.handle(y.id, { t: 'admin', a: 'resetboard' }); assert.equal(room.leaderboard.length, 0, 'the scoreboard can be reset');
   // rate limits are kept per address: IPv6 by its /64, and never by something the client chose
   assert.equal(rateKey('203.0.113.7'), '203.0.113.7'); assert.equal(rateKey(''), 'noip'); assert.equal(rateKey(undefined), 'noip');
   assert.equal(rateKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), rateKey('2001:DB8:1:2::9'), 'addresses in one /64 share a limit');
