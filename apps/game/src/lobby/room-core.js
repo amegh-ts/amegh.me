@@ -891,6 +891,7 @@ export class RoomCore {
     this.settings = { ...SETTING_DEFAULTS };
     this.audit = [];
     this.adminTries = new Map();
+    this.mutes = new Map(); // device or address -> until (ms)
     this.weatherLock = 0;
   }
 
@@ -1008,6 +1009,8 @@ export class RoomCore {
     }
     // demo mode only: ?at=<place id> starts you at that place (for looking at things)
     if (this.adminOpen && typeof msg.at === 'string') { const z = ZONES.find((q) => q.id === msg.at), xy = msg.at.match(/^(\d+),(\d+)$/); if (z?.door) { p.x = z.door[0]; p.y = z.door[1] + 20; } else if (xy) { p.x = +xy[1]; p.y = +xy[2]; } }
+    // a muted player stays muted if they reconnect, whatever name they use
+    p.muted = [device && 'd:' + device, p.ip && 'a:' + rateKey(p.ip)].some((k) => k && (this.mutes.get(k) || 0) > now);
     // one live connection per device: a second tab replaces the first
     p.device = device;
     if (device) for (const o of [...this.players.values()]) {
@@ -1250,7 +1253,14 @@ export class RoomCore {
         q.conn.send({ t: 'bought', item: 'admin', name: 'Boost', buff: k, wallet: q.wallet, buffs: q.buffs });
         break;
       }
-      case 'mute': { const q = by(msg.id); if (!q || q === p) return; q.muted = !!msg.on; q.conn.send({ t: 'err', text: q.muted ? 'You have been muted' : 'You can chat again' }); break; }
+      case 'mute': {
+        const q = by(msg.id); if (!q || q === p || q.admin) return;
+        q.muted = !!msg.on;
+        const keys = [q.device && 'd:' + q.device, q.ip && 'a:' + rateKey(q.ip)].filter(Boolean);
+        for (const k of keys) { if (q.muted) this.mutes.set(k, now + 24 * 3600_000); else this.mutes.delete(k); }
+        if (this.mutes.size > 500) for (const [k, u] of this.mutes) if (u < now) this.mutes.delete(k);
+        q.conn.send({ t: 'err', text: q.muted ? 'You have been muted' : 'You can chat again' }); break;
+      }
       case 'goto': { const q = by(msg.id); if (!q || q === p) return; p.x = q.x + 40; p.y = q.y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x: p.x, y: p.y }); break; }
       case 'tpxy': { const x = Number(msg.x), y = Number(msg.y); if (!Number.isFinite(x) || !Number.isFinite(y) || blocked(x, y, 14)) return send({ note: 'That spot is blocked' }); p.x = x; p.y = y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x, y }); break; }
       case 'clearguestbook': this.guestbook = []; this.storage.put('guestbook', this.guestbook); this.broadcast({ t: 'sys', text: 'The guestbook was cleared' }); break;

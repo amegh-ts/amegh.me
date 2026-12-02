@@ -903,6 +903,7 @@ class RoomCore {
     this.settings = { ...SETTING_DEFAULTS };
     this.audit = [];
     this.adminTries = new Map();
+    this.mutes = new Map(); // device or address -> until (ms)
     this.weatherLock = 0;
   }
 
@@ -1020,6 +1021,8 @@ class RoomCore {
     }
     // demo mode only: ?at=<place id> starts you at that place (for looking at things)
     if (this.adminOpen && typeof msg.at === 'string') { const z = ZONES.find((q) => q.id === msg.at), xy = msg.at.match(/^(\d+),(\d+)$/); if (z?.door) { p.x = z.door[0]; p.y = z.door[1] + 20; } else if (xy) { p.x = +xy[1]; p.y = +xy[2]; } }
+    // a muted player stays muted if they reconnect, whatever name they use
+    p.muted = [device && 'd:' + device, p.ip && 'a:' + rateKey(p.ip)].some((k) => k && (this.mutes.get(k) || 0) > now);
     // one live connection per device: a second tab replaces the first
     p.device = device;
     if (device) for (const o of [...this.players.values()]) {
@@ -1262,7 +1265,14 @@ class RoomCore {
         q.conn.send({ t: 'bought', item: 'admin', name: 'Boost', buff: k, wallet: q.wallet, buffs: q.buffs });
         break;
       }
-      case 'mute': { const q = by(msg.id); if (!q || q === p) return; q.muted = !!msg.on; q.conn.send({ t: 'err', text: q.muted ? 'You have been muted' : 'You can chat again' }); break; }
+      case 'mute': {
+        const q = by(msg.id); if (!q || q === p || q.admin) return;
+        q.muted = !!msg.on;
+        const keys = [q.device && 'd:' + q.device, q.ip && 'a:' + rateKey(q.ip)].filter(Boolean);
+        for (const k of keys) { if (q.muted) this.mutes.set(k, now + 24 * 3600_000); else this.mutes.delete(k); }
+        if (this.mutes.size > 500) for (const [k, u] of this.mutes) if (u < now) this.mutes.delete(k);
+        q.conn.send({ t: 'err', text: q.muted ? 'You have been muted' : 'You can chat again' }); break;
+      }
       case 'goto': { const q = by(msg.id); if (!q || q === p) return; p.x = q.x + 40; p.y = q.y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x: p.x, y: p.y }); break; }
       case 'tpxy': { const x = Number(msg.x), y = Number(msg.y); if (!Number.isFinite(x) || !Number.isFinite(y) || blocked(x, y, 14)) return send({ note: 'That spot is blocked' }); p.x = x; p.y = y; p.budget = 120; p.lastMoveAt = now; p.dirty = true; p.conn.send({ t: 'correct', x, y }); break; }
       case 'clearguestbook': this.guestbook = []; this.storage.put('guestbook', this.guestbook); this.broadcast({ t: 'sys', text: 'The guestbook was cleared' }); break;
@@ -4095,12 +4105,20 @@ function mountLobby(root, opts = {}) {
   const pick = { color: saved?.color ?? rnd(COLORS.length), skin: saved?.skin ?? rnd(SKINS.length), hair: saved?.hair ?? rnd(HAIR_STYLES.length), hc: saved?.hc ?? rnd(HAIR_COLORS.length) };
   // A returning visitor goes straight in as the name and look they chose before; the form is for new visitors (and for anyone who
   // used "Change name or look" in the scoreboard, which forgets the saved choice in this browser and reloads).
-  if (saved?.name && String(saved.name).trim()) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); }
+  const isReturning = !!(saved?.name && String(saved.name).trim());
+  let sameVisit = false; try { sameVisit = sessionStorage.getItem('amegh-lobby-session') === '1'; } catch {}
+  let lastSeen = null; try { lastSeen = JSON.parse(localStorage.getItem('amegh-lobby-last')); } catch {}
+  const ago = (ms) => { const m = Math.round(ms / 60000); return m < 2 ? 'a moment ago' : m < 90 ? m + ' minutes ago' : m < 60 * 36 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+  // refreshing during the same visit goes straight back in; coming back later asks whether to continue or start as someone new
+  if (isReturning && sameVisit) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); }
+  const back = isReturning && !sameVisit;
   joinEl.innerHTML = `
     <form class="lb-card lb-glass">
       ${demo ? '<div class="lb-badge">Demo mode: other visitors are simulated</div>' : ''}
-      <h2>Welcome to the lobby</h2>
-      <p>Walk around Kozhikode, Amegh’s home city. See his work, meet whoever else is here right now, collect coins and leave a note in the guestbook.</p>
+      ${back ? `<h2>Welcome back, ${esc(saved.name)}</h2>
+      <p>${lastSeen ? `You have <b>${lastSeen.wallet} coins</b> to spend and ${lastSeen.score} collected in all, from ${lastSeen.visits} visit${lastSeen.visits === 1 ? '' : 's'}. Last here ${ago(Date.now() - lastSeen.at)}.` : 'Your progress on this device is saved.'} Carry on where you left off, or start as someone new.</p>`
+      : `<h2>Welcome to the lobby</h2>
+      <p>Walk around Kozhikode, Amegh’s home city. See his work, meet whoever else is here right now, collect coins and leave a note in the guestbook.</p>`}
       <label class="lb-label" for="lb-name">Your name</label>
       <input id="lb-name" class="lb-field" maxlength="16" placeholder="For example Priya" value="${esc(saved?.name || '')}" autocomplete="nickname" required>
       <div class="lb-look">
@@ -4115,7 +4133,7 @@ function mountLobby(root, opts = {}) {
           <div class="lb-swatches" data-group="hc">${HAIR_COLORS.map((c, i) => `<button type="button" data-v="${i}" style="background:${c}" aria-label="Hair colour ${i + 1}"></button>`).join('')}</div>
         </div>
       </div>
-      <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;justify-content:center;padding:12px">Enter lobby</button><a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
+      <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;justify-content:center;padding:12px">${back ? `Continue as ${esc(saved.name)}` : 'Enter lobby'}</button>${back ? '<button class="lb-btn" type="button" data-new>Start as a new player</button>' : ''}<a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
       <div class="lb-help">
         <span class="lb-key">WASD</span><span>Move (or click / tap where to go)</span>
         <span class="lb-key">E</span><span>Use whatever you stand near (Enter works too)</span>
@@ -4150,7 +4168,16 @@ function mountLobby(root, opts = {}) {
     if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
   });
+  joinEl.querySelector('[data-new]')?.addEventListener('click', () => {
+    if (!window.confirm('Start as a new player? This browser will forget the saved name and progress. (Your old progress stays on the server, anonymous, until you use "Forget this device" from the scoreboard before you leave.)')) return;
+    try { for (const k of ['amegh-lobby-profile', 'amegh-lobby-device', 'amegh-lobby-last']) localStorage.removeItem(k); sessionStorage.removeItem('amegh-lobby-session'); } catch {}
+    location.reload();
+  });
   if (!S.profile) setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
+
+  // what the welcome-back card shows next time: progress as of the last moment in this browser
+  const saveLast = () => { if (S.joined && S.me) { try { localStorage.setItem('amegh-lobby-last', JSON.stringify({ score: S.me.score || 0, wallet: S.wallet || 0, visits: S.visits || 1, at: Date.now() })); } catch {} } };
+  window.addEventListener('pagehide', saveLast); setInterval(saveLast, 15000);
 
   // ---------- helpers ----------
   function toast(text, ms = 2200) {
@@ -4200,7 +4227,7 @@ function mountLobby(root, opts = {}) {
       case 'welcome': {
         const rejoin = S.joined;
         S.myId = m.id;
-        S.me = { ...m.you, rx: m.you.x, ry: m.you.y, phase: 0, bubble: null, moving: false };
+        S.me = { ...m.you, rx: m.you.x, ry: m.you.y, phase: 0, bubble: null, moving: false }; S.visits = m.visits;
         S.players.clear(); m.players.forEach(addPlayer);
         S.coins.clear(); m.coins.forEach((c) => S.coins.set(c.id, { ...c, born: performance.now() }));
         S.guestbook = m.guestbook; S.leaderboard = m.leaderboard;
@@ -4217,6 +4244,7 @@ function mountLobby(root, opts = {}) {
         rainHint();
         S.buffs = m.buffs || {};
         applySettings(m.st);
+        try { sessionStorage.setItem('amegh-lobby-session', '1'); } catch {}
         setCoins(m.wallet ?? S.me.score);
         updateOnline();
         if (!rejoin) {

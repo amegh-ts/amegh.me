@@ -447,6 +447,8 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   room.handle(y.id, { t: 'admin', a: 'buff', to: 'me', buff: 'speed', secs: 60 }); assert(y.p.buffs.speed > clk, 'a boost can be granted');
   const w2out = [], w2id = room.connect({ send: (m) => w2out.push(m), close() {} }); room.handle(w2id, { t: 'hello', name: 'W2', color: 0, device: '9'.repeat(32) }); await flush();
   room.handle(y.id, { t: 'admin', a: 'mute', id: w2id, on: true }); w2out.length = 0; room.handle(w2id, { t: 'chat', text: 'hello' }); assert(w2out.some((m) => m.t === 'err' && /muted/.test(m.text)), 'a muted player cannot chat');
+  room.disconnect(w2id); const w3out = [], w3id = room.connect({ send: (m) => w3out.push(m), close() {} }); room.handle(w3id, { t: 'hello', name: 'Fresh name', color: 0, device: '9'.repeat(32) }); await flush();
+  room.handle(w3id, { t: 'chat', text: 'back again' }); assert(w3out.some((m) => m.t === 'err' && /muted/.test(m.text)), 'a muted device stays muted after reconnecting');
   room.handle(y.id, { t: 'admin', a: 'resetboard' }); assert.equal(room.leaderboard.length, 0, 'the scoreboard can be reset');
   // rate limits are kept per address: IPv6 by its /64, and never by something the client chose
   assert.equal(rateKey('203.0.113.7'), '203.0.113.7'); assert.equal(rateKey(''), 'noip'); assert.equal(rateKey(undefined), 'noip');
