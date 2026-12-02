@@ -2,6 +2,7 @@
 // Western Ghats rising in the east; plus the water surface, the roads laid on top and the bridges.
 import * as THREE from 'three';
 import { K, mat, box, cyl, clamp, smooth } from './util.js';
+import { bridgeRoad, bridgeLength } from './plan.js';
 
 const HILL_H = 42; // height of the highest ground, in units
 
@@ -147,8 +148,7 @@ export function build(ctx) {
   strip(0, HU, WU + 2600, 2600, 100, 52);          // south
   const water = { material: wmat };
 
-  // ---- roads: ribbons laid on the ground, rising onto bridges ----
-  const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  // ---- roads: all painted into one texture (edges first, then the surface) so junctions merge cleanly, laid over the ground ----
   const bridgeLift = (x, y) => {
     let best = 0;
     for (const b of D.BRIDGES) {
@@ -157,33 +157,23 @@ export function build(ctx) {
     }
     return best;
   };
-  const roadY = (x, y) => { const g = heightAt(x, y), l = bridgeLift(x, y); return Math.max(g + 0.07, 0.07 + (0.7 - 0.07) * l + g * (1 - l)); };
-  ctx.terrain.roadY = roadY;
-  const rpos = [], rcol = [], ridx = [];
-  const roadCol = C('#d5c196'), edgeCol = C('#b9a578');
-  for (const road of D.ROADS) {
-    // resample the polyline every 3 units
-    const pts = []; for (let i = 1; i < road.pts.length; i++) {
-      const [x1, y1] = road.pts[i - 1], [x2, y2] = road.pts[i], len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(len / 30));
-      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n]);
-    }
-    const base = rpos.length / 3;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-      const nx = -dy, ny = dx, hw = 38;
-      for (const [s, c] of [[-1, edgeCol], [-0.7, roadCol], [0.7, roadCol], [1, edgeCol]]) {
-        const x = pts[i][0] + nx * hw * s, y = pts[i][1] + ny * hw * s;
-        rpos.push(x * K, roadY(x, y) - 0.14 * bridgeLift(x, y), y * K); rcol.push(c.r, c.g, c.b);
-      }
-      if (i > 0) { const p = base + (i - 1) * 4, q = base + i * 4; for (let k = 0; k < 3; k++) ridx.push(p + k, q + k, p + k + 1, p + k + 1, q + k, q + k + 1); }
-    }
+  // the height people and vehicles stand at on a road: the ground, rising onto a bridge deck (0.7)
+  ctx.terrain.roadY = (x, y) => { const g = heightAt(x, y), l = bridgeLift(x, y); return Math.max(g + 0.07, 0.07 + (0.7 - 0.07) * l + g * (1 - l)); };
+  {
+    const TW = 4096, TH = Math.round(4096 * H / W), sc = TW / W, rc = document.createElement('canvas'); rc.width = TW; rc.height = TH;
+    const g = rc.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+    const trace = (road) => { g.beginPath(); road.pts.forEach(([x, y], i) => (i ? g.lineTo(x * sc, y * sc) : g.moveTo(x * sc, y * sc))); g.stroke(); };
+    g.strokeStyle = 'rgba(120,98,60,.35)'; g.lineWidth = 84 * sc; for (const r of D.ROADS) trace(r);   // soft shoulder
+    g.strokeStyle = '#b9a578'; g.lineWidth = 76 * sc; for (const r of D.ROADS) trace(r);               // edge
+    g.strokeStyle = '#d5c196'; g.lineWidth = 58 * sc; for (const r of D.ROADS) trace(r);               // surface
+    g.strokeStyle = 'rgba(255,248,225,.16)'; g.lineWidth = 3 * sc; g.setLineDash([22 * sc, 26 * sc]); for (const r of D.ROADS) trace(r); // a faint centre line
+    const tex = new THREE.CanvasTexture(rc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const rgeo = geo.clone(); const rp = rgeo.attributes.position, uv = rgeo.attributes.uv;
+    for (let v = 0; v < rp.count; v++) { rp.setY(v, rp.getY(v) + 0.05); uv.setXY(v, rp.getX(v) / (W * K), rp.getZ(v) / (H * K)); }
+    rgeo.deleteAttribute('color');
+    const rm = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roads = new THREE.Mesh(rgeo, rm); roads.receiveShadow = true; roads.renderOrder = 0; group.add(roads);
   }
-  const rgeo = new THREE.BufferGeometry();
-  rgeo.setAttribute('position', new THREE.Float32BufferAttribute(rpos, 3)); rgeo.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3)); rgeo.setIndex(ridx); rgeo.computeVertexNormals();
-  const roads = new THREE.Mesh(rgeo, roadMat); roads.receiveShadow = true; roads.renderOrder = 0;
-  roads.material.polygonOffset = true; roads.material.polygonOffsetFactor = -2; roads.material.polygonOffsetUnits = -2;
-  group.add(roads);
 
   // ---- bridges: a wider plank deck on stone piers, with rails and posts. The deck top is at the height people walk at (0.7). ----
   const plank = (() => {
@@ -193,9 +183,9 @@ export function build(ctx) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })();
   for (const b of D.BRIDGES) {
-    const horizontal = b.w > b.h, len = (horizontal ? b.w : b.h) * K, wid = 8.6;
+    const road = bridgeRoad(b), len = bridgeLength(b) * K, wid = 8.6;
     const g = new THREE.Group(); g.position.set((b.x + b.w / 2) * K, 0.7, (b.y + b.h / 2) * K);
-    if (horizontal) g.rotation.y = Math.PI / 2; // build along z, then turn
+    g.rotation.y = Math.PI / 2 - road.ang; // built along z; turned to run the way the road runs
     const pm = new THREE.MeshStandardMaterial({ map: plank.clone(), roughness: 0.9 }); pm.map.needsUpdate = true; pm.map.repeat.set(wid / 3.2, len / 3.2);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(wid, 0.34, len + 1.2), [mat('#7a5a34'), mat('#7a5a34'), pm, mat('#6a4c2a'), mat('#7a5a34'), mat('#7a5a34')]); deck.position.y = -0.17; deck.castShadow = deck.receiveShadow = true; g.add(deck);
     // beams under the deck, then piers down into the river bed
@@ -212,6 +202,8 @@ export function build(ctx) {
       const n = Math.max(4, Math.round(len / 2.4));
       for (let k = 0; k <= n; k++) { const post = box(0.26, 1.45, 0.26, '#5c4326'); post.position.set(s * (wid / 2 - 0.15), 0.72, (k / n - 0.5) * (len + 0.4)); g.add(post); }
     }
+    // a short sloping ramp at each end, from the deck down to the bank
+    for (const sd of [-1, 1]) { const ramp = box(wid, 0.3, 4.2, '#8f6d41'); ramp.position.set(0, -0.28, sd * (len / 2 + 2.9)); ramp.rotation.x = sd * 0.13; g.add(ramp); }
     group.add(g);
   }
 

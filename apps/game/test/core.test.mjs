@@ -1,6 +1,7 @@
 import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
 import assert from 'node:assert';
+import { plan as plan3d } from '../src/lobby3d/plan.js';
 import { createStorage } from '../worker/storage.js';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -305,8 +306,10 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   // the cast walks in, stands well apart and walks out: nobody overlaps nobody else once everyone is in place
   for (let into = 0; into < POORAM.duration; into += 5) for (const m of POORAM_CAST) {
     const q = pooramAt(into, m);
-    assert(Math.abs(q.y - POORAM.y - m.row) < 0.01, 'pooram members stay on the temple road');
-    assert(q.x >= Math.min(m.x, m.start) - 1 && q.x <= Math.max(m.x, m.start) + 1, 'pooram members walk straight in');
+    const rd = Math.min(...PATHS.map(([x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / l)); return Math.hypot(x1 + dx * t - q.x, y1 + dy * t - q.y); }));
+    const G = TEMPLE_GROUND, onGround = q.x > G.x && q.x < G.x + G.w && q.y > G.y && q.y < G.y + G.h;
+    assert(rd <= 60 || onGround, `pooram members walk along the road or stand on the temple ground (one was ${Math.round(rd)} px from it at ${Math.round(q.x)},${Math.round(q.y)})`);
+    if (into >= POORAM.enter && into <= POORAM.duration - POORAM.enter) assert(Math.abs(q.x - m.x) < 0.01 && Math.abs(q.y - POORAM.y - m.row) < 0.01, 'and stand where they are placed');
   }
   const stand = POORAM_CAST.map((m) => ({ m, q: pooramAt(150, m) }));
   for (const a of stand) { assert(!a.q.moving, 'everyone is in place in the middle of the pooram'); assert(a.q.dir === a.m.dir, 'facing as arranged'); }
@@ -493,5 +496,12 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   fail = true; await st.put('p:down', { score: 1 }); assert.deepEqual(await st.get('p:down'), { score: 1 }, 'if D1 is down, the room storage takes over');
   const plain = createStorage(doStore, undefined, quiet); await plain.put('p:x', { score: 2 });
   assert(room.has('p:x'), 'with no D1 bound everything stays in the room storage');
+}
+// the 3D plan: every layer (landscape, roads, bridges, structures, vegetation, props) agrees with the others
+for (const l of plan3d()) assert.equal(l.issues.length, 0, l.name + ':\n' + l.issues.join('\n'));
+{
+  const c = chaseActors(30, null);
+  assert.equal(c.police.length, 1, 'one police jeep');
+  assert(Math.hypot(c.police[0].x - c.thief.x, c.police[0].y - c.thief.y) >= 150, 'the jeep keeps its distance from the bicycle');
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');

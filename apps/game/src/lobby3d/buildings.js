@@ -459,7 +459,7 @@ export function build(ctx) {
     for (const sx of [-1, 1]) { bx(s, 0.25, 3.1, 0.25, sx * (bw / 2 - 0.15), 0, -bd / 2 + 0.2, '#2b3a4f'); bx(s, 0.25, 3.1, 0.25, sx * (bw / 2 - 0.15), 0, bd / 2 - 0.2, '#2b3a4f'); }
     bx(s, bw - 1, 0.28, 0.8, 0, 0.9, -bd / 2 + 0.7, WOOD); bx(s, 0.25, 0.9, 0.5, -1.8, 0, -bd / 2 + 0.7, WOOD_D); bx(s, 0.25, 0.9, 0.5, 1.8, 0, -bd / 2 + 0.7, WOOD_D);
     const sx = bw / 2 + 1.4; bx(s, 0.18, 5.2, 0.18, sx, 0, 0.5, '#3a4150'); bx(s, 2.4, 1.6, 0.14, sx, 3.9, 0.5, '#1f6fd0'); sign(s, 'BUS', 2.0, 1.0, sx, 4.7, 0.6, { bg: null, fg: '#fff', font: '800 48px ui-sans-serif,system-ui,sans-serif' });
-    finish(root); addSpot(S.cx, S.top + 3, S.cz, 12, '#cfe8ff', 14); addLabel(z.label, S.cx, S.top + 7.6, S.cz, z.accent, 60);
+    finish(root); addSpot(S.cx, S.top + 3, S.cz, 12, '#cfe8ff', 14);
   }
 
   function autoStand(z) {
@@ -469,8 +469,8 @@ export function build(ctx) {
     for (const [sx, sz] of [[-1.8, -1], [-1.8, 1]]) { bx(a, 0.2, 2.0, 0.2, sx, 2.4, sz * 1.3, '#111827'); }
     bx(a, 0.2, 2.0, 0.2, 3.0, 2.4, 0.0, '#111827'); bx(a, 7.0, 0.32, 3.4, -0.2, 4.4, 0, '#1f2937'); bx(a, 5.6, 0.2, 3.0, -0.8, 4.65, 0, '#2c3748');
     for (const [wx, wz] of [[-2.2, 1.7], [-2.2, -1.7], [3.1, 0]]) put(a, new THREE.CylinderGeometry(0.7, 0.7, 0.5, 12), '#16161a', wx, 0.7, wz, Math.PI / 2, 0, 0);
-    a.rotation.y = 0; bx(g, 0.2, 3.4, 0.2, -3.9, 0, 2.0, '#3a4150'); sign(g, 'Auto', 2.6, 1.0, -3.9, 3.6, 2.12, { bg: '#111', fg: '#fde68a', font: '700 44px ui-sans-serif,system-ui,sans-serif' }); bx(g, 2.8, 1.2, 0.14, -3.9, 3.1, 2.04, '#111');
-    addLabel(z.label, ...world(S, 0, 7, 0), z.accent, 55); finish(g);
+    a.rotation.y = 0;
+    finish(g);
   }
 
   // ================================================================ market stalls
@@ -669,9 +669,8 @@ export function build(ctx) {
       else if (z.kind === 'guestbook') guestbook(z);
       else if (z.kind === 'about') chai(z);
       else if (z.kind === 'leaderboard') scores(z);
-      else if (z.kind === 'stand') autoStand(z);
       else if (z.kind === 'busstop') busShelter(z);
-      else if (z.kind === 'landmark') { if (z.small) infoBoard(z); else ({ thali: temple, mishkal: mosque, lighthouse, beypore: uruYard, tnt, church })[z.id]?.(z); }
+      else if (z.kind === 'landmark') { if (z.small) return; else ({ thali: temple, mishkal: mosque, lighthouse, beypore: uruYard, tnt, church })[z.id]?.(z); }
     });
   });
   guard('stalls', () => { for (const s of D.STALLS || []) guard('stall', () => { const r = stall(s); finish(r.g); }); });

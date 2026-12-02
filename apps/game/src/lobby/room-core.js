@@ -611,13 +611,20 @@ export const POORAM_CAST = [
   ...Array.from({ length: 12 }, (_, i) => ({ kind: 'drummer', inst: i < 4 ? 'kombu' : 'chenda', x: 2928 + (i % 4) * 36, row: 44 + (i >> 2) * 20, dir: 1, k: i, start: 2100 + (i % 4) * 36 })),
 ];
 // Where one of them is at `into` seconds: walking in, standing in place, or walking out.
+// The teams come in along the temple road: the west team from the north-west bend, the east team from the highway end.
+const ROUTE_W = [[2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745]], ROUTE_E = [[3600, 2745]];
 export function pooramAt(into, m) {
   const f0 = into < POORAM.enter ? into / POORAM.enter : into > POORAM.duration - POORAM.enter ? (POORAM.duration - into) / POORAM.enter : 1;
-  const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f);
-  const walking = f > 0.001 && f < 0.999, going = Math.sign(m.x - m.start) || 1;
+  const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f), walking = f > 0.001 && f < 0.999, entering = into < POORAM.enter;
+  // walk the road polyline from where the team joins it to the member's place, so nobody cuts across the fields
+  const pts = [...(m.start < m.x ? ROUTE_W : ROUTE_E), [m.x, POORAM.y + m.row]], segs = [];
+  let total = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
+  let d = e * total, i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+  const a = pts[i], b = pts[i + 1], q = segs[i] ? Math.min(1, d / segs[i]) : 1;
+  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!entering && walking) ang += Math.PI; // walking out, the way they came
   return {
-    x: m.x + (m.start - m.x) * (1 - e), y: POORAM.y + m.row, moving: walking,
-    dir: walking ? (into < POORAM.enter ? going : -going) : m.dir,
+    x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q, moving: walking, ang,
+    dir: walking ? (Math.cos(ang) >= 0 ? 1 : -1) : m.dir,
   };
 }
 
@@ -657,8 +664,8 @@ export function chaseActors(t, caughtT) {
   const sThief = run < ATM_LEG ? ATM_S : ATM_S + (run - ATM_LEG);
   const thief = run < ATM_LEG ? { x: ATM.x, y: ATM.y + (692.9 - ATM.y) * (run / (ATM_LEG || 1)), dir: -1, ang: Math.atan2(692.9 - ATM.y, 0) } : { ...walkRoad(sThief), };
   if (phase === 'alarm') { thief.x = ATM.x; thief.y = ATM.y; thief.ang = Math.atan2(692.9 - ATM.y, 0); }
-  const police = [0, 1].map((k) => {
-    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 110, sThief - 60 - k * 110));
+  const police = [0].map((k) => { // one jeep, kept well back from the bicycle
+    const s = Math.max(0, Math.min((t - (CHASE.alarm - 5)) * CHASE.policeSpeed - k * 110, sThief - 260 - k * 110));
     return { ...walkRoad(s), dir: walkRoad(s).dir };
   });
   return { phase, thief, police, arrive, state: caughtT != null ? 'caught' : phase === 'held' ? 'arrested' : phase };

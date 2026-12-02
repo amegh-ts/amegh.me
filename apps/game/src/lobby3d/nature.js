@@ -69,20 +69,77 @@ export function build(ctx) {
     im.count = list.length; im.instanceMatrix.needsUpdate = true; group.add(im); return im;
   };
   const rnd = (t, k) => { const s = Math.sin(t.x * 12.9898 + t.y * 78.233 + k * 37.1) * 43758.5453; return s - Math.floor(s); };
-  // palms: a leaning trunk and a crown of drooping fronds
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.45, 10, 7); trunkGeo.translate(0, 5, 0);
-  inst(trunkGeo, mat('#8a6a44'), trees.palm, (d, t) => { const s = 0.8 + rnd(t, 1) * 0.55; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.rotation.set((rnd(t, 2) - 0.5) * 0.2, rnd(t, 3) * 6.28, (rnd(t, 4) - 0.5) * 0.2); d.scale.set(s, s, s); });
-  const frond = new THREE.ConeGeometry(0.7, 7, 4); frond.rotateZ(Math.PI / 2); frond.translate(3.4, 0, 0); frond.scale(1, 0.25, 1);
-  const frondList = []; for (const t of trees.palm) for (let k = 0; k < 7; k++) frondList.push({ t, k });
-  inst(frond, mat('#3f8f3a'), frondList, (d, { t, k }) => { const s = 0.8 + rnd(t, 1) * 0.55; d.position.set(t.x * K, H(t.x, t.y) + 9.6 * s, t.y * K); d.rotation.set(0, (k / 7) * 6.28 + rnd(t, 5), -0.55 - rnd(t, 6) * 0.2); d.scale.set(s, s, s); });
-  inst(new THREE.SphereGeometry(0.5, 6, 5), mat('#6b4a1a'), trees.palm, (d, t) => { const s = 0.8 + rnd(t, 1) * 0.55; d.position.set(t.x * K + 0.3, H(t.x, t.y) + 9.3 * s, t.y * K); d.scale.set(1, 1, 1); });
+  // ---- coconut palms: a tall tapering trunk with a slight curve and growth rings, a flared base, a crown of long arching
+  // pinnate fronds (each with two rows of leaflets) and a cluster of coconuts. Four trunk shapes; fronds sway in the wind. ----
+  const palmTime = { value: 0 };
+  const TV = 4, trunkVar = [];
+  for (let v = 0; v < TV; v++) {
+    const hgt = 11 + v * 1.3, bx = (v % 2 ? 1 : -1) * (1.2 + v * 0.55), bz = (v < 2 ? 0.6 : -0.9) * (1 + v * 0.2);
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(bx * 0.12, hgt * 0.32, bz * 0.1), new THREE.Vector3(bx * 0.55, hgt * 0.68, bz * 0.5), new THREE.Vector3(bx, hgt, bz)]);
+    const SEG = 18, RAD = 9, tg = new THREE.TubeGeometry(curve, SEG, 1, RAD, false), pa = tg.attributes.position, cols = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) {
+      const ring = Math.floor(i / (RAD + 1)), t = ring / SEG, c = curve.getPointAt(Math.min(1, t));
+      const r = 0.6 - 0.27 * t + 0.42 * Math.max(0, 1 - t / 0.07) + 0.04 * Math.sin(ring * 2.4); // taper, a flared base, growth-ring ripple
+      pa.setXYZ(i, c.x + (pa.getX(i) - c.x) * r, c.y + (pa.getY(i) - c.y) * r, c.z + (pa.getZ(i) - c.z) * r);
+      const band = ring % 2 ? 0.8 : 1, shade = (0.78 + 0.3 * t) * band;
+      cols[i * 3] = 0.5 * shade; cols[i * 3 + 1] = 0.4 * shade; cols[i * 3 + 2] = 0.3 * shade;
+    }
+    tg.setAttribute('color', new THREE.BufferAttribute(cols, 3)); tg.computeVertexNormals();
+    trunkVar.push({ geo: tg, top: curve.getPointAt(1), tan: curve.getTangentAt(1), list: [] });
+  }
+  trees.palm.forEach((t, i) => trunkVar[Math.floor(rnd(t, 11) * TV)].list.push(t));
+  const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  for (const tv of trunkVar) inst(tv.geo, trunkMat, tv.list, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y) - 0.1, t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); });
+  // one frond: a curved rib with a row of leaflets down each side, thinning towards the tip
+  const makeFrond = () => {
+    const P = [], C = [], I = [], N = 16, L = 5.3;
+    const rib = (u) => [u * L, Math.sin(u * 1.5) * 1.9 - u * u * 1.5, 0];
+    const col = (u, dark) => { const c1 = new THREE.Color('#2c6d26'), c2 = new THREE.Color('#7cc04a'); c1.lerp(c2, Math.pow(u, 0.8)); if (dark) c1.multiplyScalar(0.78); return c1; };
+    const quad = (a, b, c, d, ca, cb) => { const o = P.length / 3; P.push(...a, ...b, ...c, ...d); for (const q of [ca, ca, cb, cb]) C.push(q.r, q.g, q.b); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); };
+    for (let k = 0; k < N; k++) {
+      const u0 = k / N, u1 = (k + 1) / N, p0 = rib(u0), p1 = rib(u1);
+      quad([p0[0], p0[1] + 0.05, -0.07], [p0[0], p0[1] + 0.05, 0.07], [p1[0], p1[1] + 0.05, -0.05], [p1[0], p1[1] + 0.05, 0.05], col(u0, true), col(u1, true)); // the rib
+      if (k < 2) continue;
+      const um = (u0 + u1) / 2, pm = rib(um), len = 2.4 * Math.pow(1 - um, 0.55) + 0.25, wdt = (L / N) * 1.25;
+      for (const sd of [-1, 1]) { // a leaflet: out sideways, drooping, slightly swept forward
+        const tipx = pm[0] + 0.45 * len, tipy = pm[1] - 0.6 * len, tipz = sd * len * 0.85;
+        quad([pm[0] - wdt / 2, pm[1], 0], [pm[0] + wdt / 2, pm[1], 0], [tipx - wdt * 0.15, tipy, tipz], [tipx + wdt * 0.25, tipy - 0.05, tipz], col(um, false), col(Math.min(1, um + 0.12), false));
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+  };
+  const frondMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
+  frondMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = palmTime;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float uTime;\nvoid main() {').replace('#include <begin_vertex>', `#include <begin_vertex>
+      float ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.29;
+      float sw = sin(uTime * 1.3 + ph) * 0.1 + sin(uTime * 2.2 + ph * 1.7) * 0.05;
+      transformed.y += sw * position.x * 0.22; transformed.z += sw * position.x * 0.16;`);
+  };
+  const topAt = (t, tv, s, yAdd = 0) => { const r = rnd(t, 3) * 6.28, c = Math.cos(r), sn = Math.sin(r); return [t.x * K + (tv.top.x * c + tv.top.z * sn) * s, H(t.x, t.y) + tv.top.y * s - 0.1 + yAdd, t.y * K + (-tv.top.x * sn + tv.top.z * c) * s]; };
+  const FR = 9, frondList = [];
+  for (const t of trees.palm) { const tv = trunkVar.find((q) => q.list.includes(t)); for (let k = 0; k < FR; k++) frondList.push({ t, k, tv }); }
+  inst(makeFrond(), frondMat, frondList, (d, { t, k, tv }) => {
+    const s = 0.85 + rnd(t, 1) * 0.4, ring = k < 3 ? 0 : k < 6 ? 1 : 2; // young upright fronds, spreading ones, old drooping ones
+    const tilt = ring === 0 ? 0.62 : ring === 1 ? 0.12 : -0.45, yaw = (k / FR) * 6.283 * 1.0 + rnd(t, 5) * 6.28 + (k % 2) * 0.25;
+    d.position.set(...topAt(t, tv, s, -ring * 0.1));
+    d.rotation.set(0, yaw, tilt + (rnd(t, 6 + k) - 0.5) * 0.18, 'YZX'); const fs = s * (ring === 0 ? 0.8 : 1) * (0.9 + rnd(t, 20 + k) * 0.2); d.scale.set(fs, fs, fs * (k % 2 ? 1 : 1.1));
+  });
+  // the crown shaft: a thick green-brown bulge where the fronds join the trunk
+  inst(new THREE.SphereGeometry(0.62, 8, 6), mat('#6f7a3a'), trees.palm, (d, t) => { const tv = trunkVar.find((q) => q.list.includes(t)), s = 0.85 + rnd(t, 1) * 0.4, p0 = topAt(t, tv, s, -0.1); d.position.set(...p0); d.scale.set(s * 1.1, s * 1.3, s * 1.1); });
+  // a cluster of coconuts hanging under the crown
+  const nutList = []; for (const t of trees.palm) { const tv = trunkVar.find((q) => q.list.includes(t)); for (let k = 0; k < 4; k++) nutList.push({ t, k, tv }); }
+  inst(new THREE.SphereGeometry(0.42, 8, 6), mat('#6e5a1f'), nutList, (d, { t, k, tv }) => {
+    const s = 0.85 + rnd(t, 1) * 0.4, a = k * 1.6 + rnd(t, 4) * 3, p0 = topAt(t, tv, s, -0.7);
+    d.position.set(p0[0] + Math.cos(a) * 0.55, p0[1], p0[2] + Math.sin(a) * 0.55); d.scale.setScalar(s);
+  });
   // mangoes: a thick trunk and a big round dark-green crown made of two blobs
   const mt = new THREE.CylinderGeometry(0.5, 0.75, 4, 7); mt.translate(0, 2, 0);
   inst(mt, mat('#6a4a2a'), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); });
-  const crown = new THREE.IcosahedronGeometry(3.4, 1);
+  const crown = new THREE.IcosahedronGeometry(2.7, 1);
   const crownMat = mat('#3d7a35', { flatShading: true });
-  inst(crown, crownMat, trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y) + 6 * s, t.y * K); d.rotation.set(rnd(t, 7), rnd(t, 8) * 6, 0); d.scale.set(s * 1.15, s * (0.85 + rnd(t, 9) * 0.3), s * 1.15); });
-  inst(new THREE.IcosahedronGeometry(2.3, 1), mat('#4a8d3b', { flatShading: true }), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K + 1.5 * s, H(t.x, t.y) + 8.2 * s, t.y * K - 1 * s); d.scale.set(s, s, s); });
+  inst(crown, crownMat, trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y) + 5.4 * s, t.y * K); d.rotation.set(rnd(t, 7), rnd(t, 8) * 6, 0); d.scale.set(s * 1.05, s * (0.85 + rnd(t, 9) * 0.3), s * 1.05); });
+  inst(new THREE.IcosahedronGeometry(1.8, 1), mat('#4a8d3b', { flatShading: true }), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K + 1.1 * s, H(t.x, t.y) + 7.1 * s, t.y * K - 0.8 * s); d.scale.set(s, s, s); });
   // bananas: a short stem and a few big arching leaves
   const bs = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6); bs.translate(0, 1.7, 0);
   inst(bs, mat('#7a9a3a'), trees.banana, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.scale.set(s, s, s); });
@@ -93,6 +150,7 @@ export function build(ctx) {
 
   let flashT = 0;
   const update = (f) => {
+    palmTime.value = f.t;
     const hour = f.hour ?? 12, kind = f.weather?.kind || 'clear', cam = f.camera.position;
     const col = skyColor(hour, kind), night = clamp(f.dark / 0.3, 0, 1);
     // sun path: east at 6, overhead at noon, west at 18; the moon takes over at night

@@ -98,11 +98,12 @@ export function makeBus() {
 export function makeAuto(color = '#e0a300') {
   const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
   // body: yellow tub, black skirt stripe, nose with a hood, front fender
-  const tub = box(6.2, 1.6, 3.0, '#ffd43b'); tub.position.set(-0.6, 1.3, 0); body.add(tub);
+  // a Kerala auto: black body and mudguards, a yellow roof, a number plate
+  const tub = box(6.2, 1.6, 3.0, '#1b1c22'); tub.position.set(-0.6, 1.3, 0); body.add(tub);
   const trim = box(6.24, 0.3, 3.04, color); trim.position.set(-0.6, 0.75, 0); body.add(trim);
   const skirt = box(6.26, 0.4, 3.06, '#111827'); skirt.position.set(-0.6, 0.5, 0); body.add(skirt);
-  const nose = box(1.5, 1.7, 1.7, '#ffd43b'); nose.position.set(3.0, 1.45, 0); body.add(nose);
-  const noseTop = cyl(0.85, 0.85, 1.5, '#ffd43b', 12); noseTop.rotation.x = Math.PI / 2; noseTop.position.set(3.0, 2.3, 0); noseTop.scale.set(1, 1, 0.9); body.add(noseTop);
+  const nose = box(1.5, 1.7, 1.7, '#1b1c22'); nose.position.set(3.0, 1.45, 0); body.add(nose);
+  const noseTop = cyl(0.85, 0.85, 1.5, '#1b1c22', 12); noseTop.rotation.x = Math.PI / 2; noseTop.position.set(3.0, 2.3, 0); noseTop.scale.set(1, 1, 0.9); body.add(noseTop);
   const fender = box(1.4, 0.2, 1.6, '#111827'); fender.position.set(3.45, 0.82, 0); body.add(fender);
   const hl = sph(0.3, HEAD, { seg: 8, cast: false }); hl.position.set(3.8, 1.9, 0); body.add(hl);
   // driver cab: windscreen, posts, black canvas hood arching over everything
@@ -110,9 +111,9 @@ export function makeAuto(color = '#e0a300') {
   post(-3.3, -1.4); post(-3.3, 1.4); post(1.9, -1.4); post(1.9, 1.4);
   const ws = mesh(new THREE.BoxGeometry(0.1, 1.5, 2.6), glass(), { cast: false }); ws.position.set(2.0, 3.0, 0); ws.rotation.z = -0.2; body.add(ws);
   // black canvas hood: an open half cylinder lying along x, arching over the cab
-  const hood = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 6.0, 14, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: '#2c3748', roughness: 0.9, side: THREE.DoubleSide }));
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 6.0, 14, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: '#f2c20a', roughness: 0.85, side: THREE.DoubleSide }));
   hood.rotation.z = Math.PI / 2; hood.scale.set(1, 1, 1); hood.position.set(-0.8, 3.95, 0); hood.castShadow = true; body.add(hood);
-  const hoodTop = box(6.0, 0.05, 0.05, '#1c2432', { cast: false }); hoodTop.position.set(-0.8, 5.65, 0); body.add(hoodTop);
+  const hoodTop = box(6.0, 0.05, 0.05, '#c49a08', { cast: false }); hoodTop.position.set(-0.8, 5.65, 0); body.add(hoodTop);
   // seats: driver (front), passenger bench (back)
   const bench = box(1.2, 0.5, 2.6, '#3b2a1a'); bench.position.set(-2.4, 1.85, 0); body.add(bench);
   const back = box(0.3, 1.3, 2.6, '#3b2a1a'); back.position.set(-3.1, 2.55, 0); body.add(back);
@@ -214,6 +215,20 @@ let humansP = null;
 const loadHumans = () => humansP || (humansP = import('./characters.js').then((m) => m.makeHuman).catch(() => null));
 
 // Direction (world angle) of the nearest road segment to a point, so a parked auto lines up with the road.
+// The spot on the road (a little in from its edge, on the side the point is on) nearest to (x, y).
+function onRoadEdge(D, x, y) {
+  let best = 1e18, bx = x, by = y;
+  for (const r of D.ROADS || []) {
+    const p = r.pts; if (!p) continue;
+    for (let i = 0; i < p.length - 1; i++) {
+      const ax = p[i][0], ay = p[i][1], cx = p[i + 1][0], cy = p[i + 1][1], dx = cx - ax, dy = cy - ay, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(qx - x, qy - y);
+      if (d < best) { best = d; bx = qx; by = qy; }
+    }
+  }
+  const vx = x - bx, vy = y - by, l = Math.hypot(vx, vy) || 1, off = Math.min(24, best);
+  return [bx + (vx / l) * off, by + (vy / l) * off];
+}
 function roadAngle(D, x, y) {
   let best = 1e18, ang = 0;
   for (const r of D.ROADS || []) {
@@ -243,8 +258,9 @@ export function build(ctx) {
   const stands = [];
   for (const z of D.ZONES || []) {
     if (z.kind !== 'stand') continue;
-    const px = z.x + z.w / 2, py = z.y + z.h / 2, a = makeAuto('#111827');
-    a.group.position.set(px * K, gy(px, py), py * K); a.group.rotation.y = -roadAngle(D, px, py);
+    const px0 = z.x + z.w / 2, py0 = z.y + z.h / 2, a = makeAuto('#111827');
+    const [px, py] = onRoadEdge(D, px0, py0); // parked at the kerb of the nearest road, not out on the grass
+    a.group.position.set(px * K, ctx.terrain.roadY ? ctx.terrain.roadY(px, py) : gy(px, py), py * K); a.group.rotation.y = -roadAngle(D, px, py);
     group.add(a.group); stands.push({ a, driver: null, tried: false });
   }
 
