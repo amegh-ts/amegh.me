@@ -602,6 +602,9 @@ export function mountLobby(root, opts = {}) {
   try { saved = JSON.parse(localStorage.getItem('amegh-lobby-profile')); } catch {}
   const rnd = (n) => Math.floor(Math.random() * n);
   const pick = { color: saved?.color ?? rnd(COLORS.length), skin: saved?.skin ?? rnd(SKINS.length), hair: saved?.hair ?? rnd(HAIR_STYLES.length), hc: saved?.hc ?? rnd(HAIR_COLORS.length) };
+  // A returning visitor goes straight in as the name and look they chose before; the form is for new visitors (and for anyone who
+  // used "Change name or look" in the scoreboard, which forgets the saved choice in this browser and reloads).
+  if (saved?.name && String(saved.name).trim()) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); }
   joinEl.innerHTML = `
     <form class="lb-card lb-glass">
       ${demo ? '<div class="lb-badge">Demo mode: other visitors are simulated</div>' : ''}
@@ -656,7 +659,7 @@ export function mountLobby(root, opts = {}) {
     if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
   });
-  setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
+  if (!S.profile) setTimeout(() => joinEl.querySelector('#lb-name')?.focus(), 50);
 
   // ---------- helpers ----------
   function toast(text, ms = 2200) {
@@ -958,7 +961,7 @@ export function mountLobby(root, opts = {}) {
         <div style="margin-bottom:16px">${S.leaderboard.map((e, i) => `<div class="lb-row ${S.me && e.name === S.me.name ? 'me' : ''}"><span>${i + 1}. <b style="color:${COLORS[e.color]}">${esc(e.name)}</b></span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${e.score}</span></div>`).join('') || '<p>No scores yet.</p>'}</div>
         <span class="lb-label">Online now</span>
         <div>${online.map((p) => `<div class="lb-row ${p === S.me ? 'me' : ''}"><span><b style="color:${COLORS[p.color]}">${esc(p.name)}</b>${p === S.me ? ' (you)' : ''}</span><span class="lb-n"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg>${p.score}</span></div>`).join('')}</div>
-        <p class="lb-muted" style="font-size:12px;margin:16px 0 0">Your coins are saved to this browser, so you can pick up where you left off. No account or password. <button type="button" class="lb-linkbtn" data-forget>Forget this device</button></p>`;
+        <p class="lb-muted" style="font-size:12px;margin:16px 0 0">Your coins are saved to this browser, so you can pick up where you left off. No account or password. <button type="button" class="lb-linkbtn" data-change>Change name or look</button> · <button type="button" class="lb-linkbtn" data-forget>Forget this device</button></p>`;
     }
     if (kind === 'shop') {
       html = `<span class="lb-tag">Market</span><h2><span class="lb-accent" style="background:${zone.accent || '#f97316'}"></span>${esc(zone.label)}</h2><p>Spend the coins you collect. Everything here gives a short boost.</p><div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
@@ -979,6 +982,7 @@ export function mountLobby(root, opts = {}) {
   panelEl.addEventListener('pointerdown', (e) => { if (e.target === panelEl) closePanel(); });
   panelEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-board]'); if (b) transport.send({ t: 'board', to: b.dataset.board });
+    if (e.target.closest('[data-change]')) { try { localStorage.removeItem('amegh-lobby-profile'); } catch {} location.reload(); return; }
     if (e.target.closest('[data-forget]')) { transport.send({ t: 'forget' }); closePanel(); }
   });
   function interact() {
