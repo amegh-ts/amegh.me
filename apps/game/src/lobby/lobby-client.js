@@ -5,6 +5,7 @@
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
 
 import { createAdmin } from './admin-ui.js';
+import * as ROOM from './room-core.js';
 import {
   WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
   moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
@@ -312,6 +313,14 @@ const CSS = `
 .lb-item[disabled] b,.lb-item[disabled] .lb-d{color:rgba(255,255,255,.6)}
 .lb-item[disabled] .lb-boost{color:rgba(255,255,255,.7)}
 .lb-item[disabled] .lb-price{background:rgba(255,255,255,.2);color:rgba(255,255,255,.85)}
+.lb-loader{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);color:#f2f2f0;transition:opacity .5s}
+.lb-loader.done{opacity:0;pointer-events:none}
+.lb-loader-card{width:min(360px,86%);text-align:center}
+.lb-loader-title{font-size:22px;font-weight:600;margin-bottom:6px}
+.lb-loader-step{font-size:13px;color:rgba(255,255,255,.65);min-height:20px;margin-bottom:16px}
+.lb-loader-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.lb-loader-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .25s}
+.lb-loader-pct{margin-top:10px;font-size:12px;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums}
 .lb-badge{display:block;font-size:12px;color:var(--text3);margin-bottom:12px}
 .lb-list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;margin-bottom:16px}
 .lb-entry{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font-size:13px}
@@ -538,6 +547,7 @@ export function mountLobby(root, opts = {}) {
   // ---------- time of day and weather ----------
   // Kerala time. ?time=21.5 and ?weather=rain&intensity=3 force a look, for testing.
   const qs = new URLSearchParams(location.search);
+  let r3 = null; // the three.js view, when ?3d is on
   let forcedTime = qs.has('time') ? Number(qs.get('time')) : null;
   const forcedWeather = qs.has('weather') ? { kind: qs.get('weather'), rain: Number(qs.get('intensity')) || 2, cloud: 80, temp: 27 } : null;
   S.weather = forcedWeather || { kind: 'clear', rain: 0, cloud: 0, temp: null };
@@ -1038,11 +1048,14 @@ export function mountLobby(root, opts = {}) {
   promptEl.addEventListener('click', interact);
 
   const toWorld = (cx, cy) => {
+    if (r3) { const q = r3.pick(cx, cy); if (q) return q; }
     const r = canvas.getBoundingClientRect();
     return [(cx - r.left) / S.zoom + S.cam.x - S.w / 2 / S.zoom, (cy - r.top) / S.zoom + S.cam.y - S.h / 2 / S.zoom];
   };
+  canvas.addEventListener('contextmenu', (e) => { if (r3) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!S.joined) return;
+    if (r3 && (e.button === 2 || e.shiftKey)) { S.orbit = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture?.(e.pointerId); return; } // right-drag (or shift-drag) turns the camera
     if (typing()) chatInput.blur();
     S.pointerDown = true;
     canvas.setPointerCapture?.(e.pointerId);
@@ -1053,11 +1066,12 @@ export function mountLobby(root, opts = {}) {
     S.target = { x, y };
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (S.orbit) { r3?.orbit(e.clientX - S.orbit.x, e.clientY - S.orbit.y); S.orbit = { x: e.clientX, y: e.clientY }; return; }
     if (!S.pointerDown) return;
     const [x, y] = toWorld(e.clientX, e.clientY);
     S.target = { x, y };
   });
-  const up = () => { S.pointerDown = false; };
+  const up = () => { S.pointerDown = false; S.orbit = null; };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   mini.addEventListener('pointerdown', () => { if (S.joined) toggleMap(true); });
@@ -1177,6 +1191,7 @@ export function mountLobby(root, opts = {}) {
     S.dpr = dpr;
     S.baseZoom = Math.max(0.55, Math.min(1.15, Math.min(r.width / 1000, r.height / 680)));
     S.zoom = Math.max(0.4, Math.min(1.8, S.baseZoom * S.zoomMul));
+    r3?.resize();
   }
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -1220,6 +1235,7 @@ export function mountLobby(root, opts = {}) {
       if (S.keys.has('r')) vx += 1;
       if (S.keys.has('u')) vy -= 1;
       if (S.keys.has('d')) vy += 1;
+      if ((vx || vy) && r3) { const c = Math.cos(r3.yaw), sn = Math.sin(r3.yaw); [vx, vy] = [vx * c + vy * sn, vy * c - vx * sn]; } // keys are relative to the 3D camera
       if (!vx && !vy && S.target) {
         const dx = S.target.x - me.x, dy = S.target.y - me.y, d = Math.hypot(dx, dy);
         if (d < 6) S.target = S.pointerDown ? S.target : null;
@@ -1227,7 +1243,7 @@ export function mountLobby(root, opts = {}) {
       }
       const len = Math.hypot(vx, vy);
       me.moving = false;
-      if (len > 0 && !S.panel) {
+      if (len > 0 && !S.panel && !(me.hitUntil > performance.now())) {
         vx /= len; vy /= len;
         const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y)) * (buffLeft('speed') > 0 ? BUFFS.speed.mul : 1);
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
@@ -1281,6 +1297,35 @@ export function mountLobby(root, opts = {}) {
     }
     S.fx = S.fx.filter((f) => now - f.t0 < f.dur);
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
+    if (r3 && S.joined) busHits();
+  }
+  // A moving city bus knocks over anyone it runs into (3D view): they are thrown aside, lie stunned for a moment and get up.
+  // The throw is a real (short) step for you, within what the server allows; for everyone else it is only the picture.
+  function busHits() {
+    const nowB = busNow(), pn = performance.now();
+    for (let i = 0; i < BUS.count; i++) {
+      const st = busState(nowB, i);
+      if (st.state !== 'move') continue;
+      const c = Math.cos(st.ang), sn = Math.sin(st.ang);
+      const test = (p, px, py) => {
+        if (!p || p.hitUntil > pn || p.onBus || p.busRide || p.ride) return null;
+        const dx = px - st.x, dy = py - st.y, lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+        return Math.abs(lx) < 92 && Math.abs(ly) < 40 ? { ly } : null;
+      };
+      const me = S.me, h = me && test(me, me.x, me.y);
+      if (h) {
+        const side = h.ly >= 0 ? 1 : -1; let ux = c * 0.55 - sn * side, uy = sn * 0.55 + c * side; const ul = Math.hypot(ux, uy); ux /= ul; uy /= ul;
+        const ox = me.x, oy = me.y;
+        for (let k = 0; k < 4; k++) { const [nx, ny] = moveWithCollision(me.x, me.y, ux * 22, uy * 22); me.x = nx; me.y = ny; }
+        me.rx = me.x; me.ry = me.y; S.target = null; S.keys.clear();
+        me.fly = { t0: pn, dx: ox - me.x, dy: oy - me.y }; me.hitUntil = pn + 2600;
+        S.flash = 0.35; toast('Knocked over by the bus!', 2400);
+      }
+      for (const p of S.players.values()) {
+        const hp = test(p, p.rx, p.ry);
+        if (hp) { p.fly = { t0: pn, dx: 0, dy: 0 }; p.hitUntil = pn + 2600; }
+      }
+    }
   }
 
   // ---------- town life: kids playing football on the beach ----------
@@ -1544,8 +1589,8 @@ export function mountLobby(root, opts = {}) {
     }
   }
 
-  function drawLabel(p, t, isMe) {
-    const x = p.rx, y = p.ry - 46;
+  function drawLabel(p, t, isMe, at) {
+    const x = at ? at[0] : p.rx, y = at ? at[1] : p.ry - 46;
     ctx.font = '600 11px ui-sans-serif,system-ui,sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const talking = p.bubble && performance.now() < p.bubble.until;
@@ -1852,12 +1897,55 @@ export function mountLobby(root, opts = {}) {
     saveFog(now);
   }
 
+  // ---------- the 3D view (?3d): three.js draws the world, this canvas becomes the overlay for names, bubbles and floating text ----------
+  if (qs.has('3d') || qs.get('view') === '3d') {
+    // a loading screen over everything until the 3D world is built (it is all made in code, so this is only the build time)
+    const loader = document.createElement('div'); loader.className = 'lb-loader';
+    loader.innerHTML = '<div class="lb-loader-card"><div class="lb-loader-title">Building Kozhikode</div><div class="lb-loader-step">Starting</div><div class="lb-loader-bar"><i></i></div><div class="lb-loader-pct">0%</div></div>';
+    root.appendChild(loader);
+    const stepEl = loader.querySelector('.lb-loader-step'), barEl = loader.querySelector('i'), pctEl = loader.querySelector('.lb-loader-pct');
+    const onProgress = (p, label) => { barEl.style.width = Math.round(p * 100) + '%'; pctEl.textContent = Math.round(p * 100) + '%'; stepEl.textContent = label; };
+    const closeLoader = () => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); };
+    import('../lobby3d/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, forced: { chase: forceChase, ghost: qs.has('ghost'), work: qs.get('work'), collide: qs.has('collide') } }))
+      .then((r) => { r3 = r; root.classList.add('lb-3d'); resize(); requestAnimationFrame(() => requestAnimationFrame(closeLoader)); })
+      .catch((e) => { console.warn('3D view failed, staying in 2D', e); stepEl.textContent = '3D is not available here, using the 2D view'; setTimeout(closeLoader, 1200); });
+  }
+  function render3d(t, dt) {
+    const sky = skyAt(hourNow(), S.weather); S.dark = darkness(sky);
+    r3.render(t, dt, busNow());
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    const all = [...S.players.values()]; if (S.me) all.push(S.me);
+    for (const p of all) {
+      if (p.onBus || p.busRide) continue;
+      const [sx, sy, ok] = r3.project(p.rx, p.ry, 7.4);
+      if (ok && sx > -80 && sx < S.w + 80 && sy > -80 && sy < S.h + 80) drawLabel(p, t, p === S.me, [sx, sy]);
+    }
+    const now = performance.now();
+    for (const f of S.fx) {
+      const q = (now - f.t0) / f.dur;
+      ctx.globalAlpha = 1 - q * q; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (f.kind === 'emote') {
+        const p = playerById(f.id); if (!p) continue;
+        const [sx, sy] = r3.project(p.rx, p.ry, 7), s = q < 0.15 ? q / 0.15 * 1.3 : 1.3 - Math.min(0.3, (q - 0.15) * 2);
+        ctx.font = `${Math.round(26 * s)}px system-ui,"Apple Color Emoji","Segoe UI Emoji",sans-serif`; ctx.fillText(f.text, sx + 30 + Math.sin(q * 8) * 4, sy - 20 - q * 46);
+      } else if (f.kind === 'pop') {
+        const [sx, sy] = r3.project(f.x, f.y, 2);
+        ctx.font = `600 ${f.gold ? 22 : 16}px ui-sans-serif,system-ui,sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.5)';
+        ctx.strokeText(f.text, sx, sy - 20 - q * 30); ctx.fillStyle = f.gold ? '#fff3b0' : '#fcd34d'; ctx.fillText(f.text, sx, sy - 20 - q * 30);
+      }
+      ctx.globalAlpha = 1;
+    }
+    updateSkyHud(performance.now());
+    if (S.flash > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(0,0,0,${S.flash})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    renderMini(performance.now());
+  }
   function frame(now) {
     if (destroyed) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     update(dt, now);
-    render(now / 1000);
+    if (r3) render3d(now / 1000, dt); else render(now / 1000);
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
