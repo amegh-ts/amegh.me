@@ -5,19 +5,32 @@ A real-time multiplayer lobby, deployed as its own Worker (`amegh-lobby`). No cu
 One Worker does everything: it serves the game page (static assets from `dist/`) and runs the multiplayer server on `/lobby/*` (one Durable Object holds the whole room).
 
 ```
-index.html               page shell
-src/main.js              mounts the game; same-origin wss://<host>/lobby/ws in production
-src/lobby/room-core.js   world layout + authoritative room logic (shared by client and Worker)
-src/lobby/lobby-client.js the game client: state, input, network, HUD, panels (three.js draws the world)
-src/lobby/lamps.js        where the lamp posts stand
-src/lobby/blueprint.js    every placed object as a box, to find overlaps (a test)
-src/lobby3d/              the three.js renderer: terrain.js (ground, sea, roads, bridges), nature.js (sky, weather, trees),
-                          buildings.js, characters.js, vehicles.js, events.js (pooram, chase, ghosts, road works), physics.js (Rapier),
-                          plan.js (the layered plan of the world, checked by a test), index.js (camera, loop, loader)
-worker/index.js          Worker + Durable Object (the multiplayer server)
-public/                  favicon, robots.txt, 404.html
-test/core.test.mjs       room logic tests
-wrangler.jsonc           Worker config: Durable Object, vars, workers.dev only
+index.html
+public/
+  assets/
+    audio/               sound files + attribution
+    models/              3D models (.glb/.gltf) by domain (future)
+    textures/            textures/images for 3D (future)
+src/
+  main.js                app entry; mounts lobby client
+  game/
+    core/                shared authoritative/domain logic (no DOM/Three)
+      room-core.js
+      blueprint.js
+      lamps.js
+      sky.js
+    client/              browser client/HUD/input/network
+      lobby-client.js
+      admin-ui.js
+    world/               Three.js renderer/modules only
+      index.js           renderer bootstrap + frame loop
+      terrain.js nature.js buildings.js characters.js vehicles.js events.js
+      physics.js audio.js plan.js util.js CONTRACT.md
+    assets/              asset manifest/loaders/catalog (future)
+worker/                  Cloudflare Worker + Durable Object
+scripts/                 dev/check scripts
+test/                    node tests
+migrations/              D1 migrations
 ```
 
 ## The 3D view
@@ -67,11 +80,11 @@ WASD / arrows to move, or click / tap to walk there · **E** or **Enter** uses w
 
 Oriented like the real city: the Arabian Sea is to the west, Beypore is south, and the Western Ghats rise to the east. Distances are compressed, but the order of places is right: Kozhikode Beach and the lighthouse are west of Mananchira Square, Kuttichira and the Mishkal Mosque are south of it, Thali Temple is south-east, and the Korapuzha, the Kallai and the Chaliyar (at Beypore) run west into the sea under bridges.
 
-Nine districts: Project lane, Korapuzha paddy fields, Kozhikode Beach, Mananchira Square (spawn), SM Street, Work street, Kuttichira, Beypore and the Western Ghats. Landmarks open short fact panels; the facts are in `LANDMARK_INFO` in `src/lobby/lobby-client.js` and must stay limited to what sources state.
+Nine districts: Project lane, Korapuzha paddy fields, Kozhikode Beach, Mananchira Square (spawn), SM Street, Work street, Kuttichira, Beypore and the Western Ghats. Landmarks open short fact panels; the facts are in `LANDMARK_INFO` in `src/game/client/lobby-client.js` and must stay limited to what sources state.
 
-Elevation: `elevation(x, y)` in `src/lobby/room-core.js` is 0 at the coast, rises gently inland (about 1 m at the coast to 15 m in the city in real life) and climbs into the Ghats in the east. The painter draws contours and hillshade from it, you walk slower uphill, and peaks above `PEAK` are not walkable. The minimap is coloured by elevation.
+Elevation: `elevation(x, y)` in `src/game/core/room-core.js` is 0 at the coast, rises gently inland (about 1 m at the coast to 15 m in the city in real life) and climbs into the Ghats in the east. The painter draws contours and hillshade from it, you walk slower uphill, and peaks above `PEAK` are not walkable. The minimap is coloured by elevation.
 
-Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/lobby/room-core.js`.
+Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/game/core/room-core.js`.
 
 ## Time of day and weather
 
@@ -79,7 +92,7 @@ Light follows Kerala time (IST). Mornings are warm, noon is bright, evenings tur
 
 ## Roads, rivers and the map
 
-- **Roads** are bending polylines that branch off each other, not a grid (`ROADS` in `src/lobby/room-core.js`). Beach Road follows the coast, Mavoor Road runs east from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the Elathur, temple, Project lane, Work street, Kuttichira and Beypore roads are spurs. A test fails if two roads run side by side.
+- **Roads** are bending polylines that branch off each other, not a grid (`ROADS` in `src/game/core/room-core.js`). Beach Road follows the coast, Mavoor Road runs east from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the Elathur, temple, Project lane, Work street, Kuttichira and Beypore roads are spurs. A test fails if two roads run side by side.
 - **Rivers** vary in width and open into broad estuaries at the sea, with mangroves at the mouths (`riverWidth`). Bridges appear wherever a road crosses a river.
 - **Full map:** press **M** or click the minimap. It shows the terrain, roads, rivers, labelled places, bus stops, auto stands, the buses and people. Click a place to walk there.
 
@@ -132,29 +145,30 @@ The Worker checks every purchase (you must be at the shop, and you must be able 
 
 ## Night, rain gear and the bus
 
-- **Night:** the sky, sun and moon follow Kerala time; after dark the world gets moonlight, glowing windows, lamp posts that light the ground near you, stars and fireflies; rain and storms switch the fireflies off (`src/lobby3d/nature.js`, `buildings.js`).
+- **Night:** the sky, sun and moon follow Kerala time; after dark the world gets moonlight, glowing windows, lamp posts that light the ground near you, stars and fireflies; rain and storms switch the fireflies off (`src/game/world/nature.js`, `buildings.js`).
 - **Rain gear:** press **U** for an umbrella or **R** for a raincoat (or use the buttons above the emotes); press again to put it away. In rain without gear a character looks soaked and hunched. Your choice is saved and everyone sees it. The server only stores and shares the number (0 none, 1 umbrella, 2 raincoat).
-- **Vehicles follow the road:** buses, autos and the chase jeep turn with the road they are on (`src/lobby3d/vehicles.js`, `events.js`).
-- **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/lobby/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
+- **Vehicles follow the road:** buses, autos and the chase jeep turn with the road they are on (`src/game/world/vehicles.js`, `events.js`).
+- **Bus:** two city buses run back and forth along Beach Road, Mananchira Square, SM Street, the highway and Work street, pausing at each of the six stops. Their position is a pure function of the clock (`busState` in `src/game/core/room-core.js`), so the server and every browser agree without sending positions. At a stop, press **E** to see arrival times; when a bus is waiting you can board and ride to any stop ahead of it. The server checks that a bus is really at your stop and works out the arrival time.
 
 ## The blueprint
 
-`src/lobby/blueprint.js` lists every placed object as a box that matches what is drawn (a building with its sign and garden, a direction board with its post, a bus stop with its sign, trees with their tall crowns, lamps) and finds anything that overlaps or sits on a road. `pnpm test` fails if anything overlaps. To see it:
+`src/game/core/blueprint.js` lists every placed object as a box that matches what is drawn (a building with its sign and garden, a direction board with its post, a bus stop with its sign, trees with their tall crowns, lamps) and finds anything that overlaps or sits on a road. `pnpm test` fails if anything overlaps. To see it:
 
 ```bash
 node scripts/blueprint.mjs     # lists every overlap
 ```
 
-or add `?collide` to the page URL to draw the game's collision boxes in red over the 3D world, to find walls that have no picture. When you move or add something, update its entry in `ZONE_REACH` or `signBox` in `src/lobby/room-core.js` if its size changes, then run `pnpm test` and `node scripts/plan3d.mjs`.
+or add `?collide` to the page URL to draw the game's collision boxes in red over the 3D world, to find walls that have no picture. When you move or add something, update its entry in `ZONE_REACH` or `signBox` in `src/game/core/room-core.js` if its size changes, then run `pnpm test` and `node scripts/plan3d.mjs`.
 
 ## Editing content
 
-- Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/lobby/lobby-client.js`.
-- Map layout (buildings, roads, coast, rivers, elevation, paddy, stalls, districts): `ZONES`, `PATHS`, `COAST`, `RIVERS`, `HILLS`, `PADDY`, `STALLS` and `DISTRICTS` in `src/lobby/room-core.js`. Bridges are created automatically where a road crosses a river. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
-- Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/lobby/room-core.js`; the 3D character is `makeHuman` in `src/lobby3d/characters.js`; `drawCharacter` in `src/lobby/lobby-client.js` draws the join-screen preview.
-- Trees and the sky: `src/lobby3d/nature.js` (palms, mangoes and bananas are built from code and instanced). Ground, sea, roads and bridges: `src/lobby3d/terrain.js`.
-- Building art: one function per place in `src/lobby3d/buildings.js`; vehicles in `vehicles.js`; the pooram, chase, ghosts and road works in `events.js`.
-- Adding a landmark: add a zone with `kind: 'landmark'` in `src/lobby/room-core.js`, a builder for it in `src/lobby3d/buildings.js` and an entry in `LANDMARK_INFO` in `lobby-client.js`.
+- Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/game/client/lobby-client.js`.
+- Map layout (buildings, roads, coast, rivers, elevation, paddy, stalls, districts): `ZONES`, `PATHS`, `COAST`, `RIVERS`, `HILLS`, `PADDY`, `STALLS` and `DISTRICTS` in `src/game/core/room-core.js`. Bridges are created automatically where a road crosses a river. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
+- Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/game/core/room-core.js`; the 3D character is `makeHuman` in `src/game/world/characters.js`; `drawCharacter` in `src/game/client/lobby-client.js` draws the join-screen preview.
+- Trees and the sky: `src/game/world/nature.js` (palms, mangoes and bananas are built from code and instanced). Ground, sea, roads and bridges: `src/game/world/terrain.js`.
+- 3D/audio assets: runtime files in `public/assets/{models,textures,audio}`; credits in `public/assets/CREDITS.md`; loader/catalog code in `src/game/assets/`.
+- Building art: one function per place in `src/game/world/buildings.js`; vehicles in `vehicles.js`; the pooram, chase, ghosts and road works in `events.js`.
+- Adding a landmark: add a zone with `kind: 'landmark'` in `src/game/core/room-core.js`, a builder for it in `src/game/world/buildings.js` and an entry in `LANDMARK_INFO` in `lobby-client.js`.
 - Adding a project: add a zone with `kind: 'project'`, a builder in `buildings.js` and a matching `DEFAULT_INFO` entry.
 
 ## Safety built in

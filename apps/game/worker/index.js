@@ -8,7 +8,7 @@
 //   DELETE /lobby/guestbook/:id   remove a guestbook note (Authorization: Bearer ADMIN_TOKEN)
 
 import { createStorage } from './storage.js';
-import { RoomCore, weatherFromOpenMeteo, DEVICE_RE } from '../src/lobby/room-core.js';
+import { RoomCore, weatherFromOpenMeteo, DEVICE_RE } from '../src/game/core/room-core.js';
 
 const MAX_MSG_BYTES = 1024;
 

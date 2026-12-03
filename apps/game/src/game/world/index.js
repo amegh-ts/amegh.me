@@ -7,6 +7,7 @@
 //   r3.pick(sx, sy)             the world pixel under a screen point (click to walk)
 import * as THREE from 'three';
 import { K, clamp } from './util.js';
+import { createLobbyAudio } from './audio.js';
 
 export async function create3d({ root, S, data, hourNow, pooramNow, forced = {}, onProgress = () => {}, quality = 'high' }) {
   const low = quality === 'low'; // phones and weaker machines: a lower pixel ratio, no antialiasing, smaller shadow map, fewer leaves
@@ -22,7 +23,8 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1800);
-  const ctx = { THREE, scene, data, terrain: null, quality };
+  const audio = createLobbyAudio();
+  const ctx = { THREE, scene, data, terrain: null, quality, audio };
 
   // ---- modules: each builds a group and updates it every frame. A module that fails to load is skipped, not fatal. ----
   const mods = [];
@@ -48,12 +50,32 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
   }
   onProgress(1, 'Ready');
 
-  // ?collide draws every collision box (what the game treats as solid) in red, to find walls that have no picture
-  if (forced.collide) {
-    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.35, depthWrite: false });
-    for (const so of data.SOLIDS) { const b = new THREE.Mesh(new THREE.BoxGeometry(so.w * K, 3, so.h * K), m); b.position.set((so.x + so.w / 2) * K, ctx.terrain.heightAt(so.x + so.w / 2, so.y + so.h / 2) + 1.5, (so.y + so.h / 2) * K); g.add(b); }
-    scene.add(g);
+  // The collision overlay (a dev tool): everything the game treats as solid, in red. Boxes are the solid objects (buildings, stalls, gate
+  // pillars, trees, tank edges); flat red tiles are ground you cannot walk on (sea, rivers, steep hills, the map edge). Built the first
+  // time it is switched on, then just shown and hidden.
+  let collideG = null, collideOn = false;
+  function setCollide(on) {
+    collideOn = !!on;
+    if (collideOn && !collideG) {
+      collideG = new THREE.Group();
+      const boxM = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.4, depthWrite: false }), edgeM = new THREE.LineBasicMaterial({ color: '#ffb0b0' });
+      for (const so of data.SOLIDS) {
+        const g = new THREE.BoxGeometry(so.w * K, 3.2, so.h * K), b = new THREE.Mesh(g, boxM), cx = so.x + so.w / 2, cy = so.y + so.h / 2;
+        b.position.set(cx * K, ctx.terrain.heightAt(cx, cy) + 1.6, cy * K); b.renderOrder = 30;
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeM); e.position.copy(b.position); e.renderOrder = 31; collideG.add(b, e);
+      }
+      const CELL = 40, tiles = []; // ground that blocks walking
+      for (let x = CELL / 2; x < data.WORLD.w; x += CELL) for (let y = CELL / 2; y < data.WORLD.h; y += CELL) if (data.blocked(x, y, data.PLAYER_R)) tiles.push([x, y]);
+      const tg = new THREE.PlaneGeometry(CELL * K * 0.96, CELL * K * 0.96); tg.rotateX(-Math.PI / 2);
+      const im = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: '#ff5a2a', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }), Math.max(1, tiles.length));
+      const m4 = new THREE.Matrix4(); tiles.forEach(([x, y], i) => { m4.setPosition(x * K, Math.max(0.3, ctx.terrain.heightAt(x, y)) + 0.25, y * K); im.setMatrixAt(i, m4); });
+      im.count = tiles.length; im.renderOrder = 29; im.frustumCulled = false; collideG.add(im);
+      scene.add(collideG);
+    }
+    if (collideG) collideG.visible = collideOn;
+    return collideOn;
   }
+  if (forced.collide) setCollide(true);
 
   // ---- the camera: behind and above whoever you are, orbiting with the mouse or Q / E ----
   const cam = { yaw: 0, pitch: 0.78, dist: 68, fx: 0, fy: 0, fz: 0 };
@@ -102,15 +124,21 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
       focus: { x: cam.fx, y: cam.fy, z: cam.fz }, view: { x0: S.cam.x - 1400, x1: S.cam.x + 1400, y0: S.cam.y - 1100, y1: S.cam.y + 1100 }, yaw: cam.yaw,
     };
     for (const m of mods) { try { m.update?.(f); } catch (e) { if (!m.warned) { m.warned = true; console.warn('[lobby3d] ' + m.name + ' update:', e); } } }
+    try { audio.update({ ...f, terrain: ctx.terrain }); } catch {}
     renderer.render(scene, camera);
     last = t;
   }
 
   return {
-    el, render, resize, project, pick, camera, scene, ctx,
+    el, render, resize, project, pick, camera, scene, ctx, audio,
+    get collide() { return collideOn; },
+    toggleCollide() { return setCollide(!collideOn); },
+    setCollide,
+    get muted() { return audio.muted; },
+    toggleMute() { return audio.toggle(); },
     get yaw() { return cam.yaw; },
     orbit(dx, dy = 0) { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, 0.45, 1.35); },
     setYaw(v) { cam.yaw = v; },
-    destroy() { renderer.dispose(); el.remove(); },
+    destroy() { try { audio.destroy(); } catch {} renderer.dispose(); el.remove(); },
   };
 }

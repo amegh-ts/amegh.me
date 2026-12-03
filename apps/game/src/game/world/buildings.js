@@ -5,7 +5,7 @@
 // stay separate. At night the windows, doors, lantern bulbs and lamps glow, and up to 6 point lights follow the player.
 import * as THREE from 'three';
 import { K, mat, box, cyl, mesh, textTexture, signPlane, clamp } from './util.js';
-import { lampPositions } from '../lobby/lamps.js';
+import { lampPositions } from '../core/lamps.js';
 
 // ---------------------------------------------------------------- palette
 const WOOD = '#6a4422', WOOD_D = '#4b3219', WOOD_L = '#9a6a3a', STONE = '#c9b58a', STONE_L = '#d8d2c2', STONE_D = '#a9a291', CREAM = '#f7edd4', BRASS = '#d9a840', GOLD = '#f2c14e';
@@ -464,12 +464,13 @@ export function build(ctx) {
 
   function autoStand(z) {
     const cx = z.x + z.w / 2, cy = z.y + z.h / 2, S = siteRect(cx - 40, cy - 24, 80, 48, '#8a6a46', { margin: 0.2, lift: 0.12 }), g = S.g;
-    bx(g, 7.4, 0.12, 4.0, 0, 0, 0, '#6b6f78'); const a = new THREE.Group(); a.position.set(0, 0.1, 0); g.add(a);
-    bx(a, 6.6, 1.5, 3.0, 0, 0.9, 0, '#f2c20a'); bx(a, 6.7, 0.3, 3.04, 0, 1.5, 0, '#111827'); bx(a, 1.8, 2.4, 2.4, 2.3, 0.7, 0, '#f2c20a'); ball(a, 0.3, 3.4, 1.3, 0.9, '#fff7c2'); ball(a, 0.3, 3.4, 1.3, -0.9, '#fff7c2');
-    for (const [sx, sz] of [[-1.8, -1], [-1.8, 1]]) { bx(a, 0.2, 2.0, 0.2, sx, 2.4, sz * 1.3, '#111827'); }
-    bx(a, 0.2, 2.0, 0.2, 3.0, 2.4, 0.0, '#111827'); bx(a, 7.0, 0.32, 3.4, -0.2, 4.4, 0, '#1f2937'); bx(a, 5.6, 0.2, 3.0, -0.8, 4.65, 0, '#2c3748');
-    for (const [wx, wz] of [[-2.2, 1.7], [-2.2, -1.7], [3.1, 0]]) put(a, new THREE.CylinderGeometry(0.7, 0.7, 0.5, 12), '#16161a', wx, 0.7, wz, Math.PI / 2, 0, 0);
-    a.rotation.y = 0;
+    // kerb bay marker only; actual auto is placed by vehicles.js beside road
+    bx(g, 7.8, 0.08, 4.4, 0, 0, 0, '#6b6f78');
+    bx(g, 7.8, 0.14, 0.2, 0, 0.08, -2.1, '#facc15');
+    bx(g, 7.8, 0.14, 0.2, 0, 0.08, 2.1, '#facc15');
+    bx(g, 0.2, 0.14, 4.4, -3.8, 0.08, 0, '#facc15');
+    bx(g, 0.2, 0.14, 4.4, 3.8, 0.08, 0, '#facc15');
+    sign(g, 'AUTO', 4.2, 0.9, 0, 0.3, 0, { bg: 'rgba(17,24,39,.85)', fg: '#facc15', font: '700 42px ui-sans-serif,system-ui,sans-serif' });
     finish(g);
   }
 

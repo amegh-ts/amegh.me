@@ -1,6 +1,6 @@
 // Prints the 3D world's layered plan (landscape, roads, bridges, structures, vegetation, props) and every place where the
 // layers disagree. Exits non-zero if there is anything wrong.   node scripts/plan3d.mjs
-import { plan } from '../src/lobby3d/plan.js';
+import { plan } from '../src/game/world/plan.js';
 const layers = plan(); let bad = 0;
 for (const l of layers) {
   console.log(`${l.name}: ${l.what} (${l.items} items)`);

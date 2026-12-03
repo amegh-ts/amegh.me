@@ -1,6 +1,6 @@
 // lamps.js: where the lamp posts stand: along the long roads, on alternate sides, clear of buildings, water, bridges and the plaza.
 // The 3D view builds them; the map blueprint checks them against everything else.
-import { PATHS, WATER, BRIDGES, SPAWN, PLAZA_R, ZONES, STALLS, SIGNS, ARCHES, TEMPLE_GROUND, blocked, waterDist } from './room-core.js';
+import { PATHS, WATER, BRIDGES, SPAWN, PLAZA_R, ZONES, STALLS, SIGNS, ARCHES, TEMPLE_GROUND, blocked, waterDist } from '../core/room-core.js';
 
 const inRect = (x, y, r, m = 0) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
 let LAMPS = null;

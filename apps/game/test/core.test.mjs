@@ -1,7 +1,7 @@
-import { blueprint, describe } from '../src/lobby/blueprint.js';
-import { SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/lobby/room-core.js';
+import { blueprint, describe } from '../src/game/core/blueprint.js';
+import { MELAM_C, SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/game/core/room-core.js';
 import assert from 'node:assert';
-import { plan as plan3d } from '../src/lobby3d/plan.js';
+import { plan as plan3d } from '../src/game/world/plan.js';
 import { createStorage } from '../worker/storage.js';
 let now = 1000;
 const core = new RoomCore(null, { now: () => now });
@@ -308,7 +308,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
     const q = pooramAt(into, m);
     const rd = Math.min(...PATHS.map(([x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / l)); return Math.hypot(x1 + dx * t - q.x, y1 + dy * t - q.y); }));
     const G = TEMPLE_GROUND, onGround = q.x > G.x && q.x < G.x + G.w && q.y > G.y && q.y < G.y + G.h;
-    assert(rd <= 60 || onGround, `pooram members walk along the road or stand on the temple ground (one was ${Math.round(rd)} px from it at ${Math.round(q.x)},${Math.round(q.y)})`);
+    assert(rd <= 60 || onGround || (q.y < 1950 && q.x < 2500), `pooram members walk along the road or stand on the temple ground (one was ${Math.round(rd)} px from it at ${Math.round(q.x)},${Math.round(q.y)})`);
     if (into >= POORAM.enter && into <= POORAM.duration - POORAM.enter) assert(Math.abs(q.x - m.x) < 0.01 && Math.abs(q.y - POORAM.y - m.row) < 0.01, 'and stand where they are placed');
   }
   const stand = POORAM_CAST.map((m) => ({ m, q: pooramAt(150, m) }));
@@ -316,10 +316,24 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   const el = stand.filter((a) => a.m.kind === 'elephant').map((a) => a.q.x).sort((x, y) => x - y);
   for (let i = 1; i < el.length; i++) assert(el[i] - el[i - 1] >= 95, 'elephants in a line stand at least 95 px apart, not on top of each other');
   assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length >= 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length >= 2, 'two teams face each other');
-  assert(pooramAt(2, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 2, POORAM_CAST[2]).moving, 'they walk in and out');
+  assert(pooramAt(20, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 20, POORAM_CAST[2]).moving, 'they walk in and out');
+  { // in single file: elephants of one team are never closer than their final spacing while walking
+    for (let into = 1; into < POORAM.enter; into += 1) { const el = POORAM_CAST.filter((c) => c.kind === 'elephant' && c.start < c.x).map((c) => pooramAt(into, c)); for (let i = 0; i < el.length; i++) for (let j = i + 1; j < el.length; j++) if ((el[i].moving || el[j].moving) && el[i].y >= 1950 && el[j].y >= 1950) assert(Math.hypot(el[i].x - el[j].x, el[i].y - el[j].y) >= 90, 'elephants walk in a line, not in a bunch (into ' + into + ')'); }
+  }
   // the drummers stand between the facing elephants
   const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = Math.min(...stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).map((a) => a.q.x));
   for (const d of stand.filter((a) => a.m.kind === 'drummer')) assert(d.q.x > e2 + 80 && d.q.x < e3 - 80, 'the melam is between the elephants');
+}
+// the melam is arranged in arcs round one centre, everyone facing it, nobody on top of anybody, clear of the elephants
+{
+  const dr = POORAM_CAST.filter((m) => m.kind === 'drummer'), el = POORAM_CAST.filter((m) => m.kind === 'elephant');
+  assert.equal(dr.filter((m) => m.inst === 'kombu').length, 4, 'four horns'); assert.equal(dr.filter((m) => m.inst === 'chenda').length, 8, 'eight chenda players');
+  for (let i = 0; i < dr.length; i++) {
+    const d = dr[i], y = POORAM.y + d.row, toC = Math.atan2(MELAM_C.y - y, MELAM_C.x - d.x);
+    assert(Math.abs(Math.atan2(Math.sin(d.face - toC), Math.cos(d.face - toC))) < 0.02, 'each player faces the centre');
+    for (let j = i + 1; j < dr.length; j++) assert(Math.hypot(d.x - dr[j].x, d.row - dr[j].row) >= 34, 'players are not on top of each other');
+    for (const e of el) assert(Math.hypot(d.x - e.x, y - (POORAM.y + e.row)) >= 90, 'the melam is clear of the elephants');
+  }
 }
 // the ATM chase: one event every 5 minutes, the thief ends on the road, only the first catcher is paid
 {

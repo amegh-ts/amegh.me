@@ -373,7 +373,7 @@ export const TREES = (() => {
 })();
 
 export const SOLIDS = [
-  ...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
+  ...ZONES.filter((z) => !z.small).map(({ x, y, w, h }) => ({ x, y, w, h, big: true })), // the small info boards are not drawn in 3D, so they are not walls either
   ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })),
   ...ARCHES.flatMap((a) => [{ x: a.x - 11, y: a.y - 81, w: 22, h: 22, big: true }, { x: a.x - 11, y: a.y + 59, w: 22, h: 22, big: true }]),
   ...TREES.map((t) => {
@@ -593,7 +593,7 @@ export function busArrival(nowMs, b, dest) {
 // walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
 export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3330, y: 2735 };
 // Timed events run on the clock; an admin can shift the clock for one of them to start it now or stop it. Everyone gets the shifts.
-export const SIM = { pooramShift: 0, chaseShift: 0 };
+export const SIM = { pooramShift: 0, chaseShift: 0, pooramHold: 0 };
 export function pooramState(nowMs, force = false) {
   const t = (nowMs - SIM.pooramShift) / 1000, phase = ((t % POORAM.period) + POORAM.period) % POORAM.period;
   const active = force || phase < POORAM.duration;
@@ -601,6 +601,9 @@ export function pooramState(nowMs, force = false) {
   return { active, into, nextInMs: active ? 0 : (POORAM.period - phase) * 1000 };
 }
 // Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
+// where the melam stands (the middle of its arcs) and the three arcs: radius from that point, half-width in degrees, how many, what they play
+export const MELAM_C = { x: 2960, y: 2835 };
+export const MELAM_ARCS = [{ r: 140, span: 30, n: 4, inst: 'kombu' }, { r: 100, span: 46, n: 4, inst: 'chenda' }, { r: 64, span: 56, n: 4, inst: 'chenda' }];
 export const POORAM_CAST = [
   { kind: 'flag', x: 2604, row: -44, dir: 1, k: 0, start: -50 },
   { kind: 'flag', x: 3316, row: 44, dir: -1, k: 1, start: 3760 },
@@ -609,24 +612,45 @@ export const POORAM_CAST = [
   { kind: 'elephant', x: 2792, row: 4, dir: 1, k: 1, start: 2160 },
   { kind: 'elephant', x: 3230, row: -6, dir: -1, k: 2, start: 3760 },
   { kind: 'elephant', x: 3128, row: 4, dir: -1, k: 0, start: 3660 },
-  // the melam stands between the two teams, in front: horns at the back, then two ranks of chenda drummers
-  ...Array.from({ length: 12 }, (_, i) => ({ kind: 'drummer', inst: i < 4 ? 'kombu' : 'chenda', x: 2928 + (i % 4) * 36, row: 44 + (i >> 2) * 20, dir: 1, k: i, start: 2100 + (i % 4) * 36 })),
+  // the melam stands between the two teams in three arcs round one centre, everyone facing in towards it: the kombu horns at the back,
+  // then two ranks of chenda players, the front rank (nearest the centre) being the lead players
+  ...MELAM_ARCS.flatMap((arc, ai) => Array.from({ length: arc.n }, (_, j) => {
+    const th = arc.n === 1 ? 0 : (-arc.span + (2 * arc.span * j) / (arc.n - 1)) * (Math.PI / 180);
+    const x = MELAM_C.x + arc.r * Math.sin(th), y = MELAM_C.y - arc.r * Math.cos(th);
+    return { kind: 'drummer', inst: arc.inst, x: Math.round(x), row: Math.round(y - POORAM.y), dir: 1, face: Math.atan2(MELAM_C.y - y, MELAM_C.x - x), k: ai * 4 + j, start: 2100 + ai * 40 + j * 12 };
+  })),
 ];
 // Where one of them is at `into` seconds: walking in, standing in place, or walking out.
 // The teams come in along the temple road: the west team from the north-west bend, the east team from the highway end.
-const ROUTE_W = [[2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745]], ROUTE_E = [[3600, 2745]];
+const ROUTE_W = [[2470, 1000], [2470, 1950], [2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745]], ROUTE_E = [[3600, 1400], [3600, 2745]];
+const polyLen = (pts) => { let l = 0; for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return l; };
+// Members of a team walk in single file: whoever has furthest to go leads, and each one behind waits LAG px of road longer,
+// so they spread out along the road instead of arriving as one bunch.
+const LAG = { elephant: 230, drummer: 60, flag: 90 };
+const memberRoute = (m) => { const west = m.start < m.x, base = (west ? ROUTE_W : ROUTE_E).filter((p) => (west ? p[0] < m.x : p[0] > m.x)); return [...base, [m.x, POORAM.y + m.row]]; }; // only the road up to my place, so nobody overshoots and doubles back
+function queueLag(m) {
+  const west = m.start < m.x, mine = polyLen(memberRoute(m)); let lag = 0;
+  for (const o of POORAM_CAST) {
+    if ((o.start < o.x) !== west || o === m) continue;
+    const theirs = polyLen(memberRoute(o));
+    if (theirs > mine || (theirs === mine && POORAM_CAST.indexOf(o) < POORAM_CAST.indexOf(m))) lag += LAG[o.kind] || 60; // everyone ahead of me adds to my wait
+  }
+  return lag;
+}
 export function pooramAt(into, m) {
   const f0 = into < POORAM.enter ? into / POORAM.enter : into > POORAM.duration - POORAM.enter ? (POORAM.duration - into) / POORAM.enter : 1;
   const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f), walking = f > 0.001 && f < 0.999, entering = into < POORAM.enter;
-  // walk the road polyline from where the team joins it to the member's place, so nobody cuts across the fields
-  const pts = [...(m.start < m.x ? ROUTE_W : ROUTE_E), [m.x, POORAM.y + m.row]], segs = [];
+  const pts = memberRoute(m), segs = [];
   let total = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
-  let d = e * total, i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+  const lag = queueLag(m);
+  let d = Math.max(0, Math.min(total, e * (total + lag) - lag)), i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
   const a = pts[i], b = pts[i + 1], q = segs[i] ? Math.min(1, d / segs[i]) : 1;
-  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!entering && walking) ang += Math.PI; // walking out, the way they came
+  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!entering && walking) ang += Math.PI;
+  const moving = walking && (e * (total + lag) - lag) > 0 && (e * (total + lag) - lag) < total;
   return {
-    x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q, moving: walking, ang,
-    dir: walking ? (Math.cos(ang) >= 0 ? 1 : -1) : m.dir,
+    x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q, moving, ang,
+    dir: moving ? (Math.cos(ang) >= 0 ? 1 : -1) : m.dir,
+    face: moving || m.face === undefined ? undefined : m.face, // standing members turn to face their centre
   };
 }
 
@@ -1242,7 +1266,7 @@ export class RoomCore {
         this.settings[msg.key] = rule(msg.value);
         this.saveSettings(); break;
       }
-      case 'pooramNow': this.settings.pooramShift = now % (POORAM.period * 1000); this.settings.pooram = false; applySim(this.settings); this.saveSettings(); break;
+      case 'pooramNow': this.settings.pooramShift = now % (POORAM.period * 1000); this.settings.pooram = false; this.settings.pooramHold = now + POORAM.duration * 1000; /* an admin start is not called off by rain or night */ applySim(this.settings); this.saveSettings(); break;
       case 'pooramStop': this.settings.pooramShift = now - (POORAM.duration + 5) * 1000; this.settings.pooram = false; applySim(this.settings); this.saveSettings(); break;
       case 'chaseNow': this.settings.chaseShift = (now - CHASE.offset * 1000) % (CHASE.period * 1000); this.chase = { id: -1, tc: null, by: null }; applySim(this.settings); this.saveSettings(); break;
       case 'wallet': { const q = msg.to === 'me' ? p : by(msg.to); if (!q) return; q.wallet = Math.max(0, Math.min(10_000_000, Math.round(Number(msg.n)) || 0)); q.profDirty = true; q.conn.send({ t: 'wallet', wallet: q.wallet }); break; }

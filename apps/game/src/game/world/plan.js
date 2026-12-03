@@ -1,7 +1,7 @@
 // plan.js: the 3D world as a layered plan, like a blueprint: landscape, roads, bridges, structures, vegetation, props. It is the
 // single place that says how things relate (what must be clear of what), and it is checked by a test and by scripts/plan3d.mjs.
 // Pure data, no three.js. Units are world pixels.
-import * as D from '../lobby/room-core.js';
+import * as D from '../core/room-core.js';
 
 export const LANE = 38;          // half the width of a road
 export const CROWN = { palm: 50, mango: 34, banana: 22 }; // how far a tree's leaves reach from its trunk in the 3D view

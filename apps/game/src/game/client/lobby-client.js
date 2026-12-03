@@ -5,12 +5,12 @@
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
 
 import { createAdmin } from './admin-ui.js';
-import * as ROOM from './room-core.js';
+import * as ROOM from '../core/room-core.js';
 import {
   WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
   moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
-} from './room-core.js';
-import { istHour, partOfDay, weatherLabel, skyAt, darkness } from './sky.js';
+} from '../core/room-core.js';
+import { istHour, partOfDay, weatherLabel, skyAt, darkness } from '../core/sky.js';
 
 const DEFAULT_INFO = {
   oppam: {
@@ -480,6 +480,7 @@ export function mountLobby(root, opts = {}) {
       <div class="lb-buffs" data-buffs></div>
       <div class="lb-mini lb-glass" title="Open the full map (M)"><canvas width="400" height="266"></canvas></div>
       <div style="display:flex;gap:6px">
+        <button class="lb-btn lb-glass" data-act="mute" title="Mute/unmute sound (M)"><svg viewBox="0 0 24 24" class="lb-ico" data-mute-ico><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
         <button class="lb-btn lb-glass" data-act="scores"><svg viewBox="0 0 24 24" class="lb-ico lb-coin"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M10 8c4 0 4 5 0 5l4 3"/></svg><b data-score>0</b></button>
         <a class="lb-btn lb-glass lb-hide-sm" href="${esc(o.exitHref)}" style="text-decoration:none">Exit</a>
       </div>
@@ -544,7 +545,7 @@ export function mountLobby(root, opts = {}) {
   }
   function pooramNow() {
     const base = pooramState(busNow(), forcePooram);
-    if (forcePooram) return base;
+    if (forcePooram || (S.st?.pooramHold || 0) > busNow()) return base; // forced on, or just started by an admin: rain and night do not call it off
     const cyc = Math.floor(busNow() / 1000 / POORAM.period);
     if (S.poCyc !== cyc) { S.poCyc = cyc; S.poOff = null; }
     if (!base.active) return base;
@@ -878,6 +879,7 @@ export function mountLobby(root, opts = {}) {
     zones: ZONES.filter((z) => z.door && z.kind !== 'busstop').map((z) => ({ id: z.id, label: z.label })),
     getTime: () => (Number.isFinite(forcedTime) ? forcedTime : null),
     setTime: (h) => { forcedTime = h === null ? null : h; },
+    isCollide: () => !!r3?.collide, toggleCollide: () => r3?.toggleCollide(),
   });
   const SHOP_ZONES = ['chai', 'tnt', 'foodstreet'];
   const stallZones = new Map();
@@ -888,6 +890,10 @@ export function mountLobby(root, opts = {}) {
     return stallZones.get(sh.id);
   }
   function setCoins(n) { S.wallet = n || 0; $('[data-score]').textContent = S.wallet; }
+  const muteBtn = root.querySelector('[data-act="mute"]');
+  const muteIco = root.querySelector('[data-mute-ico]');
+  function syncMuteBtn() { const on = !!r3?.muted; if (muteBtn) muteBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); if (muteIco) muteIco.innerHTML = on ? '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M22 9l-6 6"/><path d="M16 9l6 6"/>' : '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>'; }
+  muteBtn?.addEventListener('click', () => { r3?.toggleMute?.(); syncMuteBtn(); });
   const buffLeft = (k) => Math.max(0, ((S.buffs?.[k] || 0) - busNow()) / 1000);
   const priceOf = (i) => Math.max(1, Math.ceil(i.price * (S.st?.priceMul || 1)));
   function shopHtml(zone) {
@@ -1456,9 +1462,9 @@ export function mountLobby(root, opts = {}) {
     const stepEl = loader.querySelector('.lb-loader-step'), barEl = loader.querySelector('i'), pctEl = loader.querySelector('.lb-loader-pct');
     const onProgress = (p, label) => { barEl.style.width = Math.round(p * 100) + '%'; pctEl.textContent = Math.round(p * 100) + '%'; stepEl.textContent = label; };
     const closeLoader = () => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); };
-    import('../lobby3d/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, quality, forced: Object.assign(forced3, { chase: forceChase, ghost: qs.has('ghost') || !!S.st?.ghosts, work: qs.get('work') || S.st?.work || null, collide: qs.has('collide') }) }))
+    import('../world/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, quality, forced: Object.assign(forced3, { chase: forceChase, ghost: qs.has('ghost') || !!S.st?.ghosts, work: qs.get('work') || S.st?.work || null, collide: qs.has('collide') }) }))
             .then((r) => {
-        r3 = r; if (qs.has('debug')) window.__lobby = { r3, S, ROOM }; root.classList.add('lb-3d'); resize();
+        r3 = r; try { syncMuteBtn(); } catch {} if (qs.has('debug')) window.__lobby = { r3, S, ROOM }; root.classList.add('lb-3d'); resize();
         // on a touch screen there is no right-drag: two small buttons turn the camera
         if (window.matchMedia?.('(pointer: coarse)').matches) {
           const cam = document.createElement('div'); cam.className = 'lb-cam';

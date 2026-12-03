@@ -4,10 +4,10 @@
 //
 //   node scripts/blueprint.mjs            prints every overlap
 //
-// Keep the boxes in step with the 3D buildings in src/lobby3d/buildings.js. If you move or add something, run the test.
+// Keep the boxes in step with the 3D buildings in src/game/world/buildings.js. If you move or add something, run the test.
 
-import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
-import { lampPositions } from './lamps.js';
+import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from '../core/room-core.js';
+import { lampPositions } from '../core/lamps.js';
 
 const ROAD_HALF = 36;
 

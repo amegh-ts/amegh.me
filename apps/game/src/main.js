@@ -1,4 +1,4 @@
-import { mountLobby } from "./lobby/lobby-client.js";
+import { mountLobby } from "./game/client/lobby-client.js";
 
 const SITE = "https://amegh.me";
 
