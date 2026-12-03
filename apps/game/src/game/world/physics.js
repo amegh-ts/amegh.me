@@ -1,6 +1,6 @@
 // physics.js: a small Rapier physics world beside the game. The game's movement rules stay in room-core (the server checks them);
 // this layer is client-side play: a football you can kick, traffic cones, crates and coconuts you can knock about. People are
-// kinematic bodies that push them; the ground is a heightfield made from the same terrain as the picture.
+// kinematic bodies that push them; the ground is a heightfield, around the plaza, made from the same terrain as the picture.
 import * as THREE from 'three';
 import { K, mat, textTexture } from './util.js';
 
@@ -33,16 +33,18 @@ export function build(ctx) {
   async function init() {
     const mod = await import('@dimforge/rapier3d-compat'); R = mod.default || mod; await R.init();
     world = new R.World({ x: 0, y: -24, z: 0 });
-    // ground: a heightfield over the whole map from the same height function as the picture (40 px cells)
-    const cell = 40, nc = Math.floor(D.WORLD.w / cell) + 1, nr = Math.floor(D.WORLD.h / cell) + 1, hs = new Float32Array(nc * nr);
-    for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++) hs[i * nr + j] = ctx.terrain.heightAt(i * cell, j * cell);
-    const gb = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(D.WORLD.w * K / 2, 0, D.WORLD.h * K / 2));
+    // ground: a heightfield over the play area around the plaza (40 px cells), from the same height function as the picture. The map is
+    // far bigger than anything the toys reach, so only this window has a physics floor.
+    const cell = 40, span = 4800, ox = Math.max(0, Math.round((D.SPAWN.x - span / 2) / cell) * cell), oy = Math.max(0, Math.round((D.SPAWN.y - span / 2) / cell) * cell);
+    const nc = Math.floor(span / cell) + 1, nr = nc, hs = new Float32Array(nc * nr);
+    for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++) hs[i * nr + j] = ctx.terrain.heightAt(ox + i * cell, oy + j * cell);
+    const gb = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation((ox + (nc - 1) * cell / 2) * K, 0, (oy + (nr - 1) * cell / 2) * K));
     world.createCollider(R.ColliderDesc.heightfield(nr - 1, nc - 1, hs, { x: (nc - 1) * cell * K, y: 1, z: (nr - 1) * cell * K }).setFriction(0.9), gb);
     // toys: a football on the beach pitch, cones and crates at the plaza and the market, coconuts under the palms
     const P = D.PITCH; addToy('ball', P.x + P.w / 2, P.y + P.h / 2);
     for (let k = 0; k < 8; k++) addToy('cone', D.SPAWN.x - 230 + k * 18, D.SPAWN.y + 260);
     for (let k = 0; k < 5; k++) addToy('crate', D.SPAWN.x + 300 + (k % 3) * 20, D.SPAWN.y + 250 + Math.floor(k / 3) * 22);
-    for (const t of D.TREES.filter((q) => q.kind === 'palm').slice(0, 12)) addToy('coconut', t.x + 30, t.y + 20);
+    for (const t of D.treesNear(D.SPAWN.x - 1200, D.SPAWN.y - 900, D.SPAWN.x + 1200, D.SPAWN.y + 900).filter((q) => q.kind === 'palm').slice(0, 12)) addToy('coconut', t.x + 30, t.y + 20);
     ready = true;
   }
   const readyP = init().catch((e) => console.warn('[lobby3d] physics unavailable:', e));

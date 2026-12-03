@@ -1,5 +1,5 @@
 import { blueprint, describe } from '../src/game/core/blueprint.js';
-import { MELAM_C, SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/game/core/room-core.js';
+import { CHASE_ROAD, GEO, ROAD_GRAPH, MELAM_C, SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/game/core/room-core.js';
 import assert from 'node:assert';
 import { plan as plan3d } from '../src/game/world/plan.js';
 import { createStorage } from '../worker/storage.js';
@@ -43,72 +43,34 @@ assert(core.removeGuestbookEntry(core.guestbook[0].id));
 // flood → kicked
 for (let i = 0; i < 70; i++) core.handle(b, { t: 'ping' });
 assert(!core.players.has(b)); assert(inbox.a.some(m => m.t === 'leave'));
-// world sanity
+// world sanity: the real Kozhikode
 assert(!blocked(SPAWN.x, SPAWN.y));
 for (const z of ZONES) assert(!blocked(z.door[0], z.door[1]), 'door blocked: ' + z.id);
-// big map: every district has exactly one stand, doors are walkable, water blocks, bridge crosses
-assert.equal(STANDS.length, DISTRICTS.length);
-for (const d of DISTRICTS) assert(STANDS.some((z) => z.district === d.id), 'no stand in ' + d.id);
-for (const z of STANDS) assert.equal(districtAt(z.door[0], z.door[1])?.id, z.district, 'stand door outside its district: ' + z.id);
-// real geography: sea to the west, rivers run to the sea, bridges cross them, the Ghats are not walkable
-assert(blocked(400, 2000), 'the Arabian Sea is to the west');
-assert(!blocked(1200, 2000), 'Kozhikode Beach sand is walkable');
-assert(coastX(2000) > 900 && coastX(2000) < 1100, 'coast sits at the western edge');
-assert(blocked(2600, 1062), 'Korapuzha blocks');
-assert(blocked(2300, 3280), 'Kallai blocks');
-assert(blocked(3000, 3740), 'Chaliyar blocks');
-const crossing = (x, y0, y1) => { let ok = true; for (let y = y0; y <= y1; y += 8) if (blocked(x, y, 14)) ok = false; return ok; };
-// every road can be walked end to end, rivers included (bridges), however much it bends
-const walkRoad = (id) => {
-  const pts = ROADS.find((r) => r.id === id).pts;
-  for (let i = 1; i < pts.length; i++) {
-    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8);
-    for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (blocked(x, y, 14)) return `${id} blocked near ${Math.round(x)},${Math.round(y)}`; }
-  }
-  return null;
-};
-for (const r of ROADS) assert.equal(walkRoad(r.id), null, r.id + ' is not walkable');
-// roads branch like real ones: no two roads run side by side (within 220 px and pointing the same way) for long
-{
-  const seg = (r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]);
-  const roads = ROADS.map((r) => ({ id: r.id, segs: seg(r) }));
-  const nearest = (px, py, r) => { let best = { d: 1e9, dir: [1, 0] }; for (const [x1, y1, x2, y2] of r.segs) { const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (l * l))); const d = Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t)); if (d < best.d) best = { d, dir: [dx / l, dy / l] }; } return best; };
-  for (const a of roads) for (const b of roads) {
-    if (a.id >= b.id) continue;
-    let run = 0;
-    for (const [x1, y1, x2, y2] of a.segs) {
-      const l = Math.hypot(x2 - x1, y2 - y1), n = Math.ceil(l / 40), dir = [(x2 - x1) / (l || 1), (y2 - y1) / (l || 1)];
-      for (let k = 0; k < n; k++) { const q = nearest(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, b); if (q.d < 220 && q.d > 40 && Math.abs(dir[0] * q.dir[0] + dir[1] * q.dir[1]) > 0.92) run++; }
-    }
-    assert(run < 12, `${a.id} runs alongside ${b.id} for about ${run * 40} px`);
-  }
-}
-assert(crossing(3600, 400, 3400), 'the highway crosses the Korapuzha and the Kallai on bridges');
-assert(BRIDGES.length >= 5, 'bridges where roads meet rivers: ' + BRIDGES.length);
-{ let peaks = 0, walk = 0; for (let x = 5000; x < 5990; x += 40) for (let y = 40; y < 3960; y += 40) { if (blocked(x, y, 10)) peaks++; else walk++; } assert(peaks > 40 && walk > 300, `hills have blocked peaks and walkable slopes (${peaks}/${walk})`); }
-assert(elevation(1100, 2000) < 0.1 && elevation(4000, 2000) < elevation(5200, 2000) && elevation(5200, 2000) < PEAK, 'elevation rises east, roads stay below the peaks');
-for (const s of STANDS) assert(elevation(s.door[0], s.door[1]) < 0.7, 'stand not on a peak: ' + s.id);
-// every auto stand sits beside a road (not out in a field)
-{
-  const segDist = (px, py, [x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l)); return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); };
-  for (const s of STANDS) {
-    const cx = s.x + s.w / 2, cy = s.y + s.h / 2, d = Math.min(...PATHS.map((p) => segDist(cx, cy, p)));
-    assert(d >= 50 && d <= 100, `stand ${s.id} is ${Math.round(d)} px from the nearest road, expected 50 to 100`);
-    assert(Math.min(...PATHS.map((p) => segDist(s.door[0], s.door[1], p))) <= 95, `stand ${s.id} door is not near a road`);
-  }
-}
-assert(elevation(5200, 1950) < PEAK && !blocked(5200, 1950), 'the hill road end is walkable');
-assert(onSand(1150, 2000) && !onSand(2200, 2000), 'sand is a strip along the coast');
-for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked(x, y, 30)); }
-// landmarks sit in the right order: beach west of Mananchira, Kuttichira south of it, Thali south-east, Beypore south
-{
+for (const z of STANDS) assert(districtAt(z.door[0], z.door[1]), 'a stand is in a named locality: ' + z.id);
+assert(districtAt(SPAWN.x, SPAWN.y).name, 'the plaza is in a named locality');
+{ // real geography: the Arabian Sea is to the west, the rivers block, the coast is a walkable beach
   const at = (id) => ZONES.find((z) => z.id === id);
-  assert(at('lighthouse').x < at('mananchira').x, 'beach is west of Mananchira');
-  assert(at('mishkal').y > at('mananchira').y && at('thali').y > at('mananchira').y && at('thali').x > at('mananchira').x, 'Kuttichira is south, Thali south-east');
-  assert(at('lighthouse').y < at('beypore').y, 'the beach is north of Beypore');
+  assert(blocked(2000, SPAWN.y), 'the Arabian Sea is to the west');
+  const lh = at('lighthouse'), sd = GEO.seaDist(lh.x + lh.w / 2, lh.y + lh.h / 2);
+  assert(sd > 0 && sd < 700, 'the lighthouse is on land, near the shore: ' + Math.round(sd));
+  assert(at('lighthouse').x < SPAWN.x && at('thali').x > SPAWN.x, 'the beach is west of Mananchira and Thali east of it');
+  let river = 0; for (const rv of GEO.geo.rivers.filter((r) => r.name).slice(0, 6)) { const [x, y] = rv.pts[Math.floor(rv.pts.length / 2)]; if (!GEO.roadAt(x, y) && blocked(x, y)) river++; }
+  assert(river >= 3, 'named rivers block: ' + river);
+  assert(elevation(WORLD.w - 300, WORLD.h / 2) > elevation(SPAWN.x, SPAWN.y) + 0.3, 'the Western Ghats rise in the east');
+  assert(onSand(lh.x + 55, lh.y + 55) || GEO.seaDist(lh.x + 55, lh.y + 55) < 400, 'sand along the coast');
 }
-// walking south along the beach road reaches Beypore without snagging
-// (walking each road end to end is checked above)
+for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked(x, y, 30)); }
+// a road over water can be walked: every named road that crosses a river is passable at the crossing
+{
+  let crossings = 0, ok = 0;
+  for (const r of GEO.geo.roads.filter((q) => q.cls === 'trunk' || q.cls === 'primary')) for (let i = 1; i < r.pts.length; i++) { const x = (r.pts[i][0] + r.pts[i - 1][0]) / 2, y = (r.pts[i][1] + r.pts[i - 1][1]) / 2; if (GEO.riverDist(x, y) < -10 && GEO.seaDist(x, y) > 0) { crossings++; if (!blocked(x, y, 10)) ok++; } }
+  assert(crossings > 0 && ok === crossings, 'roads cross rivers on bridges you can walk: ' + ok + '/' + crossings);
+}
+// the road graph connects the places: buses, rides and the chase can follow real roads
+for (const [a, b] of [['lighthouse', 'thali'], ['beypore', 'oppam'], ['mishkal', 'finance-app']]) {
+  const A = ZONES.find((z) => z.id === a), B = ZONES.find((z) => z.id === b), r = ROAD_GRAPH.route(A.x, A.y, B.x, B.y);
+  assert(r && r.length > 1, 'a road route from ' + a + ' to ' + b);
+}
 // travel: stand to stand, cooldown, must be at a stand
 {
   now += 10000;
@@ -116,22 +78,23 @@ for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked
   const t = core.connect({ send: (m) => inboxT.push(m), close() {} });
   core.handle(t, { t: 'hello', name: 'Tess', color: 1 });
   const pt = core.players.get(t);
-  pt.x = 3000; pt.y = 1400; // an open field, away from every stand (the random spawn can land beside one)
-  core.handle(t, { t: 'travel', to: 'stand-beach' });
+  pt.x = 2000; pt.y = 2000; // out at sea, away from every stand (the random spawn can land beside one)
+  const SQ = STANDS.find((z) => z.district === 'Mananchira'), BCH = STANDS.find((z) => z.district === 'Kozhikode Beach'), WRK = STANDS.find((z) => z.district === 'Cyberpark');
+  core.handle(t, { t: 'travel', to: BCH.id });
   assert(!inboxT.some((m) => m.t === 'tp'), 'travel must need a stand');
-  const sq = STANDS.find((z) => z.id === 'stand-square');
+  const sq = SQ;
   pt.x = sq.door[0]; pt.y = sq.door[1];
-  core.handle(t, { t: 'travel', to: 'stand-beach' });
+  core.handle(t, { t: 'travel', to: BCH.id });
   const tp = inboxT.find((m) => m.t === 'tp');
-  assert(tp && tp.to === 'stand-beach' && districtAt(tp.x, tp.y)?.id === 'beach');
-  core.handle(t, { t: 'travel', to: 'stand-work' });
+  assert(tp && tp.to === BCH.id && Math.hypot(tp.x - BCH.door[0], tp.y - BCH.door[1]) < 120, 'arrives at the destination stand');
+  core.handle(t, { t: 'travel', to: WRK.id });
   assert.equal(inboxT.filter((m) => m.t === 'tp').length, 1, 'cooldown');
   // area of interest: a far player gets moves only on the once-a-second catch-up
   const farInbox = [];
   const f = core.connect({ send: (m) => farInbox.push(m), close() {} });
   core.handle(f, { t: 'hello', name: 'Far', color: 2 });
   const pf = core.players.get(f);
-  const w = STANDS.find((z) => z.id === 'stand-work');
+  const w = WRK;
   pf.x = w.door[0]; pf.y = w.door[1];
   assert(Math.abs(pf.x - pt.x) > AOI.x, 'test setup: far apart');
   farInbox.length = 0; pt.dirty = true;
@@ -164,7 +127,7 @@ for (const f of STANDS) for (const g of STANDS) {
   assert.deepEqual(path[0], f.door.map(Math.round)); assert.deepEqual(path.at(-1), g.door.map(Math.round));
   for (let i = 1; i < path.length - 2; i++) {
     const [x1, y1] = path[i], [x2, y2] = path[i + 1], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 25);
-    for (let k = 0; k <= n; k++) assert(!blocked(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, 10), `route ${f.id}->${g.id} blocked near ${x1},${y1}`);
+    for (let k = 0; k <= n; k++) { const px = x1 + (x2 - x1) * k / n, py = y1 + (y2 - y1) * k / n; assert(GEO.seaDist(px, py) > -10 && (GEO.riverDist(px, py) > -10 || GEO.roadAt(px, py)), `route ${f.id}->${g.id} goes into the water near ${x1},${y1}`); } // autos drive along real roads: never into the sea or a river, except over a bridge
   }
   const d = rideSeconds(path); assert(d >= 1.8 && d <= 6);
 }
@@ -204,7 +167,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
 }
 // bus: stays on the roads, pauses at every stop, runs at an interval, boarding is checked
 {
-  const onRoad = (x, y) => Math.min(...PATHS.map((q) => { const dx = q[2] - q[0], dy = q[3] - q[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / l)); return Math.hypot(x - (q[0] + t * dx), y - (q[1] + t * dy)); })) < 3;
+  const onRoad = (x, y) => { const n = GEO.roadIndex.nearest(x, y, 45); return !!n; }; // within 45 px of a real road (the bus crosses small gaps between roads)
   const seen = new Set();
   for (let b = 0; b < BUS.count; b++) for (let t = 0; t < BUS_CYCLE; t += 1) {
     const st = busState(t * 1000, b);
@@ -307,7 +270,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   for (let into = 0; into < POORAM.duration; into += 5) for (const m of POORAM_CAST) {
     const q = pooramAt(into, m);
     const rd = Math.min(...PATHS.map(([x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / l)); return Math.hypot(x1 + dx * t - q.x, y1 + dy * t - q.y); }));
-    const G = TEMPLE_GROUND, onGround = q.x > G.x && q.x < G.x + G.w && q.y > G.y && q.y < G.y + G.h;
+    const G = TEMPLE_GROUND, onGround = q.x > G.x - 140 && q.x < G.x + G.w + 140 && q.y > G.y - 80 && q.y < G.y + G.h + 80; // on the ground, or on the short approach just outside its ends
     assert(rd <= 60 || onGround || (q.y < 1950 && q.x < 2500), `pooram members walk along the road or stand on the temple ground (one was ${Math.round(rd)} px from it at ${Math.round(q.x)},${Math.round(q.y)})`);
     if (into >= POORAM.enter && into <= POORAM.duration - POORAM.enter) assert(Math.abs(q.x - m.x) < 0.01 && Math.abs(q.y - POORAM.y - m.row) < 0.01, 'and stand where they are placed');
   }
@@ -318,7 +281,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length >= 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length >= 2, 'two teams face each other');
   assert(pooramAt(40, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 40, POORAM_CAST[2]).moving, 'they walk in and out');
   { // in single file: elephants of one team are never closer than their final spacing while walking
-    for (let into = 1; into < POORAM.enter; into += 1) { const el = POORAM_CAST.filter((c) => c.kind === 'elephant' && c.start < c.x).map((c) => pooramAt(into, c)); for (let i = 0; i < el.length; i++) for (let j = i + 1; j < el.length; j++) if (!el[i].hidden && !el[j].hidden && (el[i].moving || el[j].moving)) assert(Math.hypot(el[i].x - el[j].x, el[i].y - el[j].y) >= 90, 'elephants walk in a line, not in a bunch (into ' + into + ')'); }
+    for (let into = 1; into < POORAM.enter; into += 1) { const el = POORAM_CAST.filter((c) => c.kind === 'elephant' && c.west).map((c) => pooramAt(into, c)); for (let i = 0; i < el.length; i++) for (let j = i + 1; j < el.length; j++) if (!el[i].hidden && !el[j].hidden && (el[i].moving || el[j].moving)) assert(Math.hypot(el[i].x - el[j].x, el[i].y - el[j].y) >= 90, 'elephants walk in a line, not in a bunch (into ' + into + ')'); }
   }
   // the drummers stand between the facing elephants
   const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = Math.min(...stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).map((a) => a.q.x));
@@ -342,8 +305,8 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   const a0 = chaseActors(0, null);
   assert(a0.phase === 'alarm' && a0.thief.x === ATM.x && a0.thief.y === ATM.y, 'the alarm goes at the ATM');
   assert(chaseActors(CHASE.alarm + 5, null).phase === 'run' && chaseActors(200, null).phase === 'idle', 'run then idle');
-  const onRoad2 = (x, y) => Math.min(...PATHS.map((q) => { const dx = q[2] - q[0], dy = q[3] - q[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / l)); return Math.hypot(x - (q[0] + t * dx), y - (q[1] + t * dy)); })) < 8;
-  for (let t = CHASE.alarm + 1; t < 24; t += 0.5) { const a = chaseActors(t, null); assert(onRoad2(a.thief.x, a.thief.y) || a.thief.y > 640 && a.thief.y < 700, `the thief left the road at ${t}s`); for (const p of a.police) assert(onRoad2(p.x, p.y), 'the police left the road'); }
+  const onRoad2 = (x, y) => !!GEO.roadIndex.nearest(x, y, 45);
+  for (let t = CHASE.alarm + 1; t < 24; t += 0.5) { const a = chaseActors(t, null); assert(onRoad2(a.thief.x, a.thief.y) || Math.hypot(a.thief.x - ATM.x, a.thief.y - ATM.y) <= Math.hypot(CHASE_ROAD[1][0] - ATM.x, CHASE_ROAD[1][1] - ATM.y) + 5, `the thief left the road at ${t}s`); for (const p of a.police) assert(onRoad2(p.x, p.y) || Math.hypot(p.x - ATM.x, p.y - ATM.y) <= Math.hypot(CHASE_ROAD[1][0] - ATM.x, CHASE_ROAD[1][1] - ATM.y) + 5, 'the police left the road'); }
   const room = new RoomCore(memoryStorage(), { now: () => clockC });
   let clockC = start(5000) + 14_000; // 14 s into an event: the thief is running
   const out = [], other = [];

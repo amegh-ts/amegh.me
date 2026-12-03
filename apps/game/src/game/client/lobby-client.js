@@ -7,7 +7,7 @@
 import { createAdmin } from './admin-ui.js';
 import * as ROOM from '../core/room-core.js';
 import {
-  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, TREES, WATER, RIVERS, PITCH, coastX, elevation, PLAZA_R, PATHS, DISTRICTS, VIEWPOINT, PADDY,
+  WORLD, SPAWN, PLAYER_R, COIN_R, SPEED, COLORS, SKINS, HAIR_STYLES, HAIR_COLORS, EMOTES, ZONES, STANDS, WATER, PITCH, PLAZA_R, DISTRICTS, VIEWPOINT,
   moveWithCollision, randomWalkable, zoneAt, districtAt, BUS, BUS_STOPS, busState, busSchedule, busArrival, busStopNear, activeRoadworks, GRAVEYARD, GRAVES, ghostsAt, hash01, BUFFS, SHOPS, shopAt, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, RoomCore,
 } from '../core/room-core.js';
 import { istHour, partOfDay, weatherLabel, skyAt, darkness } from '../core/sky.js';
@@ -448,7 +448,7 @@ function makeRide(path, dur, label) {
 
 
 // Fog of war: 100px cells, remembered between visits.
-const FOG = { cell: 100, cols: WORLD.w / 100, rows: WORLD.h / 100, key: 'amegh-lobby-explored-v2' };
+const FOG = { cell: 150, cols: Math.ceil(WORLD.w / 150), rows: Math.ceil(WORLD.h / 150), key: 'amegh-lobby-explored-v3' };
 function loadExplored() {
   try {
     const raw = localStorage.getItem(FOG.key);
@@ -1154,7 +1154,7 @@ export function mountLobby(root, opts = {}) {
   const cellAt = (x, y) => Math.floor(x / FOG.cell) + Math.floor(y / FOG.cell) * FOG.cols;
   function isExplored(x, y) { return S.explored[cellAt(x, y)] === 1; }
   function reveal(x, y) {
-    const R = 5, cx = Math.floor(x / FOG.cell), cy = Math.floor(y / FOG.cell);
+    const R = 4, cx = Math.floor(x / FOG.cell), cy = Math.floor(y / FOG.cell);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       if (i * i + j * j > R * R) continue;
       const gx = cx + i, gy = cy + j;
@@ -1248,7 +1248,7 @@ export function mountLobby(root, opts = {}) {
       me.moving = false;
       if (len > 0 && !S.panel && !(me.hitUntil > performance.now())) {
         vx /= len; vy /= len;
-        const step = SPEED * dt * (1 - 0.4 * elevation(me.x, me.y)) * (buffLeft('speed') > 0 ? BUFFS.speed.mul : 1);
+        const step = SPEED * dt * (1 - 0.4 * ROOM.GEO.elevation(me.x, me.y)) * (buffLeft('speed') > 0 ? BUFFS.speed.mul : 1);
         const [nx, ny] = moveWithCollision(me.x, me.y, vx * step, vy * step);
         if (nx !== me.x || ny !== me.y) me.moving = true;
         else if (S.target && !S.pointerDown) S.target = null;
@@ -1385,31 +1385,32 @@ export function mountLobby(root, opts = {}) {
 
 
 
-  let miniBase = null;
+  let miniBase = null; const elevation = (x, y) => ROOM.GEO.elevation(x, y);
   function buildMiniBase(W, H) {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const sx = W / WORLD.w, sy = H / WORLD.h;
-    // land coloured by elevation, with a little hillshade
-    const img = g.createImageData(W, H), d = img.data;
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      const wx = (i + 0.5) / sx, wy = (j + 0.5) / sy, e = elevation(wx, wy);
-      const lit = (elevation(wx - 40, wy - 40) - elevation(wx + 40, wy + 40)) * 3;
+    // the real land, sea and rivers, sampled on a coarse grid (the map is huge) and scaled up: land shaded by height, with a little hillshade
+    const SW = Math.min(W, 320), SH = Math.round(SW * H / W), c0 = document.createElement('canvas'); c0.width = SW; c0.height = SH;
+    const g0 = c0.getContext('2d'), img = g0.createImageData(SW, SH), d = img.data, G = ROOM.GEO, kx = WORLD.w / SW, ky = WORLD.h / SH;
+    for (let j = 0; j < SH; j++) for (let i = 0; i < SW; i++) {
+      const wx = (i + 0.5) * kx, wy = (j + 0.5) * ky, e = elevation(wx, wy), o = (j * SW + i) * 4;
       let r, gg, b;
-      if (wx < coastX(wy)) { r = 24; gg = 92; b = 140; }
-      else if (e < 0.1) { r = 96; gg = 150; b = 70; }
-      else if (e < 0.5) { const q = (e - 0.1) / 0.4; r = 96 - q * 52; gg = 150 - q * 62; b = 70 - q * 24; }
-      else { const q = Math.min(1, (e - 0.5) / 0.4); r = 44 + q * 100; gg = 88 + q * 52; b = 46 + q * 80; }
-      const o = (j * W + i) * 4;
-      d[o] = Math.max(0, Math.min(255, r + lit * 60)); d[o + 1] = Math.max(0, Math.min(255, gg + lit * 60)); d[o + 2] = Math.max(0, Math.min(255, b + lit * 60)); d[o + 3] = 255;
+      if (G.seaDist(wx, wy) < 0) { r = 24; gg = 92; b = 140; }
+      else if (G.riverDist(wx, wy) < 0) { r = 43; gg = 127; b = 142; }
+      else {
+        const lit = (elevation(wx - 120, wy - 120) - elevation(wx + 120, wy + 120)) * 3;
+        if (e < 0.1) { r = 96; gg = 150; b = 70; } else if (e < 0.5) { const q = (e - 0.1) / 0.4; r = 96 - q * 52; gg = 150 - q * 62; b = 70 - q * 24; } else { const q = Math.min(1, (e - 0.5) / 0.4); r = 44 + q * 100; gg = 88 + q * 52; b = 46 + q * 80; }
+        r += lit * 60; gg += lit * 60; b += lit * 60;
+      }
+      d[o] = Math.max(0, Math.min(255, r)); d[o + 1] = Math.max(0, Math.min(255, gg)); d[o + 2] = Math.max(0, Math.min(255, b)); d[o + 3] = 255;
     }
-    g.putImageData(img, 0, 0);
-    g.fillStyle = '#6aa844';
-    for (const p of PADDY) g.fillRect(p.x * sx, p.y * sy, p.w * sx, p.h * sy);
-    g.strokeStyle = '#2b7f8e'; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const rv of RIVERS) { g.lineWidth = Math.max(2, rv.w * sx * 1.6); g.beginPath(); rv.pts.forEach(([x, y], i) => (i ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy))); g.stroke(); }
-    g.strokeStyle = '#d8c08b'; g.lineWidth = 3;
-    for (const [x1, y1, x2, y2] of PATHS) { g.beginPath(); g.moveTo(x1 * sx, y1 * sy); g.lineTo(x2 * sx, y2 * sy); g.stroke(); }
+    g0.putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c0, 0, 0, W, H);
+    g.strokeStyle = '#d8c08b'; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const r of ROOM.ROADS) {
+      if (!['motorway', 'trunk', 'primary', 'secondary'].includes(r.cls)) continue;
+      g.lineWidth = r.cls === 'secondary' ? 1.2 : 2.2; g.beginPath(); r.pts.forEach(([x, y], i) => (i ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy))); g.stroke();
+    }
     g.fillStyle = '#2b8a9a';
     for (const w of WATER) rr(g, w.x * sx, w.y * sy, Math.max(4, w.w * sx), Math.max(3, w.h * sy), 2), g.fill();
     g.fillStyle = '#eadbb5'; g.beginPath(); g.arc(SPAWN.x * sx, SPAWN.y * sy, PLAZA_R * sx, 0, 7); g.fill();

@@ -1,6 +1,6 @@
 // geo-stream.js: the real map, loaded in chunks as you move, the way a big open-world game does it. The map is cut into square chunks; the
 // ones near the camera are built (a few per frame, so there is no stutter), the ones far behind are thrown away. A chunk holds its piece
-// of ground, its roads (painted into a texture), its water and its trees. The sea far out is one big plane that follows the camera.
+// of ground, its roads (painted into a texture), and its water (trees are drawn by nature.js from the same per-square tree function collision uses). The sea far out is one big plane that follows the camera.
 import * as THREE from 'three';
 import { K } from './util.js';
 import { createWaterMaterial } from './water.js';
@@ -8,7 +8,6 @@ import { createWaterMaterial } from './water.js';
 const CHUNK = 600;     // px per chunk side (600 px = 60 units = 900 m)
 const STEP = 25;       // px between ground vertices
 const ROAD_COL = { motorway: ['#a8956b', '#d9c79c'], trunk: ['#a8956b', '#d9c79c'], primary: ['#b09c70', '#dccb9f'], secondary: ['#b9a578', '#d5c196'], tertiary: ['#c2b088', '#d0bd96'] };
-const hash2 = (x, y, k = 0) => { let h = (Math.imul(x | 0, 0x9e3779b1) ^ Math.imul(y | 0, 0x85ebca6b) ^ Math.imul(k | 0, 0xc2b2ae35)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; };
 const C = (h) => new THREE.Color(h);
 const cGrass = C('#6f9a4a'), cGrass2 = C('#5c8a3e'), cSand = C('#e6d3a3'), cWet = C('#bfae84'), cForest = C('#3f6b34'), cRock = C('#8a8478'), cMud = C('#6d8a8c');
 
@@ -18,9 +17,6 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
   const group = new THREE.Group(); scene.add(group);
   const water = createWaterMaterial();
   const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  const treeGeo = { trunk: new THREE.CylinderGeometry(0.4, 0.6, 4, 6), crown: new THREE.IcosahedronGeometry(2.6, 1), palm: new THREE.ConeGeometry(2.4, 5, 5) };
-  const treeMat = { trunk: new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 1 }), crown: new THREE.MeshStandardMaterial({ color: '#3d7a35', roughness: 1, flatShading: true }) };
-  treeGeo.trunk.translate(0, 2, 0);
 
   // the far sea: one plane that follows the camera, with the same water
   const seaGeo = new THREE.PlaneGeometry(6000, 6000, 1, 1); seaGeo.rotateX(-Math.PI / 2);
@@ -67,24 +63,11 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
       rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); rg.deleteAttribute('color');
       const rm = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); rm.userData.tex = tex; g.add(rm);
     }
-    // trees: scattered from a fixed seed on dry land clear of roads, water and steep ground
-    const trees = [];
-    for (let k = 0; k < 40; k++) {
-      const x = x0 + hash2(cx, cy, k * 3) * CHUNK, y = y0 + hash2(cx, cy, k * 3 + 1) * CHUNK, roll = hash2(cx, cy, k * 3 + 2);
-      if (G.waterDist(x, y) < 50) continue; const r = G.roadAt(x, y); if (r) continue; const rd = G.roadIndex.nearest(x, y, 70); if (rd && rd.d < rd.data.w / 2 + 28) continue;
-      const e = G.landH(x, y); if (e > 28 || roll > (e > 8 ? 0.9 : 0.55)) continue;
-      trees.push([x, y, 0.8 + hash2(cx, cy, k * 7) * 0.6, G.seaDist(x, y) < 700 ? 1 : 0]);
-    }
-    if (trees.length) {
-      const tr = new THREE.InstancedMesh(treeGeo.trunk, treeMat.trunk, trees.length), cr = new THREE.InstancedMesh(treeGeo.crown, treeMat.crown, trees.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-      trees.forEach(([x, y, s2], i) => { const h = G.heightAt(x, y); sc.set(s2, s2, s2); p.set(x * K, h, y * K); m4.compose(p, q, sc); tr.setMatrixAt(i, m4); p.set(x * K, h + 5.2 * s2, y * K); sc.set(s2 * 1.1, s2 * 0.85, s2 * 1.1); m4.compose(p, q, sc); cr.setMatrixAt(i, m4); });
-      tr.castShadow = cr.castShadow = true; g.add(tr, cr);
-    }
     group.add(g);
     return g;
   }
   function disposeChunk(g) {
-    g.traverse((o) => { if (o.isMesh) { if (o.material?.map) o.material.map.dispose(); if (o.geometry && o.geometry !== treeGeo.trunk && o.geometry !== treeGeo.crown) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose?.(); } });
+    g.traverse((o) => { if (o.isMesh) { if (o.material?.map) o.material.map.dispose(); if (o.geometry) o.geometry.dispose(); } });
     group.remove(g);
   }
 
@@ -92,7 +75,7 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
   return {
     group, water, loaded: () => loaded.size, queued: () => queue.length,
     // call once a frame with the camera's world position (px) and the wall clock
-    update(x, y, t) {
+    update(x, y, t, limit = perFrame) {
       focusX = x; focusY = y; water.uniforms.uTime.value = t; sea.position.x = x * K; sea.position.z = y * K;
       const ccx = Math.floor(x / CHUNK), ccy = Math.floor(y / CHUNK);
       // wanted chunks, nearest first
@@ -103,7 +86,7 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
       }
       want.sort((a, b) => a[2] - b[2]);
       let built = 0;
-      for (const [cx, cy] of want) { const k = cx + ',' + cy; if (!loaded.has(k)) { if (built >= perFrame) break; loaded.set(k, buildChunk(cx, cy)); built++; } }
+      for (const [cx, cy] of want) { const k = cx + ',' + cy; if (!loaded.has(k)) { if (built >= limit) break; loaded.set(k, buildChunk(cx, cy)); built++; } }
       // throw away chunks well behind
       for (const [k, g] of loaded) { const [cx, cy] = k.split(',').map(Number); if ((cx - ccx) ** 2 + (cy - ccy) ** 2 > (radius + 1.6) ** 2) { disposeChunk(g); loaded.delete(k); } }
     },

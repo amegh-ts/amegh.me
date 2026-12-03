@@ -18,13 +18,13 @@ src/
       room-core.js
       blueprint.js
       lamps.js
-      sky.js
+      sky.js geo-world.js road-graph.js reach.js world.js (geo.json, layout.json)
     client/              browser client/HUD/input/network
       lobby-client.js
       admin-ui.js
     world/               Three.js renderer/modules only
       index.js           renderer bootstrap + frame loop
-      terrain.js nature.js buildings.js characters.js vehicles.js events.js
+      terrain.js geo-stream.js water.js nature.js buildings.js characters.js vehicles.js events.js
       physics.js audio.js plan.js util.js CONTRACT.md
     assets/              asset manifest/loaders/catalog (future)
 worker/                  Cloudflare Worker + Durable Object
@@ -92,8 +92,9 @@ Light follows Kerala time (IST). Mornings are warm, noon is bright, evenings tur
 
 ## Roads, rivers and the map
 
-- **Roads** are bending polylines that branch off each other, not a grid (`ROADS` in `src/game/core/room-core.js`). Beach Road follows the coast, Mavoor Road runs east from the Beach Road junction through Mananchira and SM Street into the hills, the highway is the inland bypass, and the Elathur, temple, Project lane, Work street, Kuttichira and Beypore roads are spurs. A test fails if two roads run side by side.
-- **Rivers** vary in width and open into broad estuaries at the sea, with mangroves at the mouths (`riverWidth`). Bridges appear wherever a road crosses a river.
+- **The map is real.** Coast, rivers and roads come from OpenStreetMap (© OpenStreetMap contributors, ODbL), projected at 1.5 m per game px, so the world is about 23,000 x 23,600 px (35 km). `scripts/build-geo.mjs` fetches and simplifies the data into `src/game/core/geo.json` (anchor places in `scripts/anchors.json`); `scripts/build-layout.mjs` then places every building, stand and stall at its real latitude and longitude, moved to the nearest free spot, into `src/game/core/layout.json` so the Worker does no placement search. Re-run both only when the places change.
+- **Streaming:** the ground is cut into 600 px chunks (`src/game/world/geo-stream.js`). Chunks near the camera are built one per frame, far ones are dropped, and the sea beyond is one plane. Trees are a pure function of the map square (`treesNear` in `src/game/core/world.js`), used by both collision and drawing, so server and client agree.
+- **Roads** are the real OSM roads. Only motorway, trunk, primary and secondary roads block building placement. A road over water rides a walkable deck. The bus route, chase and auto rides follow a road graph (`src/game/core/road-graph.js`).
 - **Full map:** press **M** or click the minimap. It shows the terrain, roads, rivers, labelled places, bus stops, auto stands, the buses and people. Click a place to walk there.
 
 ## Saved progress (no password)
@@ -163,9 +164,9 @@ or add `?collide` to the page URL to draw the game's collision boxes in red over
 ## Editing content
 
 - Project text, links and chips: `DEFAULT_INFO` and `DEFAULT_ABOUT` at the top of `src/game/client/lobby-client.js`.
-- Map layout (buildings, roads, coast, rivers, elevation, paddy, stalls, districts): `ZONES`, `PATHS`, `COAST`, `RIVERS`, `HILLS`, `PADDY`, `STALLS` and `DISTRICTS` in `src/game/core/room-core.js`. Bridges are created automatically where a road crosses a river. Collision is derived from these (through a spatial grid), so the server stays in sync. Trees are generated from a fixed seed and thinned per district by `TREE_DENSITY`.
+- Map layout: real geography in `src/game/core/geo.json` (`createGeoWorld` in `geo-world.js`), places in `layout.json`; `ZONES`, `STALLS`, `DISTRICTS` and the rest are assembled in `src/game/core/world.js` and re-exported by `room-core.js`. Collision is derived from these, so the server stays in sync.
 - Avatar looks: `SKINS`, `HAIR_STYLES` and `HAIR_COLORS` in `src/game/core/room-core.js`; the 3D character is `makeHuman` in `src/game/world/characters.js`; `drawCharacter` in `src/game/client/lobby-client.js` draws the join-screen preview.
-- Trees and the sky: `src/game/world/nature.js` (palms, mangoes and bananas are built from code and instanced). Ground, sea, roads and bridges: `src/game/world/terrain.js`.
+- Trees and the sky: `src/game/world/nature.js` (palms, mangoes and bananas are built from code and instanced). Trees are drawn for a window around the camera. Ground, sea and roads: `src/game/world/terrain.js` and `geo-stream.js`.
 - 3D/audio assets: runtime files in `public/assets/{models,textures,audio}`; credits in `public/assets/CREDITS.md`; loader/catalog code in `src/game/assets/`.
 - Building art: one function per place in `src/game/world/buildings.js`; vehicles in `vehicles.js`; the pooram, chase, ghosts and road works in `events.js`.
 - Adding a landmark: add a zone with `kind: 'landmark'` in `src/game/core/room-core.js`, a builder for it in `src/game/world/buildings.js` and an entry in `LANDMARK_INFO` in `lobby-client.js`.

@@ -6,10 +6,12 @@
 //
 // Keep the boxes in step with the 3D buildings in src/game/world/buildings.js. If you move or add something, run the test.
 
-import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from '../core/room-core.js';
+import { ZONES, SIGNS, STALLS, ARCHES, WATER, ROADS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from '../core/room-core.js';
 import { lampPositions } from '../core/lamps.js';
 
-const ROAD_HALF = 36;
+const ROAD_HALF = 30; // a main road's half width and a little room
+// only the main roads keep places off them (a place may cover a minor lane)
+const PATHS = ROADS.filter((r) => ['motorway', 'trunk', 'primary', 'secondary'].includes(r.cls)).flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
 
 export function blueprint() {
   const items = [];

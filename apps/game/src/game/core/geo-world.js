@@ -4,10 +4,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // widths of the drawn roads and rivers, in game px (a road is wider than life so it reads from above)
-export const ROAD_W = { motorway: 70, trunk: 64, primary: 56, secondary: 46, tertiary: 34 };
+export const ROAD_W = { motorway: 48, trunk: 44, primary: 38, secondary: 32, tertiary: 26 };
 const RIVER_W = (r) => (r.kind === 'canal' ? 14 : r.name ? 64 : 34);
 
-class SegIndex { // a grid of segments for nearest-distance queries
+export class SegIndex { // a grid of segments for nearest-distance queries
   constructor(cell = 300) { this.cell = cell; this.segs = []; this.grid = new Map(); }
   add(ax, ay, bx, by, data) {
     const i = this.segs.length; this.segs.push([ax, ay, bx, by, data]);
@@ -34,7 +34,7 @@ export function createGeoWorld(geo) {
   const coast = new SegIndex(600), rivers = new SegIndex(300), roads = new SegIndex(300);
   for (const pts of geo.coast) for (let i = 1; i < pts.length; i++) coast.add(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], null);
   for (const r of geo.rivers) { const w = RIVER_W(r); for (let i = 1; i < r.pts.length; i++) rivers.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w, name: r.name }); }
-  for (const r of geo.roads) { const w = ROAD_W[r.cls] || 34; for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w, name: r.name, cls: r.cls, ref: r.ref }); }
+  for (const r of geo.roads) { const w = ROAD_W[r.cls] || 26; for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w, name: r.name, cls: r.cls, ref: r.ref }); }
 
   // The sea is to the right of a coastline way (OSM keeps the land on the left); far from any coast the nearest one still decides.
   // A coarse table of the coast's x for each y backs this up when no coastline is near.
@@ -65,5 +65,10 @@ export function createGeoWorld(geo) {
     }
     return 0.05 + (landH(x, y) - 0.05) * smooth(0, 70, wd);
   }
-  return { W, H, geo, seaDist, riverDist, waterDist, roadAt, heightAt, landH, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
+  // 0 at the shore to 1 on the highest hills (the old game's scale): used for walking speed and for what is too steep to walk
+  const elevation = (x, y) => clamp((landH(x, y) - 0.45) / 36, 0, 1);
+  const coastX = (y) => coastXAt(y);
+  const onSand = (x, y) => { const d = seaDist(x, y); return d > -4 && d < 150; };
+  const sandWidth = () => 150;
+  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, waterDist, roadAt, heightAt, landH, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
 }

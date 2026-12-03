@@ -47,23 +47,42 @@ function simplify(pts, tol) { // Douglas-Peucker
 }
 
 const bb = BBOX.join(',');
-const main = await overpass('main', `[out:json][timeout:120];(way["natural"="coastline"](${bb});way["waterway"~"^(river|canal)$"](${bb});way["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](${bb}););out geom;`);
+const main = await overpass('main', `[out:json][timeout:120];(way["natural"="coastline"](${bb});way["waterway"~"^(river|canal)$"](${bb});way["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](${bb}););out body geom;`);
+// a node that two or more ways share is a junction: keep it exactly, so roads stay connected after simplifying
+const uses = new Map(); for (const e of main.elements) for (const n of e.nodes || []) uses.set(n, (uses.get(n) || 0) + 1);
+function simplifyKeeping(pts, ids, tol) {
+  const keep = pts.map((_, i) => i === 0 || i === pts.length - 1 || (uses.get(ids[i]) || 0) > 1), out = [], outIds = [];
+  let a = 0;
+  for (let i = 1; i < pts.length; i++) if (keep[i]) { const seg = simplify(pts.slice(a, i + 1), tol); seg.forEach((p, k) => { if (k === 0 && out.length) return; out.push(p); outIds.push(null); }); outIds[outIds.length - 1] = ids[i]; if (a === 0) outIds[0] = ids[0]; a = i; }
+  return { pts: out, ids: outIds };
+}
 const roads = [], rivers = [], coast = [];
 for (const e of main.elements) {
-  const t = e.tags || {}, pts = simplify((e.geometry || []).map((p) => px(p.lat, p.lon)), 6);
+  const t = e.tags || {}, raw = (e.geometry || []).map((p) => px(p.lat, p.lon)), sk = simplifyKeeping(raw, e.nodes || [], 6), pts = sk.pts;
   if (pts.length < 2) continue;
   if (t.natural === 'coastline') coast.push(pts);
   else if (t.waterway) rivers.push({ name: t.name || null, kind: t.waterway, pts });
-  else roads.push({ name: t.name || null, ref: t.ref || null, cls: t.highway, bridge: !!t.bridge, pts });
+  else roads.push({ name: t.name || null, ref: t.ref || null, cls: t.highway, bridge: !!t.bridge, oneway: t.oneway === 'yes', pts, nodes: sk.ids });
 }
-// landmarks: exact positions of what the game already has, looked up by name inside the city
-const wanted = [
-  ['beach', 'Kozhikode Beach', null, [ORIGIN.lat, ORIGIN.lon]],
-  ['station', 'Kozhikode railway station', null, [11.24591, 75.78039]],
-  ['smstreet', 'S M Street', null, [11.25086, 75.78156]],
-  ['thali', 'Thali temple', null, [11.24771, 75.78722]],
-  ['elathur', 'Elathur', null, [11.34361, 75.73854]],
-];
-const out = { origin: ORIGIN, metresPerPx: METRES_PER_PX, bbox: BBOX, size: { w: px(south, east)[0], h: px(south, east)[1] }, coast, rivers, roads, landmarks: Object.fromEntries(wanted.map(([id, name, , ll]) => [id, { name, lat: ll[0], lon: ll[1], pos: px(ll[0], ll[1]) }])), attribution: '© OpenStreetMap contributors, ODbL' };
+// anchors: where the places the game needs really are (looked up by name in OpenStreetMap; see scripts/anchors.json), and every named locality
+const A = JSON.parse(readFileSync('scripts/anchors.json', 'utf8'));
+const first = (list, re) => (list || []).find((e) => e.lat && re.test(e.name || '')) || (list || [])[0];
+const at = (e, name) => ({ name, lat: e.lat, lon: e.lon, pos: px(e.lat, e.lon) });
+const landmarks = {
+  beach: at({ lat: ORIGIN.lat, lon: ORIGIN.lon }, 'Kozhikode Beach'),
+  station: at({ lat: 11.24591, lon: 75.78039 }, 'Kozhikode railway station'),
+  smstreet: at({ lat: 11.2499, lon: 75.7813 }, 'Mittayi Theruvu (S M Street)'),
+  thali: at({ lat: 11.24771, lon: 75.78722 }, 'Thali temple'),
+  mananchira: at(first(A.mananchira, /^Mananchira$/), 'Mananchira Square'),
+  lighthouse: at(A.lighthouse[0], 'Calicut Lighthouse'),
+  cyberpark: at(first(A.cyberpark, /UL CyberPark/i), 'UL CyberPark'),
+  beypore: at(A.beypore[0], 'Beypore'),
+  mishkal: at({ lat: 11.2485, lon: 75.7770 }, 'Mishkal Mosque (approximate)'),
+  church: at(first(A.churches, /Infant Jesus/i), 'Infant Jesus Church'),
+  cemetery: at(A.cemeteries[0], 'Cemetery'),
+  elathur: at({ lat: 11.34361, lon: 75.73854 }, 'Elathur'),
+};
+const places = A.places.filter((e) => e.name && e.lat > south && e.lat < north && e.lon > west && e.lon < east).map((e) => ({ name: e.name, kind: e.tags.place, pos: px(e.lat, e.lon) }));
+const out = { origin: ORIGIN, metresPerPx: METRES_PER_PX, bbox: BBOX, size: { w: px(south, east)[0], h: px(south, east)[1] }, coast, rivers, roads, landmarks, places, attribution: '© OpenStreetMap contributors, ODbL' };
 writeFileSync('src/game/core/geo.json', JSON.stringify(out));
 console.log('map', out.size.w, 'x', out.size.h, 'px at', METRES_PER_PX, 'm/px;', coast.length, 'coast ways,', rivers.length, 'rivers,', roads.length, 'roads,', roads.reduce((a, r) => a + r.pts.length, 0), 'road points');
