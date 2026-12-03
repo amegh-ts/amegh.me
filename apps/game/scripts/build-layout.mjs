@@ -3,25 +3,32 @@
 // game itself does no searching.   node scripts/build-layout.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createGeoWorld, SegIndex, ROAD_W } from '../src/game/core/geo-world.js';
+import { carveGround } from '../src/game/core/clear-ground.js';
 import { createRoadGraph } from '../src/game/core/road-graph.js';
 import { zoneBox } from '../src/game/core/reach.js';
 
-const geo = JSON.parse(readFileSync('src/game/core/geo.json', 'utf8')), G = createGeoWorld(geo), RG = createRoadGraph(geo), L = geo.landmarks;
+const geo = JSON.parse(readFileSync('src/game/core/geo.json', 'utf8')), G = createGeoWorld(geo), L = geo.landmarks;
+let RG = null; // the road graph, made once the pooram ground is placed (its lanes are cut away)
 const P = (k) => L[k].pos, placed = [];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---- free-spot search ----
 // only the main roads keep places off them: a place may cover a minor lane
 const MAJOR = new SegIndex(300); for (const r of geo.roads) if (['motorway', 'trunk', 'primary', 'secondary'].includes(r.cls)) for (let i = 1; i < r.pts.length; i++) MAJOR.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w: ROAD_W[r.cls] || 26 });
+// every road, however small: for ground that must be clear of all of them (the pooram ground)
+const ANY = new SegIndex(300); for (const r of geo.roads) for (let i = 1; i < r.pts.length; i++) ANY.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w: ROAD_W[r.cls] || 26 });
+function anyRoadNear(x, y, margin) { const n = ANY.nearest(x, y, 90); return n && n.d < n.data.w / 2 + margin; }
 function roadNear(x, y, margin) { const n = MAJOR.nearest(x, y, 90); return n && n.d < n.data.w / 2 + margin; }
 const GAP = 52;
-function boxFree(b, { allowRoad = false, margin = 12, wet = false, steep = 0.55, gap: gapOpt = 0 } = {}) {
+function boxFree(b, { allowRoad = false, margin = 12, wet = false, steep = 0.55, gap: gapOpt = 0, noRoad = false, endsNearRoad = 0 } = {}) {
   const xs = [], ys = []; for (let x = b.x - margin; x <= b.x + b.w + margin; x += 24) xs.push(x); xs.push(b.x + b.w + margin); for (let y = b.y - margin; y <= b.y + b.h + margin; y += 24) ys.push(y); ys.push(b.y + b.h + margin);
   for (const x of xs) for (const y of ys) {
     if (G.waterDist(x, y) < (wet ? -9999 : 30)) return false;
     if (!allowRoad && roadNear(x, y, 4)) return false;
+    if (noRoad && anyRoadNear(x, y, 10)) return false;
   }
   if (G.elevation(b.x + b.w / 2, b.y + b.h / 2) > steep) return false;
+  if (endsNearRoad) for (const ex of [b.x - 40, b.x + b.w + 40]) { const n = ANY.nearest(ex, b.y + b.h / 2, endsNearRoad + 40); if (!n || n.d > endsNearRoad) return false; } // both ends meet a road, so the teams walk in along it
   const gap = Math.max(margin, gapOpt); // small places keep a walkable gap between them (a player is 32 px wide)
   for (const o of placed) if (b.x < o.x + o.w + gap && b.x + b.w + gap > o.x && b.y < o.y + o.h + gap && b.y + b.h + gap > o.y) return false;
   return true;
@@ -48,7 +55,8 @@ const near = (k, w, h, o = {}) => place(k, P(k)[0], P(k)[1], w, h, { ...o, zone:
 
 // ---- landmarks ----
 const thali = near('thali', 300, 200); zone('thali', 'landmark', 'Thali Temple', '#d97706', thali, { door: [thali.x + 150, thali.y + 240] });
-const ground0 = place('temple-ground', thali.x + 150, thali.y + 200 + 84 + 93, 780, 186, { allowRoad: true, margin: 20 });
+const ground0 = place('temple-ground', thali.x + 150, thali.y + 200 + 84 + 93, 780, 186, { margin: 20, gap: GAP });
+RG = createRoadGraph(carveGround(geo, ground0));
 const mishkal = near('mishkal', 300, 150); zone('mishkal', 'landmark', 'Mishkal Mosque', '#0f766e', mishkal);
 const mtankFoot = place('mishkal-tank', mishkal.x + 150, mishkal.y + 150 + 110, 184, 120), mtank = { x: mtankFoot.x + 12, y: mtankFoot.y + 10, w: 160, h: 100 };
 const guest = place('guestbook', SPAWN.x, SPAWN.y - 330, 480, 74, { zone: { id: 'guestbook' }, gap: GAP }); zone('guestbook', 'guestbook', 'Guestbook', '#e11d48', guest);

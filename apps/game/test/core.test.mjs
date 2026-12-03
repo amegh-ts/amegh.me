@@ -271,7 +271,7 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   for (let into = 0; into < POORAM.duration; into += 5) for (const m of POORAM_CAST) {
     const q = pooramAt(into, m);
     const rd = Math.min(...PATHS.map(([x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / l)); return Math.hypot(x1 + dx * t - q.x, y1 + dy * t - q.y); }));
-    const G = TEMPLE_GROUND, onGround = q.x > G.x - 140 && q.x < G.x + G.w + 140 && q.y > G.y - 80 && q.y < G.y + G.h + 80; // on the ground, or on the short approach just outside its ends
+    const G = TEMPLE_GROUND, onGround = q.x > G.x - 260 && q.x < G.x + G.w + 260 && q.y > G.y - 120 && q.y < G.y + G.h + 120; // on the ground, or on the short approach over the open land just outside its ends
     assert(rd <= 60 || onGround || (q.y < 1950 && q.x < 2500), `pooram members walk along the road or stand on the temple ground (one was ${Math.round(rd)} px from it at ${Math.round(q.x)},${Math.round(q.y)})`);
     if (into >= POORAM.enter && into <= POORAM.duration - POORAM.enter) assert(Math.abs(q.x - m.x) < 0.01 && Math.abs(q.y - POORAM.y - m.row) < 0.01, 'and stand where they are placed');
   }

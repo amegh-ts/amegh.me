@@ -1,12 +1,14 @@
 // world.js: the real Kozhikode as the game's world: the ground, the sea, the rivers and roads (from OpenStreetMap, see geo.json), every
 // place the game has (from layout.json, placed beside the real roads by scripts/build-layout.mjs), the trees, and what you can walk on.
 // Shared by the browser and the Worker, so the two always agree about where things are.
-import geo from './geo.json' with { type: 'json' };
+import geoRaw from './geo.json' with { type: 'json' };
 import layout from './layout.json' with { type: 'json' };
 import { createGeoWorld } from './geo-world.js';
 import { createRoadGraph } from './road-graph.js';
 import { ZONE_REACH, zoneBox } from './reach.js';
+import { carveGround } from './clear-ground.js';
 
+const geo = carveGround(geoRaw, layout.templeGround); // the pooram ground is cleared ground (see clear-ground.js)
 export const GEO = createGeoWorld(geo);
 export const ROAD_GRAPH = createRoadGraph(geo);
 const G = GEO;
