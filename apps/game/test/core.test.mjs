@@ -515,3 +515,10 @@ console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests 
   const SOL = (await import('../src/game/core/room-core.js')).SOLIDS;
   assert.ok(SOL.length > 0 && SOL.every((s) => ids.has(s.owner)), 'every collision box names the object it belongs to');
 }
+
+// ---- auto stands are spread across the city, not crowded: one per locality, at least 650 px (1 km) apart ----
+{
+  let m = 1e9; for (let i = 0; i < STANDS.length; i++) for (let j = i + 1; j < STANDS.length; j++) m = Math.min(m, Math.hypot(STANDS[i].x - STANDS[j].x, STANDS[i].y - STANDS[j].y));
+  assert.ok(m >= 650, 'auto stands too close together: ' + Math.round(m));
+  assert.equal(new Set(STANDS.map((s) => s.district)).size, STANDS.length, 'one stand per locality');
+}

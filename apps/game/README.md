@@ -84,7 +84,7 @@ Nine districts: Project lane, Korapuzha paddy fields, Kozhikode Beach, Mananchir
 
 Elevation: `elevation(x, y)` in `src/game/core/room-core.js` is 0 at the coast, rises gently inland (about 1 m at the coast to 15 m in the city in real life) and climbs into the Ghats in the east. The painter draws contours and hillshade from it, you walk slower uphill, and peaks above `PEAK` are not walkable. The minimap is coloured by elevation.
 
-Each district has an auto-rickshaw stand: press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/game/core/room-core.js`.
+There are six auto-rickshaw stands, one in each of Elathur, Beypore, Kozhikode Beach, Mananchira, SM Street and Cyberpark, at least 1 km apart (`standSpots` in `scripts/build-layout.mjs`). Press **E** at one to ride to any other. The rickshaw drives you along the roads (the camera follows) and other players see you pass. The server checks that you are at a stand and enforces a cooldown while the ride lasts; routing is `routeBetween` in `src/game/core/room-core.js`.
 
 ## Time of day and weather
 

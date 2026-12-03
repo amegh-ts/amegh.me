@@ -108,7 +108,9 @@ for (const b of busStops) {
 
 // ---- auto-rickshaw stands, one in each of nine real localities ----
 const places = geo.places, byName = (n) => places.find((p) => p.name === n);
-const standSpots = [['Elathur', P('elathur')], ['Beypore', beyp], ['Kozhikode Beach', [BEACH.x, BEACH.y]], ['Mananchira', [SPAWN.x, SPAWN.y]], ['SM Street', smA], ['Kuttichira', P('mishkal')], ['Cyberpark', cp], ['Railway station', P('station')], ['Thali', P('thali')]];
+const standSpots = [['Elathur', P('elathur')], ['Beypore', beyp], ['Kozhikode Beach', [BEACH.x, BEACH.y]], ['Mananchira', [SPAWN.x, SPAWN.y]], ['SM Street', smA], ['Cyberpark', cp]];
+// Six stands, one per real locality and at least 650 px (1 km) apart. Kuttichira, the railway station and Thali are within 550 px of a stand
+// above, so a ride from one to the next is a short walk: they share the nearest stand instead of crowding the city with autos.
 const stands = standSpots.map(([name, [x, y]], i) => {
   const n = G.roadIndex.nearest(x, y, 900), vertical = Math.abs(n.seg[3] - n.seg[1]) > Math.abs(n.seg[2] - n.seg[0]); let box = null;
   for (const off of [72, -72, 120, -120, 160, -160]) { const cx = vertical ? n.x + off : n.x, cy = vertical ? n.y : n.y + off, b = { x: Math.round(cx - 36), y: Math.round(cy - 22), w: 72, h: 44 }; if (boxFree(zoneBox({ id: 'stand', kind: 'stand', ...b }), { allowRoad: false, margin: 18, gap: GAP })) { box = b; break; } }
