@@ -18,10 +18,17 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
   const water = createWaterMaterial();
   const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
 
-  // the far sea: one plane that follows the camera, with the same water
-  const seaGeo = new THREE.PlaneGeometry(6000, 6000, 1, 1); seaGeo.rotateX(-Math.PI / 2);
-  seaGeo.setAttribute('depth', new THREE.BufferAttribute(new Float32Array(4).fill(6), 1));
-  const sea = new THREE.Mesh(seaGeo, water); sea.position.y = -0.05; sea.frustumCulled = false; sea.renderOrder = 0; group.add(sea);
+  // the open sea: one static grid over the whole sea area with the water's depth worked out per vertex (from the real coast), so waves only
+  // rise where the sea is deep and the sheet stays flat, below the ground, under the land
+  const SEA = { x0: -36000, x1: G.W + 2000, y0: -9000, y1: G.H + 9000, step: 500 }; // px
+  const sgx = Math.ceil((SEA.x1 - SEA.x0) / SEA.step), sgy = Math.ceil((SEA.y1 - SEA.y0) / SEA.step), sPos = new Float32Array((sgx + 1) * (sgy + 1) * 3), sDep = new Float32Array((sgx + 1) * (sgy + 1)), sIdx = [];
+  for (let j = 0; j <= sgy; j++) for (let i = 0; i <= sgx; i++) {
+    const x = SEA.x0 + i * SEA.step, y = SEA.y0 + j * SEA.step, v = j * (sgx + 1) + i, sd = G.seaDist(x, y);
+    sPos[v * 3] = x * K; sPos[v * 3 + 1] = -0.05; sPos[v * 3 + 2] = y * K; sDep[v] = sd < 0 ? Math.min(6, -sd / 120) : 0;
+  }
+  for (let j = 0; j < sgy; j++) for (let i = 0; i < sgx; i++) { const a = j * (sgx + 1) + i, b = a + 1, c = a + sgx + 1, d = c + 1; if (sDep[a] + sDep[b] + sDep[c] + sDep[d] > 0) sIdx.push(a, c, b, b, c, d); }
+  const seaGeo = new THREE.BufferGeometry(); seaGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); seaGeo.setAttribute('depth', new THREE.BufferAttribute(sDep, 1)); seaGeo.setIndex(sIdx);
+  const sea = new THREE.Mesh(seaGeo, water); sea.frustumCulled = false; sea.renderOrder = 0; group.add(sea);
 
   function buildChunk(cx, cy) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, n = CHUNK / STEP, nv = n + 1, g = new THREE.Group();
@@ -78,7 +85,7 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
     group, water, loaded: () => loaded.size, queued: () => queue.length,
     // call once a frame with the camera's world position (px) and the wall clock
     update(x, y, t, limit = perFrame) {
-      focusX = x; focusY = y; water.uniforms.uTime.value = t; sea.position.x = x * K; sea.position.z = y * K;
+      focusX = x; focusY = y; water.uniforms.uTime.value = t;
       const ccx = Math.floor(x / CHUNK), ccy = Math.floor(y / CHUNK);
       // wanted chunks, nearest first
       const want = [];
