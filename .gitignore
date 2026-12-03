@@ -9,3 +9,4 @@ dist-ssr/
 .turbo/
 .env.keys
 .env.local
+scripts/.cache/
