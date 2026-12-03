@@ -59,7 +59,7 @@ const ground0 = place('temple-ground', thali.x + 150, thali.y + 200 + 84 + 93, 7
 const mishkal = near('mishkal', 300, 150); zone('mishkal', 'landmark', 'Mishkal Mosque', '#0f766e', mishkal);
 const mtankFoot = place('mishkal-tank', mishkal.x + 150, mishkal.y + 150 + 110, 184, 120), mtank = { x: mtankFoot.x + 12, y: mtankFoot.y + 10, w: 160, h: 100 };
 const guest = place('guestbook', SPAWN.x, SPAWN.y - 330, 480, 74, { zone: { id: 'guestbook' }, gap: GAP }); zone('guestbook', 'guestbook', 'Guestbook', '#e11d48', guest);
-zone('chai', 'about', 'Sulaimani Kada', '#f97316', place('chai', SPAWN.x + 330, SPAWN.y - 40, 140, 80, { zone: { id: 'chai' }, gap: GAP }));
+zone('chai', 'landmark', 'Sulaimani Kada', '#f97316', place('chai', SPAWN.x + 330, SPAWN.y - 40, 140, 80, { zone: { id: 'chai' }, gap: GAP }));
 zone('scores', 'leaderboard', 'Scoreboard', '#eab308', place('scores', SPAWN.x - 330, SPAWN.y + 60, 120, 80, { zone: { id: 'scores' }, gap: GAP }));
 // how far each landmark moved from its real position
 const moved = {};
@@ -73,10 +73,10 @@ const church = near('church', 200, 160); zone('church', 'landmark', 'Church', '#
 const yard = place('graveyard', church.x + 100 + 330, church.y + 80, 360, 185, { margin: 20 }); // beside the church
 const smA = P('smstreet'); zone('tnt', 'landmark', 'T nd T', '#dc2626', place('tnt', smA[0] + 420, smA[1] - 160, 280, 140, { zone: { id: 'tnt' } }));
 const beyp = P('beypore'); zone('beypore', 'landmark', 'Beypore Uru Yard', '#b45309', place('beypore', beyp[0] - 200, beyp[1] + 40, 240, 160, { margin: 24, zone: { id: 'beypore' } }));
-// the four project buildings round the Cyberpark
-const cp = P('cyberpark'), pj = (id, label, acc, i) => zone(id, 'project', label, acc, place(id, cp[0] + (i % 2 ? 330 : -330), cp[1] + (i > 1 ? 380 : -60), 340, 220, { margin: 16, gap: GAP, zone: { id, kind: 'project' } }), { door: undefined });
-pj('oppam', 'Oppam', '#8b5cf6', 0); pj('club-travalet', 'Club Travalet', '#0ea5e9', 1); const fin = pj('finance-app', 'Finance App', '#22c55e', 2); pj('unitide', 'UniTide', '#f59e0b', 3);
-const finZ = Z.find((z) => z.id === 'finance-app'), ATM = { x: finZ.x + finZ.w + 47, y: finZ.y + finZ.h + 34 };
+// the bank, with its ATM beside it (the chase starts there), on the way to S M Street
+const cp = P('cyberpark');
+zone('bank', 'landmark', 'City Bank', '#22c55e', place('bank', P('smstreet')[0] + 300, P('smstreet')[1] + 260, 340, 220, { margin: 16, gap: GAP, zone: { id: 'bank', kind: 'landmark' } }));
+const finZ = Z.find((z) => z.id === 'bank'), ATM = { x: finZ.x + finZ.w + 47, y: finZ.y + finZ.h + 34 };
 
 // ---- the market: twelve stalls along the road by S M Street, in two rows ----
 const stallRoad = G.roadIndex.nearest(smA[0], smA[1], 600), stalls = [];
@@ -125,7 +125,7 @@ const CHASE_ROAD = [[ATM.x, ATM.y], [Math.round(nearRoad.x), Math.round(nearRoad
 const viewpoint = (() => { for (let x = 17800; x < 21000; x += 100) for (let y = cp[1] - 1500; y < cp[1] + 1500; y += 100) { const h = G.landH(x, y); if (h > 12 && h < 22 && G.waterDist(x, y) > 200) { try { const b = place('viewpoint', x, y, 240, 240, { margin: 40 }); return { x: b.x + 120, y: b.y + 120, r: 110 }; } catch {} } } return { x: 18200, y: cp[1], r: 110 }; })();
 
 // door of a project is below it
-for (const z of Z) if (z.kind === 'project') z.door = [z.x + 170, z.y + 250];
+const bk = Z.find((z) => z.id === 'bank'); bk.door = [bk.x + 170, bk.y + 250];
 // every door must be on dry ground, outside every other place: try below, then the sides, then above, each a little further out
 const insideAny = (x, y, self) => placed.some((o) => o.id !== self && x > o.x - 14 && x < o.x + o.w + 14 && y > o.y - 14 && y < o.y + o.h + 14) || [tank, plazaBox].some((o) => false);
 for (const z of [...Z, ...stands]) {

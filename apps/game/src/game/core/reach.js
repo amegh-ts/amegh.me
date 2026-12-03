@@ -1,7 +1,7 @@
 // reach.js: what each placed thing really looks like (not just its solid footprint), so nothing else is put where its sign, garden or
 // shelter pole stands. [left, up, right, down] margins around the footprint. Used by the world and by scripts/build-layout.mjs.
 export const ZONE_REACH = {
-  oppam: [40, 20, 40, 22], 'club-travalet': [95, 10, 180, 10], 'finance-app': [62, 50, 75, 16], unitide: [95, 30, 110, 16],
+  bank: [62, 50, 75, 16],
   guestbook: [3, 26, 3, 6], chai: [12, 4, 12, 14], scores: [0, 0, 0, 14],
   church: [10, 100, 10, 10], tnt: [20, 64, 20, 22], thali: [10, 70, 10, 20], mishkal: [5, 58, 5, 8], lighthouse: [10, 236, 10, 12], beypore: [12, 40, 12, 20],
 };

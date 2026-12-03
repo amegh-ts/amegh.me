@@ -146,4 +146,5 @@ export function roadRoute(a, b) {
 }
 
 // ---- level ground under everything built, so buildings sit flat on hills (see setPads in geo-world.js) ----
-G.setPads([...ZONES.map(zoneBox), ...STALLS, TEMPLE_GROUND, PITCH, GRAVEYARD, { x: SPAWN.x - PLAZA_R, y: SPAWN.y - PLAZA_R, w: PLAZA_R * 2, h: PLAZA_R * 2 }]);
+G.setBasins(WATER);
+G.setPads([...ZONES.map(zoneBox), ...STALLS, TEMPLE_GROUND, PITCH, GRAVEYARD, ...WATER.map((w) => ({ x: w.x - 22, y: w.y - 22, w: w.w + 44, h: w.h + 44 })), { x: SPAWN.x - PLAZA_R, y: SPAWN.y - PLAZA_R, w: PLAZA_R * 2, h: PLAZA_R * 2 }]);

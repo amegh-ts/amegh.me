@@ -57,7 +57,8 @@ export function build(ctx) {
   const FF = 140, fgeo = new THREE.BufferGeometry(), fpos = new Float32Array(FF * 3), fph = [];
   for (let i = 0; i < FF; i++) { fph.push(Math.random() * 6.28, 0.4 + Math.random()); fpos[i * 3] = (Math.random() - 0.5) * 120; fpos[i * 3 + 1] = 0.6 + Math.random() * 3; fpos[i * 3 + 2] = (Math.random() - 0.5) * 120; }
   fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
-  const flies = new THREE.Points(fgeo, new THREE.PointsMaterial({ color: '#d6ff6a', size: 0.5, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); flies.frustumCulled = false; group.add(flies);
+  const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'), gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(); // a soft round glow, not a square
+  const flies = new THREE.Points(fgeo, new THREE.PointsMaterial({ color: '#d6ff6a', size: 0.9, map: dotTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); flies.frustumCulled = false; group.add(flies);
 
   // ---- trees: palms, mangoes and banana plants, instanced ----
   // The map is far too big to hold every tree at once, so the trees are a window around the camera: the pure per-square tree function

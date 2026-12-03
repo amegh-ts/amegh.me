@@ -251,7 +251,7 @@ export function pooramAt(into, m) {
 }
 
 // ---- ATM robbery chase (a cartoon event) -------------------------------------------------------------
-// Every 5 minutes a thief grabs the cash at the Finance App ATM and runs down the roads. Police chase him; if a
+// Every 5 minutes a thief grabs the cash at the bank ATM and runs down the roads. Police chase him; if a
 // player gets to him first and catches him they earn coins. Positions are a pure function of the clock, so the only thing the
 // server remembers is whether (and when) the thief was caught.
 export const CHASE = { period: 300, offset: 120, alarm: 6, thiefSpeed: 185, policeSpeed: 170, hold: 14, reward: 10, catchRange: 90 };

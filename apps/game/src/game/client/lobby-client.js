@@ -1,5 +1,5 @@
 // lobby-client.js
-// Framework-agnostic client for the amegh.me live lobby.
+// Framework-agnostic client for the live Kozhikode lobby.
 //   const game = mountLobby(element, { wsUrl: 'wss://lobby.amegh.me/lobby/ws' });
 //   game.destroy();
 // With no wsUrl (or demo: true) it runs a local room with simulated visitors.
@@ -12,29 +12,6 @@ import {
 } from '../core/room-core.js';
 import { istHour, partOfDay, weatherLabel, skyAt, darkness } from '../core/sky.js';
 
-const DEFAULT_INFO = {
-  oppam: {
-    tag: 'Work · Dec 2025 – now', role: 'Software Developer',
-    text: 'Online booking and payments for counselling sessions. Built two payment gateways, a wallet, country-based pricing and the admin tools.',
-    chips: ['Payments', 'Wallet', 'Admin'], href: '/work/oppam',
-  },
-  'club-travalet': {
-    tag: 'Work · Jun 2024 – Dec 2025', role: 'Web → Software Developer',
-    text: 'Travel portal for packages, memberships and holidays. Built the Next.js frontend and improved its Google visibility.',
-    chips: ['Next.js', 'SEO'], href: '/work/club-travalet',
-  },
-  'finance-app': {
-    tag: 'Personal project', role: 'Web · PWA · Android',
-    text: 'Expense tracker that fills itself in from bank SMS, with an n8n workflow and a review inbox for anything it can’t match.',
-    chips: ['SMS parsing', 'n8n', 'PWA'], href: '/work/finance-app',
-  },
-  unitide: {
-    tag: 'Personal project', role: 'Live demo available',
-    text: 'Team workspace for projects, tasks and chat with roles, a calendar and timesheet reports.',
-    chips: ['Next.js 16', 'MongoDB'], href: '/work/unitide',
-  },
-};
-
 // Short, checked facts about Kozhikode places. Keep to what sources actually say.
 const LANDMARK_INFO = {
   mananchira: { tag: 'Mananchira Square', text: 'An artificial pond that was once the Zamorins’ private bath. Today it sits at the heart of a public square, with a musical fountain.' },
@@ -45,28 +22,19 @@ const LANDMARK_INFO = {
   lighthouse: { tag: 'Kozhikode Beach', text: 'The beach is known for its sunsets, its lighthouse and a marine aquarium.' },
   tnt: { tag: 'Shawaya', text: 'T nd T is a red-fronted shawaya restaurant on Mavoor Road, with the grill turning in the window and tables out front.' },
   foodstreet: { tag: 'Kozhikode food', text: 'The city is known for Mappila cooking, with Arab, Persian and Kerala roots.', items: [['Halwa', 'Made from flour, jaggery and coconut oil. Its story begins with chefs the Zamorin invited from Gujarat for a royal feast.'], ['Biryani', 'The Kozhikode style is cooked on dum and is often called kacchi biryani.'], ['Sulaimani', 'A spiced tea with cardamom, cinnamon and a few drops of lemon, served after a heavy meal.']] },
+  chai: { tag: 'Sulaimani Kada', text: 'A tea stall in the old Kozhikode style: sulaimani, lemon, mint and a pinch of salt, with something hot to go with it.' },
+  bank: { tag: 'City Bank', text: 'A branch with an ATM out front. Keep an eye on the cash machine: now and then someone runs off with it.' },
   beypore: { tag: 'Beypore', text: 'Beypore is known for building uru, traditional wooden boats. Uru boats once carried Kozhikode halwa to the Gulf.' },
-};
-
-const DEFAULT_ABOUT = {
-  name: 'Amegh T S',
-  line: 'I build products end-to-end, from database to interface.',
-  place: 'Kozhikode, Kerala',
-  email: 'hey@amegh.me',
-  links: [
-    ['LinkedIn', 'https://www.linkedin.com/in/amegh-ts/'],
-    ['GitHub', 'https://github.com/amegh-ts'],
-  ],
 };
 
 const BOT_NAMES = ['Anjali', 'Rahul', 'nikhil.dev', 'Sara', 'Kiran', 'Meera', 'Arjun', 'Fathima', 'Liam', 'Yuki', 'Devika', 'Omar'];
 const BOT_LINES = [
-  'hey everyone 👋', 'this portfolio is wild', 'how did you build this??', 'the SMS expense tracker is clever',
-  'anyone seen a golden coin?', 'the sulaimani kada is a nice touch ☕', 'UniTide looks clean', 'racing you to the coins 🏃',
+  'hey everyone 👋', 'this map is wild', 'how did you build this??', 'the pooram is loud 🥁',
+  'anyone seen a golden coin?', 'the sulaimani kada is a nice touch ☕', 'the beach at sunset though', 'racing you to the coins 🏃',
   'is this running on durable objects?', 'love Beypore', 'hi from Bangalore', 'ok I’m signing the guestbook',
   'Kozhikode vibes 🌴', 'who’s top of the scoreboard?',
 ];
-const BOT_SIGNS = ['Coolest portfolio I’ve seen this year!', 'Came for the CV, stayed for the coins', 'Greetings from Kochi 🌴', 'Hire this guy 🔥'];
+const BOT_SIGNS = ['Greetings from Kochi 🌴', 'Came for the coins, stayed for the pooram', 'Best halwa on the map', 'Lovely little Kozhikode'];
 
 // ---------------------------------------------------------------------------
 // Transports
@@ -201,7 +169,7 @@ function demoTransport() {
         if (!core.guestbook.length) {
           const t = Date.now();
           core.guestbook = [
-            { id: 'g1', name: 'Meera', color: 4, text: 'Didn’t expect to play a game on a portfolio today 😄', at: t - 86400e3 },
+            { id: 'g1', name: 'Meera', color: 4, text: 'Didn’t expect to find a whole city in a browser tab 😄', at: t - 86400e3 },
             { id: 'g2', name: 'Rahul', color: 2, text: 'The sulaimani kada got me. Great work!', at: t - 3600e3 },
           ];
         }
@@ -287,7 +255,7 @@ const CSS = `
 .lb-field{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:8px;padding:12px;font:inherit;outline:none;margin-bottom:16px}
 .lb-field:focus{border-color:var(--accent)}
 .lb-look{display:flex;gap:16px;align-items:flex-start;margin-bottom:16px}
-.lb-preview{width:72px;height:80px;flex:none;border-radius:8px;background:#1d2b19;border:1px solid var(--line)}
+.lb-preview{width:96px;height:116px;flex:none}
 .lb-look-opts{flex:1;min-width:0}
 .lb-swatches{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .lb-swatches button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,.2);cursor:pointer;transition:transform .12s}
@@ -313,6 +281,22 @@ const CSS = `
 .lb-item[disabled] .lb-price{background:rgba(255,255,255,.2);color:rgba(255,255,255,.85)}
 .lb-cam{position:absolute;left:12px;bottom:84px;z-index:5;display:flex;gap:8px}
 .lb-cam button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(20,20,20,.7);color:#fff;display:grid;place-items:center;padding:0}
+.lb-enter{position:absolute;inset:0;z-index:80;display:grid;place-content:center;justify-items:center;gap:12px;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);transition:opacity .6s ease .15s}
+.lb-enter.lb-hidden{display:none}
+.lb-enter canvas{width:96px;height:116px;transition:transform .8s cubic-bezier(.3,.7,.2,1),opacity .6s ease}
+.lb-enter-cap{font-size:13px;color:var(--text2);min-height:20px}
+.lb-enter-bar{width:160px;height:2px;border-radius:1px;background:rgba(255,255,255,.12);overflow:hidden}
+.lb-enter-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease-out}
+.lb-enter.go{opacity:0;pointer-events:none}
+.lb-enter.go canvas{transform:translateY(-32px) scale(.82);opacity:0}
+.lb-enter.go .lb-enter-cap,.lb-enter.go .lb-enter-bar{opacity:0;transition:opacity .2s}
+#lb-join-card{transition:opacity .25s ease,transform .25s ease}
+.lb-overlay.lb-fade{pointer-events:none;background:transparent;transition:background-color .3s}
+.lb-overlay.lb-fade .lb-card{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .25s ease,transform .25s ease}
+.lb-build{height:2px;border-radius:1px;background:rgba(255,255,255,.12);overflow:hidden;margin:-8px 0 16px}
+.lb-build i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease-out}
+.lb-build.done{display:none}
+@media (prefers-reduced-motion:reduce){.lb-enter canvas,.lb-enter,.lb-overlay.lb-fade .lb-card{transition-duration:.01s;transition-delay:0s}}
 .lb-loader{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);color:#f2f2f0;transition:opacity .5s}
 .lb-loader.done{opacity:0;pointer-events:none}
 .lb-loader-card{width:min(360px,86%);text-align:center}
@@ -462,7 +446,7 @@ function loadExplored() {
 // ---------------------------------------------------------------------------
 export function mountLobby(root, opts = {}) {
   const o = {
-    wsUrl: null, demo: undefined, siteUrl: '', exitHref: '/', info: DEFAULT_INFO, about: DEFAULT_ABOUT, ...opts,
+    wsUrl: null, demo: undefined, siteUrl: '', exitHref: '/', ...opts,
   };
   const demo = o.demo ?? !o.wsUrl;
 
@@ -473,7 +457,7 @@ export function mountLobby(root, opts = {}) {
   root.innerHTML = `
     <canvas class="lb-canvas" aria-label="Live multiplayer lobby"></canvas>
     <div class="lb-top">
-      <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>amegh.me</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
+      <div class="lb-pill lb-glass"><a href="${esc(o.exitHref)}"><b>Kozhikode</b><span class="lb-muted lb-sub"> / lobby</span></a></div>
       <div class="lb-pill lb-glass" title="Where you are, Kozhikode time and weather"><span class="lb-live" data-live></span><span><span data-online>–</span> online</span><span class="lb-muted lb-hide-sm">·</span><b class="lb-hide-sm" data-district>Mananchira Square</b><span class="lb-muted lb-hide-sm">·</span><span class="lb-hide-sm" data-sky>–</span></div>
     </div>
     <div class="lb-right">
@@ -578,7 +562,7 @@ export function mountLobby(root, opts = {}) {
     const a = S.chaseNow;
     if (!a) return;
     const id = S.chaseId;
-    if (a.phase === 'alarm' && seen.alarm !== id) { seen.alarm = id; toast('Alarm at the Finance App ATM. A thief is running with the cash', 5200); }
+    if (a.phase === 'alarm' && seen.alarm !== id) { seen.alarm = id; toast('Alarm at the bank ATM. A thief is running with the cash', 5200); }
     if (a.phase === 'held' && a.state === 'arrested' && seen.over !== id && !(S.chase && S.chase.id === id)) { seen.over = id; toast('The police caught the thief', 3600); }
   }
 
@@ -594,19 +578,20 @@ export function mountLobby(root, opts = {}) {
   let lastSeen = null; try { lastSeen = JSON.parse(localStorage.getItem('amegh-lobby-last')); } catch {}
   const ago = (ms) => { const m = Math.round(ms / 60000); return m < 2 ? 'a moment ago' : m < 90 ? m + ' minutes ago' : m < 60 * 36 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
   // refreshing during the same visit goes straight back in; coming back later asks whether to continue or start as someone new
-  if (isReturning && sameVisit) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); }
+  let autoEnter = false;
+  if (isReturning && sameVisit) { S.profile = { name: String(saved.name).trim().slice(0, 16), ...pick, gear: saved.gear ?? 0 }; joinEl.classList.add('lb-hidden'); autoEnter = true; }
   const back = isReturning && !sameVisit;
   joinEl.innerHTML = `
     <form class="lb-card lb-glass">
       ${demo ? '<div class="lb-badge">Demo mode: other visitors are simulated</div>' : ''}
-      ${back ? `<h2>Welcome back, ${esc(saved.name)}</h2>
+      ${back ? `<h2>Back in Kozhikode</h2>
       <p>${lastSeen ? `You have <b>${lastSeen.wallet} coins</b> to spend and ${lastSeen.score} collected in all, from ${lastSeen.visits} visit${lastSeen.visits === 1 ? '' : 's'}. Last here ${ago(Date.now() - lastSeen.at)}.` : 'Your progress on this device is saved.'} Carry on where you left off, or start as someone new.</p>`
-      : `<h2>Welcome to the lobby</h2>
-      <p>Walk around Kozhikode, Amegh’s home city. See his work, meet whoever else is here right now, collect coins and leave a note in the guestbook.</p>`}
+      : `<h2>Walk around Kozhikode</h2>
+      <p>Meet whoever else is here right now, collect coins, ride the bus and leave a note in the guestbook.</p>`}
       <label class="lb-label" for="lb-name">Your name</label>
       <input id="lb-name" class="lb-field" maxlength="16" placeholder="For example Priya" value="${esc(saved?.name || '')}" autocomplete="nickname" required>
       <div class="lb-look">
-        <canvas class="lb-preview" width="144" height="160" aria-label="Your character"></canvas>
+        <canvas class="lb-preview" width="192" height="232" aria-label="Your character"></canvas>
         <div class="lb-look-opts">
           <span class="lb-label">Outfit</span>
           <div class="lb-swatches" data-group="color">${COLORS.map((c, i) => `<button type="button" data-v="${i}" style="background:${c}" aria-label="Outfit ${i + 1}"></button>`).join('')}</div>
@@ -617,6 +602,7 @@ export function mountLobby(root, opts = {}) {
           <div class="lb-swatches" data-group="hc">${HAIR_COLORS.map((c, i) => `<button type="button" data-v="${i}" style="background:${c}" aria-label="Hair colour ${i + 1}"></button>`).join('')}</div>
         </div>
       </div>
+      <div class="lb-build" data-build><i></i></div>
       <div class="lb-actions"><button class="lb-btn primary" type="submit" style="flex:1;justify-content:center;padding:12px">${back ? `Continue as ${esc(saved.name)}` : 'Enter lobby'}</button>${back ? '<button class="lb-btn" type="button" data-new>Start as a new player</button>' : ''}<a class="lb-btn" href="${esc(o.exitHref)}">Back to site</a></div>
       <div class="lb-help">
         <span class="lb-key">WASD</span><span>Move (or click / tap where to go)</span>
@@ -628,26 +614,51 @@ export function mountLobby(root, opts = {}) {
       </div>
     </form>`;
   const previewCtx = joinEl.querySelector('.lb-preview').getContext('2d');
+  // The character is the one thing that stays on screen from the form to the world: it breathes and blinks while you choose, then walks in
+  // place, turning its back to you, while the world finishes building, and fades out as the world appears.
+  const entryEl = document.createElement('div'); entryEl.className = 'lb-enter lb-hidden'; entryEl.setAttribute('aria-live', 'polite');
+  entryEl.innerHTML = '<canvas width="192" height="232" aria-hidden="true"></canvas><div class="lb-enter-cap">Building Kozhikode</div><div class="lb-enter-bar"><i></i></div>';
+  root.appendChild(entryEl);
+  const entryCtx = entryEl.querySelector('canvas').getContext('2d'), capEl = entryEl.querySelector('.lb-enter-cap'), entryBar = entryEl.querySelector('.lb-enter-bar i'), buildBar = joinEl.querySelector('[data-build] i');
+  const ENTRY = { active: false, built: false, joined: false, turn: Math.PI / 2, since: 0 };
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function drawPreview(t = 0) {
-    previewCtx.clearRect(0, 0, 144, 160);
-    previewCtx.save(); previewCtx.scale(3, 3);
-    drawCharacter(previewCtx, 24, 36, [pick.skin, pick.hair, pick.hc], COLORS[pick.color], Math.PI / 2, false, t, 0, false);
-    previewCtx.restore();
+    const g = ENTRY.active ? entryCtx : previewCtx, blink = (t % 3.6) < 0.12;
+    g.clearRect(0, 0, 192, 232);
+    // turn from facing you to walking away, eased
+    ENTRY.turn += ((ENTRY.active && !calm ? -Math.PI / 2 : Math.PI / 2) - ENTRY.turn) * 0.06;
+    g.save(); g.scale(4, 4);
+    drawCharacter(g, 24, 38, [pick.skin, pick.hair, pick.hc], COLORS[pick.color], ENTRY.turn, ENTRY.active && !calm, t, 0, blink);
+    g.restore();
   }
+  (function previewLoop() { if (S.joined && !ENTRY.active) return; drawPreview(performance.now() / 1000); requestAnimationFrame(previewLoop); })();
+  function setBuild(p, label) {
+    const pct = Math.round(p * 100) + '%'; entryBar.style.width = pct; buildBar.style.width = pct;
+    if (label && !ENTRY.joined) capEl.textContent = ENTRY.built ? 'Joining the lobby' : label;
+  }
+  function startEntry() {
+    if (ENTRY.active) return; ENTRY.active = true; ENTRY.since = performance.now();
+    joinEl.classList.add('lb-fade'); entryEl.classList.remove('lb-hidden'); capEl.textContent = ENTRY.built ? 'Joining the lobby' : 'Building Kozhikode';
+  }
+  function finishEntry() {
+    // wait for both: the world is built and the server has let you in; keep the character on screen at least a moment so it never flashes
+    if (!ENTRY.active || !ENTRY.built || !ENTRY.joined) return;
+    setTimeout(() => { entryEl.classList.add('go'); joinEl.classList.add('lb-hidden'); setTimeout(() => { entryEl.remove(); ENTRY.active = false; }, 900); }, Math.max(0, 700 - (performance.now() - ENTRY.since)));
+  }
+  window.__entry = { ENTRY, startEntry, finishEntry, setBuild };
   function syncLook() {
     joinEl.querySelectorAll('[data-group]').forEach((grp) => grp.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === pick[grp.dataset.group]))));
-    drawPreview(performance.now() / 1000);
   }
   joinEl.querySelectorAll('[data-group] [data-v]').forEach((b) => b.addEventListener('click', () => {
     pick[b.closest('[data-group]').dataset.group] = +b.dataset.v;
     syncLook();
   }));
   syncLook();
-  const previewTimer = setInterval(() => { if (S.joined) clearInterval(previewTimer); else drawPreview(performance.now() / 1000); }, 120);
   joinEl.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = joinEl.querySelector('#lb-name').value.trim() || 'Visitor';
     S.profile = { name, ...pick, gear: saved?.gear ?? 0 };
+    startEntry();
     try { localStorage.setItem('amegh-lobby-profile', JSON.stringify(S.profile)); } catch {}
     if (S.connected) transport.send({ t: 'hello', ...S.profile, device: deviceId(), at: new URLSearchParams(location.search).get('at') || undefined });
     else toast('Connecting');
@@ -721,7 +732,7 @@ export function mountLobby(root, opts = {}) {
         S.joined = true; S.sentX = S.me.x; S.sentY = S.me.y;
         S.cam.x = S.me.x; S.cam.y = S.me.y;
         reveal(S.me.x, S.me.y);
-        joinEl.classList.add('lb-hidden');
+        ENTRY.joined = true; if (ENTRY.active) finishEntry(); else joinEl.classList.add('lb-hidden');
         $('.lb-chat').classList.remove('lb-hidden');
         $('.lb-emotes').classList.remove('lb-hidden');
         syncGear();
@@ -914,15 +925,7 @@ export function mountLobby(root, opts = {}) {
     S.panel = kind; S.panelZone = zone;
     S.keys.clear(); S.target = null;
     let html = '';
-    if (kind === 'project') {
-      const info = o.info[zone.id] || {};
-      html = `<span class="lb-tag">${esc(info.tag || '')}</span>
-        <h2><span class="lb-accent" style="background:${zone.accent}"></span>${esc(zone.label)}</h2>
-        <p style="margin-bottom:6px;color:rgba(255,255,255,.55)">${esc(info.role || '')}</p>
-        <p>${esc(info.text || '')}</p>
-        <div class="lb-chips">${(info.chips || []).map((c) => `<span>${esc(c)}</span>`).join('')}</div>
-        <div class="lb-actions">${info.href ? `<a class="lb-btn primary" href="${esc(o.siteUrl + info.href)}" target="_blank" rel="noopener">Read case study</a>` : ''}<button class="lb-btn" data-close>Back to lobby</button></div>`;
-    } else if (kind === 'stand') {
+    if (kind === 'stand') {
       const dests = STANDS.filter((z) => z !== zone);
       html = `<span class="lb-tag">Auto-rickshaw stand</span><h2>Where to</h2>
         <p style="margin-bottom:4px">Hop in and the driver takes you straight to another part of the town.</p>
@@ -952,18 +955,10 @@ export function mountLobby(root, opts = {}) {
         if (nb.key !== S.busKey) { S.busKey = nb.key; host.innerHTML = nb.html; return; }
         host.querySelectorAll('[data-eta]').forEach((el, i) => { if (el.textContent !== nb.etas[i]) el.textContent = nb.etas[i]; });
       }, 1000);
-    } else if (kind === 'about') {
-      const a = o.about;
-      html = `<span class="lb-tag">Sulaimani Kada · ${esc(a.place)}</span>
-        <h2>${esc(a.name)}</h2>
-        <p>${esc(a.line)}</p>
-        <p>Have a product that needs building? Have a Sulaimani and say hello.</p>
-        <div class="lb-actions"><a class="lb-btn primary" href="mailto:${esc(a.email)}">${esc(a.email)}</a>
-        ${a.links.map(([l, h]) => `<a class="lb-btn" href="${esc(h)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>`;
     } else if (kind === 'guestbook') {
       const list = [...S.guestbook].reverse();
       html = `<span class="lb-tag">${list.length} ${list.length === 1 ? 'note' : 'notes'}</span><h2>Guestbook</h2>
-        <form class="lb-actions" data-sign style="margin:12px 0 16px;flex-wrap:nowrap"><input class="lb-field" style="margin:0" maxlength="80" placeholder="Leave a note for Amegh" required><button class="lb-btn primary">Sign</button></form>
+        <form class="lb-actions" data-sign style="margin:12px 0 16px;flex-wrap:nowrap"><input class="lb-field" style="margin:0" maxlength="80" placeholder="Leave a note" required><button class="lb-btn primary">Sign</button></form>
         <div class="lb-list">${list.map((e) => `<div class="lb-entry"><b style="color:${COLORS[e.color] || '#fff'}">${esc(e.name)} <span class="lb-muted" style="font-weight:400">· ${timeAgo(e.at)}</span></b>${esc(e.text)}</div>`).join('') || '<p>No notes yet</p>'}</div>`;
     } else if (kind === 'scores') {
       const online = [S.me, ...S.players.values()].filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -977,7 +972,7 @@ export function mountLobby(root, opts = {}) {
     if (kind === 'shop') {
       html = `<span class="lb-tag">Market</span><h2><span class="lb-accent" style="background:${zone.accent || '#f97316'}"></span>${esc(zone.label)}</h2><p>Spend the coins you collect. Everything here gives a short boost.</p><div class="lb-actions"><button class="lb-btn" data-close>Back to the city</button></div>`;
     }
-    if (kind === 'landmark' || kind === 'about' || kind === 'shop') html = html.replace(/<div class="lb-actions">/, shopHtml(zone) + '<div class="lb-actions">');
+    if (kind === 'landmark' || kind === 'shop') html = html.replace(/<div class="lb-actions">/, shopHtml(zone) + '<div class="lb-actions">');
     panelEl.innerHTML = `<div class="lb-card lb-glass"><button class="lb-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" class="lb-ico"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
     panelEl.classList.remove('lb-hidden');
     if (quiet) { const c = panelEl.querySelector('.lb-card'); if (c) { c.style.animation = 'none'; c.scrollTop = prevScroll; } }
@@ -1082,7 +1077,7 @@ export function mountLobby(root, opts = {}) {
   // ---------- full map ----------
   const mapEl = $('[data-map]'), mapCv = mapEl.querySelector('canvas'), mapCtx = mapCv.getContext('2d');
   let mapBase = null, mapTimer = 0, mapPlaces = [];
-  const PLACE_KINDS = ['project', 'landmark', 'about', 'guestbook', 'leaderboard'];
+  const PLACE_KINDS = ['landmark', 'guestbook', 'leaderboard'];
   function drawMap() {
     const W = mapCv.width, H = mapCv.height, sx = W / WORLD.w, sy = H / WORLD.h, g = mapCtx;
     if (!mapBase) mapBase = buildMiniBase(W, H);
@@ -1269,7 +1264,7 @@ export function mountLobby(root, opts = {}) {
       if (z !== S.nearZone) {
         S.nearZone = z;
         if (z) {
-          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'shop' ? `Shop at <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'project' ? `Enter <b>${esc(z.label)}</b>` : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : z.kind === 'about' ? 'Have a Sulaimani with <b>Amegh</b>' : 'View the <b>scoreboard</b>';
+          const verb = z.kind === 'busstop' ? `Check the <b>bus</b> at ${esc(z.label.replace(' bus stop', ''))}` : z.kind === 'landmark' ? `Read about <b>${esc(z.label)}</b>` : z.kind === 'shop' ? `Shop at <b>${esc(z.label)}</b>` : z.kind === 'stand' ? 'Take an <b>auto</b> to another district' : z.kind === 'guestbook' ? 'Sign the <b>guestbook</b>' : 'View the <b>scoreboard</b>';
           promptEl.innerHTML = `<span class="lb-key">E</span><span>${verb}</span>`;
           promptEl.classList.remove('lb-hidden');
         } else promptEl.classList.add('lb-hidden');
@@ -1456,13 +1451,11 @@ export function mountLobby(root, opts = {}) {
   if (!webgl) {
     const msg = document.createElement('div'); msg.className = 'lb-loader'; msg.innerHTML = '<div class="lb-loader-card"><div class="lb-loader-title">This game needs WebGL</div><div class="lb-loader-step">Your browser or device has it turned off or does not support it. Try another browser, or turn on hardware acceleration.</div></div>'; root.appendChild(msg);
   } else {
-    // a loading screen over everything until the 3D world is built (it is all made in code, so this is only the build time)
-    const loader = document.createElement('div'); loader.className = 'lb-loader';
-    loader.innerHTML = '<div class="lb-loader-card"><div class="lb-loader-title">Building Kozhikode</div><div class="lb-loader-step">Starting</div><div class="lb-loader-bar"><i></i></div><div class="lb-loader-pct">0%</div></div>';
-    root.appendChild(loader);
-    const stepEl = loader.querySelector('.lb-loader-step'), barEl = loader.querySelector('i'), pctEl = loader.querySelector('.lb-loader-pct');
-    const onProgress = (p, label) => { barEl.style.width = Math.round(p * 100) + '%'; pctEl.textContent = Math.round(p * 100) + '%'; stepEl.textContent = label; };
-    const closeLoader = () => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); };
+    // no separate loading screen: the join form (or, when you are already in, the character) is what you look at while the world builds
+    const stepEl = { set textContent(v) { capEl.textContent = v; } };
+    const onProgress = (p, label) => setBuild(p, label);
+    const closeLoader = () => { ENTRY.built = true; setBuild(1, 'Joining the lobby'); finishEntry(); };
+    if (autoEnter) startEntry();
     import('../world/index.js').then((m) => m.create3d({ root, S, data: ROOM, hourNow, pooramNow, onProgress, quality, forced: Object.assign(forced3, { chase: forceChase, ghost: qs.has('ghost') || !!S.st?.ghosts, work: qs.get('work') || S.st?.work || null, collide: qs.has('collide') }) }))
             .then((r) => {
         r3 = r; try { syncMuteBtn(); } catch {} if (qs.has('debug')) window.__lobby = { r3, S, ROOM }; root.classList.add('lb-3d'); resize();

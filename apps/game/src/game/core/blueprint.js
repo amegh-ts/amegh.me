@@ -66,7 +66,7 @@ export function blueprint() {
       const a = items[i];
       if (['plaza', 'lamp', 'water', 'tree', 'works', 'ground', 'pitch'].includes(a.kind)) continue; // the works and the temple ground are on the road on purpose
       if (['arch'].includes(a.kind)) continue; // pillars are tall: only their footings sit beside the road
-      if (r.short && ['project', 'landmark', 'guestbook', 'about', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
+      if (r.short && ['landmark', 'guestbook', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
       const area = overlap(a, r);
       if (area && roadLane(a, r.seg)) overlaps.push({ a, b: r, area });
     }

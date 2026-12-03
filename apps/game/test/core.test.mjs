@@ -68,7 +68,7 @@ for (let i = 0; i < 200; i++) { const [x, y] = randomWalkable(); assert(!blocked
   assert(crossings > 0 && ok === crossings, 'roads cross rivers on bridges you can walk: ' + ok + '/' + crossings);
 }
 // the road graph connects the places: buses, rides and the chase can follow real roads
-for (const [a, b] of [['lighthouse', 'thali'], ['beypore', 'oppam'], ['mishkal', 'finance-app']]) {
+for (const [a, b] of [['lighthouse', 'thali'], ['beypore', 'bank'], ['mishkal', 'bank']]) {
   const A = ZONES.find((z) => z.id === a), B = ZONES.find((z) => z.id === b), r = ROAD_GRAPH.route(A.x, A.y, B.x, B.y);
   assert(r && r.length > 1, 'a road route from ' + a + ' to ' + b);
 }
@@ -107,9 +107,9 @@ for (const [a, b] of [['lighthouse', 'thali'], ['beypore', 'oppam'], ['mishkal',
   assert(farInbox.some((m) => m.t === 's'), 'far player gets the catch-up');
 }
 // proximity: beside a building's wall counts, far away does not
-const op = ZONES.find((z) => z.id === 'oppam');
-assert.equal(zoneAt(op.x - 40, op.y + 100)?.id, 'oppam', 'beside the wall');
-assert.equal(zoneAt(op.x + op.w / 2, op.y + op.h + 40)?.id, 'oppam', 'in front');
+const op = ZONES.find((z) => z.id === 'bank');
+assert.equal(zoneAt(op.x - 40, op.y + 100)?.id, 'bank', 'beside the wall');
+assert.equal(zoneAt(op.x + op.w / 2, op.y + op.h + 40)?.id, 'bank', 'in front');
 assert.equal(zoneAt(op.x - 200, op.y + 100), null, 'too far');
 // avatar look: valid indexes kept, junk falls back to defaults
 {

@@ -78,7 +78,14 @@ export function createGeoWorld(geo) {
       }
     }
   }
+  // Basins: the stone tanks are dug into the ground. Each has a level (the ground height at its centre) that its coping and water sit at,
+  // and a bed 1 unit below it with a short sloping edge.
+  const basins = [];
+  const rrDist = (x, y, b) => { const hw = b.w / 2, hh = b.h / 2, r = Math.min(b.r || 14, hw, hh), qx = Math.abs(x - (b.x + hw)) - (hw - r), qy = Math.abs(y - (b.y + hh)) - (hh - r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+  function setBasins(list) { basins.length = 0; for (const b of list) basins.push({ ...b, level: Math.max(0.12, baseHeight(b.x + b.w / 2, b.y + b.h / 2)) }); }
+  const basinLevel = (id) => basins.find((b) => b.id === id)?.level ?? 0.45;
   function heightAt(x, y) {
+    for (const b of basins) { if (x < b.x - 20 || x > b.x + b.w + 20 || y < b.y - 20 || y > b.y + b.h + 20) continue; const d = rrDist(x, y, b); if (d < 14) return (b.level - 1.0) + 1.0 * smooth(-6, 14, d); }
     let h = baseHeight(x, y);
     const l = padGrid.get(Math.floor(x / PCELL) + ',' + Math.floor(y / PCELL));
     if (l && h > -0.01) for (const p of l) {
@@ -93,5 +100,5 @@ export function createGeoWorld(geo) {
   const coastX = (y) => coastXAt(y);
   const onSand = (x, y) => { const d = seaDist(x, y); return d > -4 && d < 150; };
   const sandWidth = () => 150;
-  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, riverFlow, waterDist, roadAt, heightAt, landH, setPads, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
+  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, riverFlow, waterDist, roadAt, heightAt, landH, setPads, setBasins, basinLevel, basins, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
 }
