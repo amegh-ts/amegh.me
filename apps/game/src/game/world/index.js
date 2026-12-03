@@ -31,6 +31,7 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
   // Each module is loaded, built and reported to the loader screen. We yield to the browser between them so the progress bar moves.
   const STEPS = [
     ['terrain', 'Shaping the land, the sea and the rivers', () => import('./terrain.js'), 14],
+    ['bridges', 'Building the bridges', () => import('./bridges.js'), 4],
     ['nature', 'Growing trees and painting the sky', () => import('./nature.js'), 10],
     ['buildings', 'Raising temples, mosques, shops and the church', () => import('./buildings.js'), 30],
     ['characters', 'Dressing everyone', () => import('./characters.js'), 12],
