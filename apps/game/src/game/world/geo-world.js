@@ -1,0 +1,69 @@
+// geo-world.js: the real Kozhikode as questions you can ask of a point: is it sea or land, how far to the water, what road is here, how high
+// is the ground. Pure data and maths (no three.js), built from core/geo.json, so it runs in node too and can be tested.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// widths of the drawn roads and rivers, in game px (a road is wider than life so it reads from above)
+export const ROAD_W = { motorway: 70, trunk: 64, primary: 56, secondary: 46, tertiary: 34 };
+const RIVER_W = (r) => (r.kind === 'canal' ? 14 : r.name ? 64 : 34);
+
+class SegIndex { // a grid of segments for nearest-distance queries
+  constructor(cell = 300) { this.cell = cell; this.segs = []; this.grid = new Map(); }
+  add(ax, ay, bx, by, data) {
+    const i = this.segs.length; this.segs.push([ax, ay, bx, by, data]);
+    const c = this.cell, x0 = Math.floor(Math.min(ax, bx) / c), x1 = Math.floor(Math.max(ax, bx) / c), y0 = Math.floor(Math.min(ay, by) / c), y1 = Math.floor(Math.max(ay, by) / c);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + ',' + y; let l = this.grid.get(k); if (!l) this.grid.set(k, (l = [])); l.push(i); }
+  }
+  // nearest segment within r px: { d, seg, t, x, y } or null
+  nearest(x, y, r) {
+    const c = this.cell; let best = null, seen = null;
+    for (let cx = Math.floor((x - r) / c); cx <= Math.floor((x + r) / c); cx++) for (let cy = Math.floor((y - r) / c); cy <= Math.floor((y + r) / c); cy++) {
+      const l = this.grid.get(cx + ',' + cy); if (!l) continue;
+      for (const i of l) {
+        if (seen && seen.has(i)) continue; (seen ||= new Set()).add(i);
+        const [ax, ay, bx, by, data] = this.segs[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / L, 0, 1), qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(x - qx, y - qy);
+        if (d <= r && (!best || d < best.d)) best = { d, seg: this.segs[i], data, t, x: qx, y: qy };
+      }
+    }
+    return best;
+  }
+}
+
+export function createGeoWorld(geo) {
+  const W = geo.size.w, H = geo.size.h;
+  const coast = new SegIndex(600), rivers = new SegIndex(300), roads = new SegIndex(300);
+  for (const pts of geo.coast) for (let i = 1; i < pts.length; i++) coast.add(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], null);
+  for (const r of geo.rivers) { const w = RIVER_W(r); for (let i = 1; i < r.pts.length; i++) rivers.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w, name: r.name }); }
+  for (const r of geo.roads) { const w = ROAD_W[r.cls] || 34; for (let i = 1; i < r.pts.length; i++) roads.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w, name: r.name, cls: r.cls, ref: r.ref }); }
+
+  // The sea is to the right of a coastline way (OSM keeps the land on the left); far from any coast the nearest one still decides.
+  // A coarse table of the coast's x for each y backs this up when no coastline is near.
+  const rows = new Map(); for (const pts of geo.coast) for (const [x, y] of pts) { const k = Math.round(y / 200); rows.set(k, Math.max(rows.get(k) ?? -1e9, x)); }
+  const coastXAt = (y) => { const k = Math.round(y / 200); for (let d = 0; d < 40; d++) { const a = rows.get(k - d) ?? rows.get(k + d); if (a !== undefined) return a; } return 0; };
+  // signed distance to the sea's edge: positive on land, negative in the sea (px)
+  function seaDist(x, y) {
+    const n = coast.nearest(x, y, 1500);
+    if (!n) return x > coastXAt(y) ? 1500 : -1500;
+    const [ax, ay, bx, by] = n.seg, wx = x - ax, wy = y - ay, dx = bx - ax, dy = by - ay, cross = -dx * wy + dy * wx; // north-up: positive = left of the way = land
+    return cross >= 0 ? n.d : -n.d;
+  }
+  const riverDist = (x, y) => { const n = rivers.nearest(x, y, 200); return n ? n.d - n.data.w / 2 : 1e9; };      // negative inside a river
+  const roadAt = (x, y) => { const n = roads.nearest(x, y, 80); return n && n.d < n.data.w / 2 + 6 ? { d: n.d, ...n.data } : null; };
+  // distance to the nearest water edge: negative in water
+  const waterDist = (x, y) => Math.min(seaDist(x, y), riverDist(x, y));
+  const DECK = 0.7;
+  // ground height in three units (the same scale as the game: 1 unit = 10 px). Roads that cross water ride a raised deck.
+  function landH(x, y) {
+    const hills = smooth(15000, 23200, x), ridge = Math.sin(y / 700 + x / 1900) * 0.5 + 0.5, city = smooth(2500, 9000, x) * 0.35;
+    return 0.45 + (hills * (0.55 + 0.35 * ridge) * 34 + city * 3 + Math.sin(x / 311) * Math.sin(y / 277) * 0.5 * smooth(0, 6000, x));
+  }
+  function heightAt(x, y) {
+    const wd = waterDist(x, y);
+    if (wd < 0) { // water: a bridge deck where a road crosses it
+      const r = roadAt(x, y); if (r && riverDist(x, y) < 0 && seaDist(x, y) > 0) return DECK;
+      return Math.max(-6, -0.15 + wd * 0.012);
+    }
+    return 0.05 + (landH(x, y) - 0.05) * smooth(0, 70, wd);
+  }
+  return { W, H, geo, seaDist, riverDist, waterDist, roadAt, heightAt, landH, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
+}
