@@ -397,7 +397,8 @@ function buildPooram(ctx) {
       for (const o of acts) {
         const s = data.pooramAt(p.into, o.m);
         // walking, they face along the road; standing, a member with a place in a formation turns to face its centre (eased, so it is a turn and not a snap)
-        const target = s.face !== undefined ? s.face : s.dir > 0 ? 0 : Math.PI;
+        o.group.visible = !s.hidden; if (s.hidden) continue; // not out of the temple yet
+        const target = s.moving ? s.ang : s.face !== undefined ? s.face : s.dir > 0 ? 0 : Math.PI; // walking: the way they are going
         o.yaw = o.yaw === undefined ? target : o.yaw + angDiff(o.yaw, target) * (1 - Math.exp(-Math.min(f.dt || 0.016, 0.1) * 4));
         o.group.position.set(s.x * K, gh(s.x, s.y), s.y * K); o.group.rotation.y = -o.yaw;
         if (o.kind === 'elephant') o.update(f.t, f.nowMs, !!s.moving, f.dt);

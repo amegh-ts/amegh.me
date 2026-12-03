@@ -316,9 +316,9 @@ assert.deepEqual(weatherFromOpenMeteo(undefined), { kind: 'clear', rain: 0, clou
   const el = stand.filter((a) => a.m.kind === 'elephant').map((a) => a.q.x).sort((x, y) => x - y);
   for (let i = 1; i < el.length; i++) assert(el[i] - el[i - 1] >= 95, 'elephants in a line stand at least 95 px apart, not on top of each other');
   assert(stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).length >= 2 && stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).length >= 2, 'two teams face each other');
-  assert(pooramAt(20, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 20, POORAM_CAST[2]).moving, 'they walk in and out');
+  assert(pooramAt(40, POORAM_CAST[2]).moving && !pooramAt(150, POORAM_CAST[2]).moving && pooramAt(POORAM.duration - 40, POORAM_CAST[2]).moving, 'they walk in and out');
   { // in single file: elephants of one team are never closer than their final spacing while walking
-    for (let into = 1; into < POORAM.enter; into += 1) { const el = POORAM_CAST.filter((c) => c.kind === 'elephant' && c.start < c.x).map((c) => pooramAt(into, c)); for (let i = 0; i < el.length; i++) for (let j = i + 1; j < el.length; j++) if ((el[i].moving || el[j].moving) && el[i].y >= 1950 && el[j].y >= 1950) assert(Math.hypot(el[i].x - el[j].x, el[i].y - el[j].y) >= 90, 'elephants walk in a line, not in a bunch (into ' + into + ')'); }
+    for (let into = 1; into < POORAM.enter; into += 1) { const el = POORAM_CAST.filter((c) => c.kind === 'elephant' && c.start < c.x).map((c) => pooramAt(into, c)); for (let i = 0; i < el.length; i++) for (let j = i + 1; j < el.length; j++) if (!el[i].hidden && !el[j].hidden && (el[i].moving || el[j].moving)) assert(Math.hypot(el[i].x - el[j].x, el[i].y - el[j].y) >= 90, 'elephants walk in a line, not in a bunch (into ' + into + ')'); }
   }
   // the drummers stand between the facing elephants
   const e2 = stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === 1).map((a) => a.q.x).sort((x, y) => x - y).at(-1), e3 = Math.min(...stand.filter((a) => a.m.kind === 'elephant' && a.m.dir === -1).map((a) => a.q.x));

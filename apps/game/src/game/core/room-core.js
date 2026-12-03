@@ -591,7 +591,7 @@ export function busArrival(nowMs, b, dest) {
 // Every 15 minutes, for 5 minutes, the temple road in front of Thali Temple becomes a pooram: three caparisoned elephants and a
 // melam of drummers walk in, take their places facing each other (the umbrella exchange, kudamattam, happens between them) and
 // walk out again at the end. Like the buses, positions are a pure function of the clock, so every browser agrees.
-export const POORAM = { period: 900, duration: 300, enter: 28, from: 2600, to: 3330, y: 2735 };
+export const POORAM = { period: 900, duration: 300, enter: 60, from: 2600, to: 3330, y: 2735 };
 // Timed events run on the clock; an admin can shift the clock for one of them to start it now or stop it. Everyone gets the shifts.
 export const SIM = { pooramShift: 0, chaseShift: 0, pooramHold: 0 };
 export function pooramState(nowMs, force = false) {
@@ -603,52 +603,49 @@ export function pooramState(nowMs, force = false) {
 // Everyone in the pooram: where they stand (x, row = sideways offset on the road), which way they face, and where they come in from.
 // where the melam stands (the middle of its arcs) and the three arcs: radius from that point, half-width in degrees, how many, what they play
 export const MELAM_C = { x: 2960, y: 2835 };
-export const MELAM_ARCS = [{ r: 140, span: 30, n: 4, inst: 'kombu' }, { r: 100, span: 46, n: 4, inst: 'chenda' }, { r: 64, span: 56, n: 4, inst: 'chenda' }];
+export const MELAM_ARCS = [{ r: 140, span: 24, n: 4, inst: 'kombu' }, { r: 100, span: 40, n: 4, inst: 'chenda' }, { r: 64, span: 50, n: 4, inst: 'chenda' }];
 export const POORAM_CAST = [
-  { kind: 'flag', x: 2604, row: -44, dir: 1, k: 0, start: -50 },
-  { kind: 'flag', x: 3316, row: 44, dir: -1, k: 1, start: 3760 },
+  { kind: 'flag', x: 2596, row: -44, dir: 1, k: 0, start: -50, go: 0.9, sx: 2520, sy: 2672 },
+  { kind: 'flag', x: 3324, row: 44, dir: -1, k: 1, start: 3760, go: 0.9, sx: 3400, sy: 2800 },
   // two teams face each other across the ground, as at the big Kerala poorams: two elephants a side, tightly lined
-  { kind: 'elephant', x: 2690, row: -6, dir: 1, k: 0, start: 2060 },
-  { kind: 'elephant', x: 2792, row: 4, dir: 1, k: 1, start: 2160 },
-  { kind: 'elephant', x: 3230, row: -6, dir: -1, k: 2, start: 3760 },
-  { kind: 'elephant', x: 3128, row: 4, dir: -1, k: 0, start: 3660 },
+  { kind: 'elephant', x: 2670, row: 58, dir: 1, k: 0, start: 2060, go: 0.5 },
+  { kind: 'elephant', x: 2790, row: -58, dir: 1, k: 1, start: 2160, go: 0 },
+  { kind: 'elephant', x: 3250, row: 58, dir: -1, k: 2, start: 3760, go: 0.5 },
+  { kind: 'elephant', x: 3130, row: -58, dir: -1, k: 0, start: 3660, go: 0 },
   // the melam stands between the two teams in three arcs round one centre, everyone facing in towards it: the kombu horns at the back,
   // then two ranks of chenda players, the front rank (nearest the centre) being the lead players
-  ...MELAM_ARCS.flatMap((arc, ai) => Array.from({ length: arc.n }, (_, j) => {
-    const th = arc.n === 1 ? 0 : (-arc.span + (2 * arc.span * j) / (arc.n - 1)) * (Math.PI / 180);
-    const x = MELAM_C.x + arc.r * Math.sin(th), y = MELAM_C.y - arc.r * Math.cos(th);
-    return { kind: 'drummer', inst: arc.inst, x: Math.round(x), row: Math.round(y - POORAM.y), dir: 1, face: Math.atan2(MELAM_C.y - y, MELAM_C.x - x), k: ai * 4 + j, start: 2100 + ai * 40 + j * 12 };
-  })),
+  ...melamCast(),
 ];
-// Where one of them is at `into` seconds: walking in, standing in place, or walking out.
-// The teams come in along the temple road: the west team from the north-west bend, the east team from the highway end.
-const ROUTE_W = [[2470, 1000], [2470, 1950], [2450, 2250], [2480, 2500], [2520, 2700], [2730, 2745]], ROUTE_E = [[3600, 1400], [3600, 2745]];
-const polyLen = (pts) => { let l = 0; for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return l; };
-// Members of a team walk in single file: whoever has furthest to go leads, and each one behind waits LAG px of road longer,
-// so they spread out along the road instead of arriving as one bunch.
-const LAG = { elephant: 230, drummer: 60, flag: 90 };
-const memberRoute = (m) => { const west = m.start < m.x, base = (west ? ROUTE_W : ROUTE_E).filter((p) => (west ? p[0] < m.x : p[0] > m.x)); return [...base, [m.x, POORAM.y + m.row]]; }; // only the road up to my place, so nobody overshoots and doubles back
-function queueLag(m) {
-  const west = m.start < m.x, mine = polyLen(memberRoute(m)); let lag = 0;
-  for (const o of POORAM_CAST) {
-    if ((o.start < o.x) !== west || o === m) continue;
-    const theirs = polyLen(memberRoute(o));
-    if (theirs > mine || (theirs === mine && POORAM_CAST.indexOf(o) < POORAM_CAST.indexOf(m))) lag += LAG[o.kind] || 60; // everyone ahead of me adds to my wait
-  }
-  return lag;
+// The melam walks in along two lanes of the road (the players whose place is on the north side take the north lane, the rest the south
+// lane), one after another in each lane, so nobody crosses anybody else.
+function melamCast() {
+  const out = [], count = [0, 0];
+  MELAM_ARCS.forEach((arc, ai) => {
+    for (let j = 0; j < arc.n; j++) {
+      const th = arc.n === 1 ? 0 : (-arc.span + (2 * arc.span * j) / (arc.n - 1)) * (Math.PI / 180);
+      const x = MELAM_C.x + arc.r * Math.sin(th), y = MELAM_C.y - arc.r * Math.cos(th), lane = y < POORAM.y + 10 ? 0 : 1;
+      out.push({ kind: 'drummer', inst: arc.inst, x: Math.round(x), row: Math.round(y - POORAM.y), dir: 1, face: Math.atan2(MELAM_C.y - y, MELAM_C.x - x), k: ai * 4 + j, start: 2100 + ai * 40 + j * 12, go: 0.5 + count[lane]++ * 0.024, sx: 2650, sy: POORAM.y + (lane ? 14 : -14) });
+    }
+  });
+  return out;
 }
+// Where one of them is at `into` seconds: walking in, standing in place, or walking out.
+// The teams come along the temple road: the west team from the west end, the east team from the east end, each walking straight to their
+// place along the road, one after another (`go` is when, as a fraction of the walk-in, a member sets off). Until a member sets off they are
+// not there at all (hidden). Walking out is the same in reverse.
+const ROAD_W = [2500, 2735], ROAD_E = [3560, 2735]; // where the teams join the temple road, a short way off either end of the ground
 export function pooramAt(into, m) {
   const f0 = into < POORAM.enter ? into / POORAM.enter : into > POORAM.duration - POORAM.enter ? (POORAM.duration - into) / POORAM.enter : 1;
-  const f = Math.max(0, Math.min(1, f0)), e = f * f * (3 - 2 * f), walking = f > 0.001 && f < 0.999, entering = into < POORAM.enter;
-  const pts = memberRoute(m), segs = [];
-  let total = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push(l); total += l; }
-  const lag = queueLag(m);
-  let d = Math.max(0, Math.min(total, e * (total + lag) - lag)), i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
-  const a = pts[i], b = pts[i + 1], q = segs[i] ? Math.min(1, d / segs[i]) : 1;
-  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!entering && walking) ang += Math.PI;
-  const moving = walking && (e * (total + lag) - lag) > 0 && (e * (total + lag) - lag) < total;
+  const f = Math.max(0, Math.min(1, f0)), walking = f > 0.0005 && f < 0.9995, entering = into < POORAM.enter;
+  const base = m.start < m.x ? ROAD_W : ROAD_E, from = [m.sx ?? base[0], m.sy ?? base[1]], to = [m.x, POORAM.y + m.row];
+  // a steady pace each (elephants stately, people brisker), so the gaps they set off with are the gaps they keep
+  const go = m.go ?? 0, len = Math.hypot(to[0] - from[0], to[1] - from[1]), walk = Math.min(1 - go, len / ((m.kind === 'elephant' ? 8 : 24) * POORAM.enter));
+  const p = Math.max(0, Math.min(1, (f - go) / (walk || 1))), pe = m.kind === 'elephant' ? p * p * (3 - 2 * p) : p;
+  const x = from[0] + (to[0] - from[0]) * pe, y = from[1] + (to[1] - from[1]) * pe;
+  let ang = Math.atan2(to[1] - from[1], to[0] - from[0]); if (!entering) ang += Math.PI; // walking out, back the way they came
+  const hidden = f < 0.9995 && p <= 0.0005, moving = f < 0.9995 && p > 0.0005;
   return {
-    x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q, moving, ang,
+    x, y, moving, hidden, ang,
     dir: moving ? (Math.cos(ang) >= 0 ? 1 : -1) : m.dir,
     face: moving || m.face === undefined ? undefined : m.face, // standing members turn to face their centre
   };

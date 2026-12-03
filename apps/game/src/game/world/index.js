@@ -124,7 +124,7 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
       focus: { x: cam.fx, y: cam.fy, z: cam.fz }, view: { x0: S.cam.x - 1400, x1: S.cam.x + 1400, y0: S.cam.y - 1100, y1: S.cam.y + 1100 }, yaw: cam.yaw,
     };
     for (const m of mods) { try { m.update?.(f); } catch (e) { if (!m.warned) { m.warned = true; console.warn('[lobby3d] ' + m.name + ' update:', e); } } }
-    try { audio.update({ ...f, terrain: ctx.terrain }); } catch {}
+    try { audio.update({ ...f, terrain: ctx.terrain, data }); } catch {}
     renderer.render(scene, camera);
     last = t;
   }

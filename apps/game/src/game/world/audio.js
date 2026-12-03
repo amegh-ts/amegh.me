@@ -95,8 +95,14 @@ export function createLobbyAudio() {
       wanted = active;
       if (active) {
         load().then(() => { if (wanted) start(); });
-        // place sound at melam center
-        const wx = 2975, wy = 2795;
+        // the sound comes from the chenda players: the middle of those who are out of the temple, wherever they are walking or standing
+        let wx = 2975, wy = 2795, n = 0, sx = 0, sy = 0;
+        for (const m of f.data?.POORAM_CAST || []) {
+          if (m.kind !== 'drummer' || m.inst !== 'chenda') continue;
+          const q = f.data.pooramAt(f.pooram.into, m); if (q.hidden) continue; sx += q.x; sy += q.y; n++;
+        }
+        if (n) { wx = sx / n; wy = sy / n; }
+        wanted = n > 0; // no chenda out yet: silence
         const cx = wx * 0.1, cz = wy * 0.1, cy = (f.terrain?.heightAt ? f.terrain.heightAt(wx, wy) : 0) + 2.5;
         if (panner.positionX) { panner.positionX.value = cx; panner.positionY.value = cy; panner.positionZ.value = cz; }
         else panner.setPosition?.(cx, cy, cz);
@@ -109,7 +115,7 @@ export function createLobbyAudio() {
           filter.frequency.setTargetAtTime(cutoff, c.currentTime, 0.2);
         }
         if (c.state === 'suspended') { /* wait for gesture */ }
-        gain.gain.setTargetAtTime(muted ? 0 : 1.0, c.currentTime, 0.25);
+        gain.gain.setTargetAtTime(muted || !n ? 0 : 1.0, c.currentTime, 0.25);
       } else {
         if (gain) gain.gain.setTargetAtTime(0, c.currentTime, 0.3);
         if (src && gain && gain.gain.value < 0.01) stop();
