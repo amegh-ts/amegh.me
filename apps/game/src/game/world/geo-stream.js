@@ -44,7 +44,9 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
     // water: only where this chunk has some
     if (anyWater) {
       const wp = pos.slice(); for (let v = 0; v < nv * nv; v++) wp[v * 3 + 1] = 0;
-      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(wp, 3)); wg.setAttribute('depth', new THREE.BufferAttribute(dep, 1)); wg.setIndex(idx);
+      // only the squares that touch water (a whole-chunk sheet an inch above low ground bleeds through it at a distance)
+      const widx = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * nv + i, b = a + 1, c = a + nv, d = c + 1; if (Math.min(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < 0.12) widx.push(a, c, b, b, c, d); }
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(wp, 3)); wg.setAttribute('depth', new THREE.BufferAttribute(dep, 1)); wg.setIndex(widx);
       const wm = new THREE.Mesh(wg, water); wm.renderOrder = 1; wm.frustumCulled = false; g.add(wm);
     }
     // roads: painted into a texture laid just above the ground

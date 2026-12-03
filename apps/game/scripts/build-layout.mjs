@@ -14,14 +14,16 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // only the main roads keep places off them: a place may cover a minor lane
 const MAJOR = new SegIndex(300); for (const r of geo.roads) if (['motorway', 'trunk', 'primary', 'secondary'].includes(r.cls)) for (let i = 1; i < r.pts.length; i++) MAJOR.add(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], { w: ROAD_W[r.cls] || 26 });
 function roadNear(x, y, margin) { const n = MAJOR.nearest(x, y, 90); return n && n.d < n.data.w / 2 + margin; }
-function boxFree(b, { allowRoad = false, margin = 12, wet = false, steep = 0.55 } = {}) {
+const GAP = 52;
+function boxFree(b, { allowRoad = false, margin = 12, wet = false, steep = 0.55, gap: gapOpt = 0 } = {}) {
   const xs = [], ys = []; for (let x = b.x - margin; x <= b.x + b.w + margin; x += 24) xs.push(x); xs.push(b.x + b.w + margin); for (let y = b.y - margin; y <= b.y + b.h + margin; y += 24) ys.push(y); ys.push(b.y + b.h + margin);
   for (const x of xs) for (const y of ys) {
     if (G.waterDist(x, y) < (wet ? -9999 : 30)) return false;
     if (!allowRoad && roadNear(x, y, 4)) return false;
   }
   if (G.elevation(b.x + b.w / 2, b.y + b.h / 2) > steep) return false;
-  for (const o of placed) if (b.x < o.x + o.w + margin && b.x + b.w + margin > o.x && b.y < o.y + o.h + margin && b.y + b.h + margin > o.y) return false;
+  const gap = Math.max(margin, gapOpt); // small places keep a walkable gap between them (a player is 32 px wide)
+  for (const o of placed) if (b.x < o.x + o.w + gap && b.x + b.w + gap > o.x && b.y < o.y + o.h + gap && b.y + b.h + gap > o.y) return false;
   return true;
 }
 // opts.zone = { id, kind, side } makes the search use the place's full footprint (sign, garden, pole) instead of just its walls
@@ -43,15 +45,15 @@ const SPAWN = { x: plazaBox.x + 170, y: plazaBox.y + 170 }, PLAZA_R = 170;
 const Z = [];
 const zone = (id, kind, label, accent, b, extra = {}) => { Z.push({ id, kind, label, accent, x: b.x, y: b.y, w: b.w, h: b.h, door: extra.door || door(b), ...extra.rest }); return b; };
 const near = (k, w, h, o = {}) => place(k, P(k)[0], P(k)[1], w, h, { ...o, zone: { id: k, kind: 'landmark' } });
-const guest = place('guestbook', SPAWN.x, SPAWN.y - 330, 480, 74, { zone: { id: 'guestbook' } }); zone('guestbook', 'guestbook', 'Guestbook', '#e11d48', guest);
-zone('chai', 'about', 'Sulaimani Kada', '#f97316', place('chai', SPAWN.x + 330, SPAWN.y - 40, 140, 80, { zone: { id: 'chai' } }));
-zone('scores', 'leaderboard', 'Scoreboard', '#eab308', place('scores', SPAWN.x - 330, SPAWN.y + 60, 120, 80, { zone: { id: 'scores' } }));
 
 // ---- landmarks ----
 const thali = near('thali', 300, 200); zone('thali', 'landmark', 'Thali Temple', '#d97706', thali, { door: [thali.x + 150, thali.y + 240] });
 const ground0 = place('temple-ground', thali.x + 150, thali.y + 200 + 84 + 93, 780, 186, { allowRoad: true, margin: 20 });
 const mishkal = near('mishkal', 300, 150); zone('mishkal', 'landmark', 'Mishkal Mosque', '#0f766e', mishkal);
 const mtankFoot = place('mishkal-tank', mishkal.x + 150, mishkal.y + 150 + 110, 184, 120), mtank = { x: mtankFoot.x + 12, y: mtankFoot.y + 10, w: 160, h: 100 };
+const guest = place('guestbook', SPAWN.x, SPAWN.y - 330, 480, 74, { zone: { id: 'guestbook' }, gap: GAP }); zone('guestbook', 'guestbook', 'Guestbook', '#e11d48', guest);
+zone('chai', 'about', 'Sulaimani Kada', '#f97316', place('chai', SPAWN.x + 330, SPAWN.y - 40, 140, 80, { zone: { id: 'chai' }, gap: GAP }));
+zone('scores', 'leaderboard', 'Scoreboard', '#eab308', place('scores', SPAWN.x - 330, SPAWN.y + 60, 120, 80, { zone: { id: 'scores' }, gap: GAP }));
 // how far each landmark moved from its real position
 const moved = {};
 // the lighthouse and the beach: on land, close to the shore
@@ -65,7 +67,7 @@ const yard = place('graveyard', church.x + 100 + 330, church.y + 80, 360, 185, {
 const smA = P('smstreet'); zone('tnt', 'landmark', 'T nd T', '#dc2626', place('tnt', smA[0] + 420, smA[1] - 160, 280, 140, { zone: { id: 'tnt' } }));
 const beyp = P('beypore'); zone('beypore', 'landmark', 'Beypore Uru Yard', '#b45309', place('beypore', beyp[0] - 200, beyp[1] + 40, 240, 160, { margin: 24, zone: { id: 'beypore' } }));
 // the four project buildings round the Cyberpark
-const cp = P('cyberpark'), pj = (id, label, acc, i) => zone(id, 'project', label, acc, place(id, cp[0] + (i % 2 ? 330 : -330), cp[1] + (i > 1 ? 380 : -60), 340, 220, { margin: 16, zone: { id, kind: 'project' } }), { door: undefined });
+const cp = P('cyberpark'), pj = (id, label, acc, i) => zone(id, 'project', label, acc, place(id, cp[0] + (i % 2 ? 330 : -330), cp[1] + (i > 1 ? 380 : -60), 340, 220, { margin: 16, gap: GAP, zone: { id, kind: 'project' } }), { door: undefined });
 pj('oppam', 'Oppam', '#8b5cf6', 0); pj('club-travalet', 'Club Travalet', '#0ea5e9', 1); const fin = pj('finance-app', 'Finance App', '#22c55e', 2); pj('unitide', 'UniTide', '#f59e0b', 3);
 const finZ = Z.find((z) => z.id === 'finance-app'), ATM = { x: finZ.x + finZ.w + 47, y: finZ.y + finZ.h + 34 };
 
@@ -74,7 +76,7 @@ const stallRoad = G.roadIndex.nearest(smA[0], smA[1], 600), stalls = [];
 const [sax, say, sbx, sby] = stallRoad.seg, tl = Math.hypot(sbx - sax, sby - say), tx = (sbx - sax) / tl, ty = (sby - say) / tl, nx = -ty, ny = tx;
 for (let i = 0; i < 6; i++) for (const side of [1, -1]) {
   const cx = stallRoad.x + tx * (i - 2.5) * 150 + nx * side * 110, cy = stallRoad.y + ty * (i - 2.5) * 150 + ny * side * 110;
-  const b = place('stall', cx, cy, 110, 60, { margin: 14, allowRoad: false }); stalls.push({ x: b.x, y: b.y, w: 110, h: 60, i: side === 1 ? i : i + 6 });
+  const b = place('stall', cx, cy, 110, 60, { margin: 14, allowRoad: false, gap: GAP }); stalls.push({ x: b.x, y: b.y, w: 110, h: 60, i: side === 1 ? i : i + 6 });
 }
 
 // ---- bus: a real route through the stops, shelters beside the road ----
@@ -86,9 +88,9 @@ for (const b of busStops) {
   const n = G.roadIndex.nearest(b.x, b.y, 50), vertical = Math.abs(n.seg[3] - n.seg[1]) > Math.abs(n.seg[2] - n.seg[0]);
   // the shelter goes in the nearest free spot beside the road, on the side the road's direction suggests
   const want = vertical ? [b.x - 90, b.y - 17] : [b.x, b.y - 80];
-  const probe = place(b.id, want[0], want[1], 54, 34, { allowRoad: false, margin: 14, keepFree: true });
+  const probe = place(b.id, want[0], want[1], 54, 34, { allowRoad: false, margin: 14, keepFree: true, gap: GAP });
   const side = vertical ? (probe.x + 27 < b.x ? 'w' : 'e') : 'n';
-  const box = place(b.id, want[0], want[1], 54, 34, { allowRoad: false, margin: 14, zone: { id: b.id, kind: 'busstop', side } });
+  const box = place(b.id, want[0], want[1], 54, 34, { allowRoad: false, margin: 14, zone: { id: b.id, kind: 'busstop', side }, gap: GAP });
   const d = side === 'w' ? [b.x - 54, b.y + 30] : side === 'e' ? [b.x + 50, b.y + 30] : [b.x, b.y - 44];
   const chosen = { side, box };
   Z.push({ id: b.id, kind: 'busstop', side: chosen.side, label: b.name + ' bus stop', accent: '#38bdf8', x: box.x, y: box.y, w: 54, h: 34, door: d });
@@ -99,8 +101,8 @@ const places = geo.places, byName = (n) => places.find((p) => p.name === n);
 const standSpots = [['Elathur', P('elathur')], ['Beypore', beyp], ['Kozhikode Beach', [BEACH.x, BEACH.y]], ['Mananchira', [SPAWN.x, SPAWN.y]], ['SM Street', smA], ['Kuttichira', P('mishkal')], ['Cyberpark', cp], ['Railway station', P('station')], ['Thali', P('thali')]];
 const stands = standSpots.map(([name, [x, y]], i) => {
   const n = G.roadIndex.nearest(x, y, 900), vertical = Math.abs(n.seg[3] - n.seg[1]) > Math.abs(n.seg[2] - n.seg[0]); let box = null;
-  for (const off of [72, -72, 120, -120, 160, -160]) { const cx = vertical ? n.x + off : n.x, cy = vertical ? n.y : n.y + off, b = { x: Math.round(cx - 36), y: Math.round(cy - 22), w: 72, h: 44 }; if (boxFree(zoneBox({ id: 'stand', kind: 'stand', ...b }), { allowRoad: false, margin: 18 })) { box = b; break; } }
-  box ||= place('stand', n.x + 90, n.y, 72, 44, { margin: 18, zone: { id: 'stand', kind: 'stand' } }); placed.push({ ...zoneBox({ id: 'stand', kind: 'stand', ...box }), id: 'stand-' + i });
+  for (const off of [72, -72, 120, -120, 160, -160]) { const cx = vertical ? n.x + off : n.x, cy = vertical ? n.y : n.y + off, b = { x: Math.round(cx - 36), y: Math.round(cy - 22), w: 72, h: 44 }; if (boxFree(zoneBox({ id: 'stand', kind: 'stand', ...b }), { allowRoad: false, margin: 18, gap: GAP })) { box = b; break; } }
+  box ||= place('stand', n.x + 90, n.y, 72, 44, { margin: 18, zone: { id: 'stand', kind: 'stand' }, gap: GAP }); placed.push({ ...zoneBox({ id: 'stand', kind: 'stand', ...box }), id: 'stand-' + i });
   const cx = box.x + 36, cy = box.y + 22;
   return { id: 'stand-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), kind: 'stand', district: name, label: name, accent: '#facc15', x: box.x, y: box.y, w: 72, h: 44, door: [cx, cy + 58] };
 });

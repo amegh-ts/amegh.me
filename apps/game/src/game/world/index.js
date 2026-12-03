@@ -22,7 +22,7 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
   root.insertBefore(el, root.firstChild);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1800);
+  const camera = new THREE.PerspectiveCamera(42, 1, 1.5, 1800);
   const audio = createLobbyAudio();
   const ctx = { THREE, scene, data, terrain: null, quality, audio };
 
