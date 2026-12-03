@@ -1,6 +1,7 @@
 import { blueprint, describe } from '../src/game/core/blueprint.js';
 import { CHASE_ROAD, GEO, ROAD_GRAPH, MELAM_C, SIM, applySim, TEMPLE_GROUND, rateKey, roadworkSlot, ROADWORK, activeRoadworks, ghostsAt, GRAVES, GRAVEYARD, busStopNear, BUS_REACH, shopAt, SHOPS, BUFFS, STALLS, POORAM, POORAM_CAST, pooramState, pooramAt, CHASE, ATM, chaseState, chaseActors, DEVICE_RE, memoryStorage, ROADS, BUS, BUS_STOPS, BUS_CYCLE, busState, busSchedule, busArrival, PATHS, coastX, onSand, elevation, PEAK, BRIDGES, weatherFromOpenMeteo, DEFAULT_WEATHER, zoneAt, routeBetween, rideSeconds, RoomCore, TREES, SOLIDS, blocked, ZONES, STANDS, DISTRICTS, WORLD, SPAWN, AOI, districtAt, moveWithCollision, randomWalkable } from '../src/game/core/room-core.js';
 import assert from 'node:assert';
+import { zoneBox } from '../src/game/core/reach.js';
 import { plan as plan3d } from '../src/game/world/plan.js';
 import { createStorage } from '../worker/storage.js';
 let now = 1000;
@@ -500,3 +501,10 @@ for (const l of plan3d()) assert.equal(l.issues.length, 0, l.name + ':\n' + l.is
   assert(Math.hypot(c.police[0].x - c.thief.x, c.police[0].y - c.thief.y) >= 150, 'the jeep keeps its distance from the bicycle');
 }
 console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests passed');
+
+// ---- buildings sit flat: the ground is level across every footprint, even on hillsides ----
+{
+  let worst = 0;
+  for (const z of [...ZONES, ...STALLS]) { const b = z.kind ? zoneBox(z) : z, hs = [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([u, v]) => GEO.heightAt(b.x + b.w * u, b.y + b.h * v)); worst = Math.max(worst, Math.max(...hs) - Math.min(...hs)); }
+  assert.ok(worst < 0.35, 'ground under a building is not level: ' + worst.toFixed(2));
+}

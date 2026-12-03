@@ -141,3 +141,6 @@ export function roadRoute(a, b) {
   const r = ROAD_GRAPH.route(a[0], a[1], b[0], b[1]) || [];
   const out = [[a[0], a[1]]]; for (const p of r) { const q = out.at(-1); if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1) out.push(p); } out.push([b[0], b[1]]); return out;
 }
+
+// ---- level ground under everything built, so buildings sit flat on hills (see setPads in geo-world.js) ----
+G.setPads([...ZONES.map(zoneBox), ...STALLS, TEMPLE_GROUND, PITCH, GRAVEYARD, { x: SPAWN.x - PLAZA_R, y: SPAWN.y - PLAZA_R, w: PLAZA_R * 2, h: PLAZA_R * 2 }]);

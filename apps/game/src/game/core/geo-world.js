@@ -57,7 +57,7 @@ export function createGeoWorld(geo) {
     const hills = smooth(15000, 23200, x), ridge = Math.sin(y / 700 + x / 1900) * 0.5 + 0.5, city = smooth(2500, 9000, x) * 0.35;
     return 0.45 + (hills * (0.55 + 0.35 * ridge) * 34 + city * 3 + Math.sin(x / 311) * Math.sin(y / 277) * 0.5 * smooth(0, 6000, x));
   }
-  function heightAt(x, y) {
+  function baseHeight(x, y) {
     const wd = waterDist(x, y);
     if (wd < 0) { // water: a bridge deck where a road crosses it
       const r = roadAt(x, y); if (r && riverDist(x, y) < 0 && seaDist(x, y) > 0) return DECK;
@@ -65,10 +65,32 @@ export function createGeoWorld(geo) {
     }
     return 0.05 + (landH(x, y) - 0.05) * smooth(0, 70, wd);
   }
+  // Level pads: every building, stall, stand and the plaza sit on flat ground (the height at their centre), blended back into the
+  // hillside over PAD_BLEND px, so nothing floats or sinks on a slope. Set once by the world after placement.
+  const PAD_BLEND = 80, PCELL = 400, padGrid = new Map();
+  function setPads(rects) {
+    padGrid.clear();
+    for (const r of rects) {
+      const h0 = Math.max(0.12, baseHeight(r.x + r.w / 2, r.y + r.h / 2)), pad = { x: r.x, y: r.y, w: r.w, h: r.h, h0 };
+      for (let cx = Math.floor((r.x - PAD_BLEND) / PCELL); cx <= Math.floor((r.x + r.w + PAD_BLEND) / PCELL); cx++) for (let cy = Math.floor((r.y - PAD_BLEND) / PCELL); cy <= Math.floor((r.y + r.h + PAD_BLEND) / PCELL); cy++) {
+        const k = cx + ',' + cy; (padGrid.get(k) || padGrid.set(k, []).get(k)).push(pad);
+      }
+    }
+  }
+  function heightAt(x, y) {
+    let h = baseHeight(x, y);
+    const l = padGrid.get(Math.floor(x / PCELL) + ',' + Math.floor(y / PCELL));
+    if (l && h > -0.01) for (const p of l) {
+      const d = Math.hypot(Math.max(p.x - x, 0, x - (p.x + p.w)), Math.max(p.y - y, 0, y - (p.y + p.h)));
+      if (d === 0) return p.h0; // inside a pad: exactly flat
+      if (d < PAD_BLEND) { const t = 1 - smooth(0, PAD_BLEND, d); h = h * (1 - t) + p.h0 * t; }
+    }
+    return h;
+  }
   // 0 at the shore to 1 on the highest hills (the old game's scale): used for walking speed and for what is too steep to walk
   const elevation = (x, y) => clamp((landH(x, y) - 0.45) / 36, 0, 1);
   const coastX = (y) => coastXAt(y);
   const onSand = (x, y) => { const d = seaDist(x, y); return d > -4 && d < 150; };
   const sandWidth = () => 150;
-  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, waterDist, roadAt, heightAt, landH, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
+  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, waterDist, roadAt, heightAt, landH, setPads, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
 }
