@@ -281,27 +281,22 @@ const CSS = `
 .lb-item[disabled] .lb-price{background:rgba(255,255,255,.2);color:rgba(255,255,255,.85)}
 .lb-cam{position:absolute;left:12px;bottom:84px;z-index:5;display:flex;gap:8px}
 .lb-cam button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(20,20,20,.7);color:#fff;display:grid;place-items:center;padding:0}
-.lb-enter{position:absolute;inset:0;z-index:80;display:grid;place-content:center;justify-items:center;gap:10px;padding-top:26vh;background:#101a24;overflow:hidden;transition:opacity .6s ease .15s}
+.lb-enter{position:absolute;inset:0;z-index:80;display:grid;place-content:center;justify-items:center;gap:12px;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);transition:opacity .6s ease .15s}
 .lb-enter.lb-hidden{display:none}
-.lb-enter>.lb-enter-scene{position:absolute;inset:0;width:100%;height:100%;display:block}
-.lb-enter>*:not(.lb-enter-scene){position:relative}
-.lb-enter canvas.lb-enter-me{width:96px;height:116px;transition:transform .8s cubic-bezier(.3,.7,.2,1),opacity .6s ease}
-.lb-enter-cap{font-size:14px;color:#f4ece0;min-height:20px;text-shadow:0 1px 8px rgba(0,0,0,.5);transition:opacity .25s}
-.lb-enter-row{display:flex;align-items:center;gap:12px}
-.lb-enter-bar{width:180px;height:3px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
-.lb-enter-bar i{display:block;height:100%;width:0;background:#ffc27a;transition:width .3s ease-out}
-.lb-enter-pct{font-size:12px;color:rgba(244,236,224,.8);font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+.lb-enter canvas{width:96px;height:116px;transition:transform .8s cubic-bezier(.3,.7,.2,1),opacity .6s ease}
+.lb-enter-cap{font-size:13px;color:var(--text2);min-height:20px}
+.lb-enter-bar{width:160px;height:2px;border-radius:1px;background:rgba(255,255,255,.12);overflow:hidden}
+.lb-enter-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease-out}
 .lb-enter.go{opacity:0;pointer-events:none}
-.lb-enter.go canvas.lb-enter-me{transform:translateY(-32px) scale(.82);opacity:0}
-.lb-enter.go .lb-enter-cap,.lb-enter.go .lb-enter-row{opacity:0;transition:opacity .2s}
-.lb-enter.go .lb-enter-scene{transform:scale(1.08);transition:transform .9s ease-out}
+.lb-enter.go canvas{transform:translateY(-32px) scale(.82);opacity:0}
+.lb-enter.go .lb-enter-cap,.lb-enter.go .lb-enter-bar{opacity:0;transition:opacity .2s}
 #lb-join-card{transition:opacity .25s ease,transform .25s ease}
 .lb-overlay.lb-fade{pointer-events:none;background:transparent;transition:background-color .3s}
 .lb-overlay.lb-fade .lb-card{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .25s ease,transform .25s ease}
 .lb-build{height:2px;border-radius:1px;background:rgba(255,255,255,.12);overflow:hidden;margin:-8px 0 16px}
 .lb-build i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease-out}
 .lb-build.done{display:none}
-@media (prefers-reduced-motion:reduce){.lb-enter canvas.lb-enter-me,.lb-enter,.lb-overlay.lb-fade .lb-card{transition-duration:.01s;transition-delay:0s}}
+@media (prefers-reduced-motion:reduce){.lb-enter canvas,.lb-enter,.lb-overlay.lb-fade .lb-card{transition-duration:.01s;transition-delay:0s}}
 .lb-loader{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 40%,#16222b,#0b0e12);color:#f2f2f0;transition:opacity .5s}
 .lb-loader.done{opacity:0;pointer-events:none}
 .lb-loader-card{width:min(360px,86%);text-align:center}
@@ -622,13 +617,12 @@ export function mountLobby(root, opts = {}) {
   // The character is the one thing that stays on screen from the form to the world: it breathes and blinks while you choose, then walks in
   // place, turning its back to you, while the world finishes building, and fades out as the world appears.
   const entryEl = document.createElement('div'); entryEl.className = 'lb-enter lb-hidden'; entryEl.setAttribute('aria-live', 'polite');
-  entryEl.innerHTML = '<canvas class="lb-enter-scene" aria-hidden="true"></canvas><canvas class="lb-enter-me" width="192" height="232" aria-hidden="true"></canvas><div class="lb-enter-cap">Building Kozhikode</div><div class="lb-enter-row"><div class="lb-enter-bar"><i></i></div><span class="lb-enter-pct">0%</span></div>';
+  entryEl.innerHTML = '<canvas width="192" height="232" aria-hidden="true"></canvas><div class="lb-enter-cap">Building Kozhikode</div><div class="lb-enter-bar"><i></i></div>';
   root.appendChild(entryEl);
-  const entryCtx = entryEl.querySelector('.lb-enter-me').getContext('2d'), sceneEl = entryEl.querySelector('.lb-enter-scene'), pctEl = entryEl.querySelector('.lb-enter-pct'), capEl = entryEl.querySelector('.lb-enter-cap'), entryBar = entryEl.querySelector('.lb-enter-bar i'), buildBar = joinEl.querySelector('[data-build] i');
+  const entryCtx = entryEl.querySelector('canvas').getContext('2d'), capEl = entryEl.querySelector('.lb-enter-cap'), entryBar = entryEl.querySelector('.lb-enter-bar i'), buildBar = joinEl.querySelector('[data-build] i');
   const ENTRY = { active: false, built: false, joined: false, turn: Math.PI / 2, since: 0 };
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function drawPreview(t = 0) {
-    if (ENTRY.active) drawScene(t);
     const g = ENTRY.active ? entryCtx : previewCtx, blink = (t % 3.6) < 0.12;
     g.clearRect(0, 0, 192, 232);
     // turn from facing you to walking away, eased
@@ -637,43 +631,9 @@ export function mountLobby(root, opts = {}) {
     drawCharacter(g, 24, 38, [pick.skin, pick.hair, pick.hc], COLORS[pick.color], ENTRY.turn, ENTRY.active && !calm, t, 0, blink);
     g.restore();
   }
-
-  // The backdrop of the entry stage: a dusk road out of Kozhikode, palms sliding past as the character walks toward the sea.
-  function drawScene(t) {
-    const W = sceneEl.clientWidth, H = sceneEl.clientHeight, dp = Math.min(window.devicePixelRatio || 1, 1.5);
-    if (!W || !H) return;
-    if (sceneEl.width !== Math.round(W * dp)) { sceneEl.width = Math.round(W * dp); sceneEl.height = Math.round(H * dp); }
-    const g = sceneEl.getContext('2d'); g.setTransform(dp, 0, 0, dp, 0, 0);
-    const hz = H * 0.42, cx = W / 2, sp = calm ? 0 : t;
-    const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#1b2740'); sky.addColorStop(0.55, '#7a4a62'); sky.addColorStop(1, '#f0a35e'); g.fillStyle = sky; g.fillRect(0, 0, W, hz + 1);
-    const sun = g.createRadialGradient(cx, hz, 0, cx, hz, Math.min(W, H) * 0.42); sun.addColorStop(0, 'rgba(255,226,170,.95)'); sun.addColorStop(0.18, 'rgba(255,190,120,.55)'); sun.addColorStop(1, 'rgba(255,150,90,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, hz + 1);
-    // the sea at the horizon, with a glitter path under the sun
-    const sea = g.createLinearGradient(0, hz, 0, hz + H * 0.1); sea.addColorStop(0, '#c9806a'); sea.addColorStop(1, '#2d4057'); g.fillStyle = sea; g.fillRect(0, hz, W, H * 0.1);
-    g.fillStyle = 'rgba(255,226,170,.7)'; for (let i = 0; i < 14; i++) { const y = hz + 3 + i * (H * 0.1 - 6) / 14, w = (10 + i * 5) * (0.6 + 0.4 * Math.sin(sp * 2 + i * 1.7)); g.fillRect(cx - w / 2, y, w, 1.5); }
-    // ground either side of the road
-    const gr = g.createLinearGradient(0, hz + H * 0.1, 0, H); gr.addColorStop(0, '#26382f'); gr.addColorStop(1, '#10181a'); g.fillStyle = gr; g.fillRect(0, hz + H * 0.1, W, H);
-    // the road: a trapezoid toward the vanishing point, with dashes streaming toward you
-    const y0 = hz + H * 0.1, rw0 = 14, rw1 = W * 0.42;
-    g.fillStyle = '#2a2d33'; g.beginPath(); g.moveTo(cx - rw0, y0); g.lineTo(cx + rw0, y0); g.lineTo(cx + rw1, H); g.lineTo(cx - rw1, H); g.closePath(); g.fill();
-    for (let k = 0; k < 9; k++) {
-      const z0 = ((k + sp * 0.9) % 9) / 9, z1 = z0 + 0.045, f = (z) => z * z, ya = y0 + (H - y0) * f(z0), yb = y0 + (H - y0) * f(z1), wa = 0.5 + 5 * f(z0), wb = 0.5 + 5 * f(z1);
-      g.fillStyle = 'rgba(240,226,190,' + (0.15 + 0.6 * z0).toFixed(2) + ')'; g.beginPath(); g.moveTo(cx - wa, ya); g.lineTo(cx + wa, ya); g.lineTo(cx + wb, yb); g.lineTo(cx - wb, yb); g.closePath(); g.fill();
-    }
-    // palms along both verges, nearer ones bigger, wrapping so the road seems endless
-    for (let side = -1; side <= 1; side += 2) for (let k = 0; k < 7; k++) {
-      const z = ((k + sp * 0.9 + (side > 0 ? 0.5 : 0)) % 7) / 7, f = z * z, y = y0 + (H - y0) * f, x = cx + side * (rw0 + (rw1 - rw0) * f + 24 + 120 * f), sc = 0.12 + 1.5 * f;
-      if (z < 0.04) continue; g.globalAlpha = Math.min(1, z * 6);
-      g.strokeStyle = '#0b1114'; g.lineWidth = Math.max(1, 5 * sc); g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + side * 8 * sc, y - 60 * sc, x + side * 3 * sc, y - 120 * sc); g.stroke();
-      const tx = x + side * 3 * sc, ty = y - 120 * sc; g.lineWidth = Math.max(1, 3 * sc);
-      for (let l = 0; l < 6; l++) { const a = -Math.PI / 2 + (l - 2.5) * 0.62 + Math.sin(sp * 1.4 + k + l) * 0.04; g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(tx + Math.cos(a) * 30 * sc, ty + Math.sin(a) * 30 * sc - 10 * sc, tx + Math.cos(a) * 52 * sc, ty + Math.sin(a) * 52 * sc + 16 * sc); g.stroke(); }
-      g.globalAlpha = 1;
-    }
-    // vignette keeps the eye on the centre
-    const v = g.createRadialGradient(cx, H * 0.55, Math.min(W, H) * 0.35, cx, H * 0.55, Math.max(W, H) * 0.8); v.addColorStop(0, 'rgba(8,12,18,0)'); v.addColorStop(1, 'rgba(8,12,18,.55)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  }
   (function previewLoop() { if (S.joined && !ENTRY.active) return; drawPreview(performance.now() / 1000); requestAnimationFrame(previewLoop); })();
   function setBuild(p, label) {
-    const pct = Math.round(p * 100) + '%'; entryBar.style.width = pct; buildBar.style.width = pct; pctEl.textContent = pct;
+    const pct = Math.round(p * 100) + '%'; entryBar.style.width = pct; buildBar.style.width = pct;
     if (label && !ENTRY.joined) capEl.textContent = ENTRY.built ? 'Joining the lobby' : label;
   }
   function startEntry() {
