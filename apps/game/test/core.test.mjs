@@ -508,3 +508,10 @@ console.log('trees', TREES.length, 'solids', SOLIDS.length, '— all core tests 
   for (const z of [...ZONES, ...STALLS]) { const b = z.kind ? zoneBox(z) : z, hs = [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([u, v]) => GEO.heightAt(b.x + b.w * u, b.y + b.h * v)); worst = Math.max(worst, Math.max(...hs) - Math.min(...hs)); }
   assert.ok(worst < 0.35, 'ground under a building is not level: ' + worst.toFixed(2));
 }
+
+// ---- every solid belongs to an object ----
+{
+  const ids = new Set([...ZONES.map((z) => z.id), ...STALLS.map((s) => 'stall-' + s.i)]);
+  const SOL = (await import('../src/game/core/room-core.js')).SOLIDS;
+  assert.ok(SOL.length > 0 && SOL.every((s) => ids.has(s.owner)), 'every collision box names the object it belongs to');
+}

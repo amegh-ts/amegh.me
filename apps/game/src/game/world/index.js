@@ -61,7 +61,7 @@ export async function create3d({ root, S, data, hourNow, pooramNow, forced = {},
       const boxM = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.4, depthWrite: false }), edgeM = new THREE.LineBasicMaterial({ color: '#ffb0b0' });
       for (const so of data.SOLIDS) {
         const g = new THREE.BoxGeometry(so.w * K, 3.2, so.h * K), b = new THREE.Mesh(g, boxM), cx = so.x + so.w / 2, cy = so.y + so.h / 2;
-        b.position.set(cx * K, ctx.terrain.heightAt(cx, cy) + 1.6, cy * K); b.renderOrder = 30;
+        b.position.set(cx * K, ctx.terrain.heightAt(cx, cy) + 1.6, cy * K); b.renderOrder = 30; b.userData.owner = so.owner; // each box is named for the object that owns it
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeM); e.position.copy(b.position); e.renderOrder = 31; collideG.add(b, e);
       }
       const CELL = 40, tiles = []; // ground that blocks walking

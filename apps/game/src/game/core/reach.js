@@ -11,3 +11,10 @@ export function zoneBox(z) {
   const r = ZONE_REACH[z.id] || [0, 0, 0, 0];
   return { x: z.x - r[0], y: z.y - r[1], w: z.w + r[0] + r[2], h: z.h + r[1] + r[3] };
 }
+
+// What is solid about a placed thing. Each object owns its own collision: the places that walk-through-able bits (an auto stand is just the
+// parked auto, not the whole bay) say so here, so the collision always belongs to the object it came from and moves with it.
+export function solidsOf(o) {
+  if (o.kind === 'stand') { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; return [{ x: Math.round(cx - 40), y: Math.round(cy - 20), w: 80, h: 40 }]; }
+  return [{ x: o.x, y: o.y, w: o.w, h: o.h }];
+}

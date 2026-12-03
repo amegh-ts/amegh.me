@@ -49,6 +49,8 @@ export function createGeoWorld(geo) {
   }
   const riverDist = (x, y) => { const n = rivers.nearest(x, y, 200); return n ? n.d - n.data.w / 2 : 1e9; };      // negative inside a river
   const roadAt = (x, y) => { const n = roads.nearest(x, y, 80); return n && n.d < n.data.w / 2 + 6 ? { d: n.d, ...n.data } : null; };
+  // which way the nearest river runs (towards the sea, the order the river was traced in), as a unit vector, or null away from rivers
+  const riverFlow = (x, y) => { const n = rivers.nearest(x, y, 200); if (!n) return null; const [ax, ay, bx, by] = n.seg, l = Math.hypot(bx - ax, by - ay) || 1; return [(bx - ax) / l, (by - ay) / l]; };
   // distance to the nearest water edge: negative in water
   const waterDist = (x, y) => Math.min(seaDist(x, y), riverDist(x, y));
   const DECK = 0.7;
@@ -59,11 +61,10 @@ export function createGeoWorld(geo) {
   }
   function baseHeight(x, y) {
     const wd = waterDist(x, y);
-    if (wd < 0) { // water: a bridge deck where a road crosses it
-      const r = roadAt(x, y); if (r && riverDist(x, y) < 0 && seaDist(x, y) > 0) return DECK;
-      return Math.max(-6, -0.15 + wd * 0.012);
-    }
-    return 0.05 + (landH(x, y) - 0.05) * smooth(0, 70, wd);
+    if (wd < 0) { const r = roadAt(x, y); if (r && riverDist(x, y) < 0 && seaDist(x, y) > 0) return DECK; } // water: a bridge deck where a road crosses it
+    // the bed deepens towards the middle; the bank is 28 px wide (not a step), so the water's edge is a smooth line, not a saw-tooth
+    const bed = wd < 0 ? Math.max(-6, -0.2 + wd * 0.012) : -0.2, land = 0.05 + (landH(x, y) - 0.05) * smooth(0, 70, wd);
+    return wd >= 14 ? land : wd <= -14 ? bed : bed + (land - bed) * smooth(-14, 14, wd);
   }
   // Level pads: every building, stall, stand and the plaza sit on flat ground (the height at their centre), blended back into the
   // hillside over PAD_BLEND px, so nothing floats or sinks on a slope. Set once by the world after placement.
@@ -92,5 +93,5 @@ export function createGeoWorld(geo) {
   const coastX = (y) => coastXAt(y);
   const onSand = (x, y) => { const d = seaDist(x, y); return d > -4 && d < 150; };
   const sandWidth = () => 150;
-  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, waterDist, roadAt, heightAt, landH, setPads, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
+  return { W, H, geo, elevation, coastX, onSand, sandWidth, seaDist, riverDist, riverFlow, waterDist, roadAt, heightAt, landH, setPads, DECK, roadIndex: roads, riverIndex: rivers, coastIndex: coast };
 }

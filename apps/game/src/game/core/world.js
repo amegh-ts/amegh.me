@@ -5,10 +5,10 @@ import geoRaw from './geo.json' with { type: 'json' };
 import layout from './layout.json' with { type: 'json' };
 import { createGeoWorld } from './geo-world.js';
 import { createRoadGraph } from './road-graph.js';
-import { ZONE_REACH, zoneBox } from './reach.js';
-import { carveGround } from './clear-ground.js';
+import { ZONE_REACH, zoneBox, solidsOf } from './reach.js';
+import { carveRects } from './clear-land.js';
 
-const geo = carveGround(geoRaw, layout.templeGround); // the pooram ground is cleared ground (see clear-ground.js)
+const geo = carveRects(geoRaw, layout.carve); // places stand on cleared land: small lanes through them are cut (see clear-land.js)
 export const GEO = createGeoWorld(geo);
 export const ROAD_GRAPH = createRoadGraph(geo);
 const G = GEO;
@@ -67,7 +67,8 @@ export const signBox = () => ({ x: 0, y: 0, w: 0, h: 0 });
 
 // ---- solids: the places, the stalls and the stone edges of the tanks, in a grid for fast lookups ----
 const nearRect = (x, y, r, m) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
-export const SOLIDS = [...ZONES.map(({ x, y, w, h }) => ({ x, y, w, h, big: true })), ...STALLS.map(({ x, y, w, h }) => ({ x, y, w, h, big: true }))];
+// every solid belongs to the object it came from (owner), so collision is never a separate map that can drift from the thing it stands for
+export const SOLIDS = [...ZONES.flatMap((z) => solidsOf(z).map((r) => ({ ...r, big: true, owner: z.id }))), ...STALLS.flatMap((st) => solidsOf(st).map((r) => ({ ...r, big: true, owner: 'stall-' + st.i })))];
 const WATER_SOLID = WATER.map((w) => ({ x: w.x + 12, y: w.y + 12, w: w.w - 24, h: w.h - 24 }));
 const CELL = 300, GRID = new Map();
 for (const s of SOLIDS) for (let cx = Math.floor(s.x / CELL); cx <= Math.floor((s.x + s.w) / CELL); cx++) for (let cy = Math.floor(s.y / CELL); cy <= Math.floor((s.y + s.h) / CELL); cy++) { const k = cx + cy * 100000; (GRID.get(k) || GRID.set(k, []).get(k)).push(s); }

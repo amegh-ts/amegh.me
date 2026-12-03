@@ -3,7 +3,7 @@
 // game itself does no searching.   node scripts/build-layout.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createGeoWorld, SegIndex, ROAD_W } from '../src/game/core/geo-world.js';
-import { carveGround } from '../src/game/core/clear-ground.js';
+import { carveRects } from '../src/game/core/clear-land.js';
 import { createRoadGraph } from '../src/game/core/road-graph.js';
 import { zoneBox } from '../src/game/core/reach.js';
 
@@ -56,7 +56,6 @@ const near = (k, w, h, o = {}) => place(k, P(k)[0], P(k)[1], w, h, { ...o, zone:
 // ---- landmarks ----
 const thali = near('thali', 300, 200); zone('thali', 'landmark', 'Thali Temple', '#d97706', thali, { door: [thali.x + 150, thali.y + 240] });
 const ground0 = place('temple-ground', thali.x + 150, thali.y + 200 + 84 + 93, 780, 186, { margin: 20, gap: GAP });
-RG = createRoadGraph(carveGround(geo, ground0));
 const mishkal = near('mishkal', 300, 150); zone('mishkal', 'landmark', 'Mishkal Mosque', '#0f766e', mishkal);
 const mtankFoot = place('mishkal-tank', mishkal.x + 150, mishkal.y + 150 + 110, 184, 120), mtank = { x: mtankFoot.x + 12, y: mtankFoot.y + 10, w: 160, h: 100 };
 const guest = place('guestbook', SPAWN.x, SPAWN.y - 330, 480, 74, { zone: { id: 'guestbook' }, gap: GAP }); zone('guestbook', 'guestbook', 'Guestbook', '#e11d48', guest);
@@ -89,6 +88,9 @@ for (let i = 0; i < 6; i++) for (const side of [1, -1]) {
 
 // ---- bus: a real route through the stops, shelters beside the road ----
 const STOPS = [['bus-beypore', 'Beypore', beyp], ['bus-beach', 'Kozhikode Beach', [BEACH.x, BEACH.y]], ['bus-square', 'Mananchira Square', [SPAWN.x, SPAWN.y]], ['bus-sm', 'SM Street', smA], ['bus-highway', 'Mavoor Road', [(smA[0] + cp[0]) / 2, (smA[1] + cp[1]) / 2]], ['bus-work', 'Cyberpark', cp]];
+// cut the small lanes that cross any place, then route on what is left
+const carve = placed.filter((o) => !/^(bus-|stand|plaza)/.test(o.id)).map(({ x, y, w, h }) => ({ x, y, w, h }));
+RG = createRoadGraph(carveRects(geo, carve));
 const route = [];
 for (let i = 1; i < STOPS.length; i++) { const seg = RG.route(...STOPS[i - 1][2], ...STOPS[i][2]); if (!seg) throw new Error('bus: not connected ' + STOPS[i][1]); for (const p of seg) { const q = route.at(-1); if (!q || q[0] !== p[0] || q[1] !== p[1]) route.push(p); } }
 const busStops = STOPS.map(([id, name, pos]) => { const n = G.roadIndex.nearest(pos[0], pos[1], 800), s = { id, name, x: Math.round(n.x), y: Math.round(n.y) }; return s; });
@@ -134,7 +136,7 @@ for (const z of [...Z, ...stands]) {
 const out = {
   spawn: SPAWN, plazaR: PLAZA_R, viewpoint, zones: Z, stands, stalls,
   water: [{ id: 'tank', ...tank, r: 60 }, { id: 'mishkal', ...mtank, r: 14 }],
-  templeGround: ground0, pitch, graveyard: yard, atm: ATM, chaseRoad: CHASE_ROAD, busRoute: route, busStops, beach: BEACH,
+  templeGround: ground0, carve, pitch, graveyard: yard, atm: ATM, chaseRoad: CHASE_ROAD, busRoute: route, busStops, beach: BEACH,
 };
 writeFileSync('src/game/core/layout.json', JSON.stringify(out));
 const len = (r) => Math.round(r.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - r[i][0], p[1] - r[i][1]), 0));

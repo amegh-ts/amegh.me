@@ -6,7 +6,7 @@ import { K } from './util.js';
 import { createWaterMaterial } from './water.js';
 
 const CHUNK = 600;     // px per chunk side (600 px = 60 units = 900 m)
-const STEP = 25;       // px between ground vertices
+const STEP = 15;       // px between ground vertices
 const ROAD_COL = { motorway: ['#a8956b', '#d9c79c'], trunk: ['#a8956b', '#d9c79c'], primary: ['#b09c70', '#dccb9f'], secondary: ['#b9a578', '#d5c196'], tertiary: ['#c2b088', '#d0bd96'] };
 const C = (h) => new THREE.Color(h);
 const cGrass = C('#6f9a4a'), cGrass2 = C('#5c8a3e'), cSand = C('#e6d3a3'), cWet = C('#bfae84'), cForest = C('#3f6b34'), cRock = C('#8a8478'), cMud = C('#6d8a8c');
@@ -27,22 +27,23 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
     sPos[v * 3] = x * K; sPos[v * 3 + 1] = -0.05; sPos[v * 3 + 2] = y * K; sDep[v] = sd < 0 ? Math.min(6, -sd / 120) : 0;
   }
   for (let j = 0; j < sgy; j++) for (let i = 0; i < sgx; i++) { const a = j * (sgx + 1) + i, b = a + 1, c = a + sgx + 1, d = c + 1; if (sDep[a] + sDep[b] + sDep[c] + sDep[d] > 0) sIdx.push(a, c, b, b, c, d); }
-  const seaGeo = new THREE.BufferGeometry(); seaGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); seaGeo.setAttribute('depth', new THREE.BufferAttribute(sDep, 1)); seaGeo.setIndex(sIdx);
+  const seaGeo = new THREE.BufferGeometry(); seaGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); seaGeo.setAttribute('depth', new THREE.BufferAttribute(sDep, 1)); seaGeo.setAttribute('river', new THREE.BufferAttribute(new Float32Array(sDep.length), 1)); seaGeo.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(sDep.length * 2), 2)); seaGeo.setIndex(sIdx);
   const sea = new THREE.Mesh(seaGeo, water); sea.frustumCulled = false; sea.renderOrder = 0; group.add(sea);
 
   function buildChunk(cx, cy) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, n = CHUNK / STEP, nv = n + 1, g = new THREE.Group();
     // ground
-    const pos = new Float32Array(nv * nv * 3), col = new Float32Array(nv * nv * 3), dep = new Float32Array(nv * nv), idx = [];
+    const pos = new Float32Array(nv * nv * 3), col = new Float32Array(nv * nv * 3), dep = new Float32Array(nv * nv), riv = new Float32Array(nv * nv), flo = new Float32Array(nv * nv * 2), idx = [];
     let anyWater = false; const tmp = new THREE.Color();
     for (let j = 0; j < nv; j++) for (let i = 0; i < nv; i++) {
       const x = x0 + i * STEP, y = y0 + j * STEP, h = G.heightAt(x, y), v = j * nv + i, wd = G.waterDist(x, y), e = G.landH(x, y);
       pos[v * 3] = x * K; pos[v * 3 + 1] = h; pos[v * 3 + 2] = y * K; dep[v] = Math.max(0, -h); if (h < 0.1) anyWater = true;
-      if (h < 0) tmp.copy(cWet).lerp(cMud, Math.min(1, -h / 3));
-      else if (wd < 45 && G.seaDist(x, y) < 160) tmp.copy(cSand).lerp(cWet, Math.max(0, Math.min(0.5, 1 - wd / 20)));
+      { const rd = G.riverDist(x, y); if (rd < 70) { riv[v] = Math.max(0, Math.min(1, G.seaDist(x, y) / 350)) * (1 - Math.max(0, rd) / 70); const f = G.riverFlow(x, y); if (f) { flo[v * 2] = f[0]; flo[v * 2 + 1] = f[1]; } } } // rivers are calm, murky and flow; the sea is not
+      if (wd < 45 && G.seaDist(x, y) < 160) tmp.copy(cSand).lerp(cWet, Math.max(0, Math.min(0.5, 1 - wd / 20)));
       else if (e > 22) tmp.copy(cRock).lerp(cForest, Math.max(0, Math.min(1, (30 - e) / 8)));
       else if (e > 8) tmp.copy(cForest).lerp(cGrass2, Math.max(0, Math.min(1, (14 - e) / 6)));
       else tmp.copy(cGrass).lerp(cGrass2, 0.5 + Math.sin(x / 90) * Math.sin(y / 110) * 0.5);
+      if (wd < 0) tmp.copy(cWet).lerp(cMud, Math.min(1, -h / 3)); else if (wd < 30) tmp.lerp(cWet, 0.75 * (1 - wd / 30)); // a damp bank that fades out smoothly, not a one-square rim
       col[v * 3] = tmp.r; col[v * 3 + 1] = tmp.g; col[v * 3 + 2] = tmp.b;
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * nv + i, b = a + 1, c = a + nv, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -53,7 +54,7 @@ export function createStreamer({ scene, world, radius = 4, perFrame = 1 }) {
       const wp = pos.slice(); for (let v = 0; v < nv * nv; v++) wp[v * 3 + 1] = 0;
       // only the squares that touch water (a whole-chunk sheet an inch above low ground bleeds through it at a distance)
       const widx = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * nv + i, b = a + 1, c = a + nv, d = c + 1; if (Math.min(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < 0.12) widx.push(a, c, b, b, c, d); }
-      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(wp, 3)); wg.setAttribute('depth', new THREE.BufferAttribute(dep, 1)); wg.setIndex(widx);
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(wp, 3)); wg.setAttribute('depth', new THREE.BufferAttribute(dep, 1)); wg.setAttribute('river', new THREE.BufferAttribute(riv, 1)); wg.setAttribute('flow', new THREE.BufferAttribute(flo, 2)); wg.setIndex(widx);
       const wm = new THREE.Mesh(wg, water); wm.renderOrder = 1; wm.frustumCulled = false; g.add(wm);
     }
     // roads: painted into a texture laid just above the ground
