@@ -4,12 +4,14 @@
 //
 //   node scripts/blueprint.mjs            prints every overlap
 //
-// Keep the boxes in step with the 3D buildings in src/lobby3d/buildings.js. If you move or add something, run the test.
+// Keep the boxes in step with the 3D buildings in src/game/world/buildings.js. If you move or add something, run the test.
 
-import { ZONES, SIGNS, STALLS, ARCHES, WATER, PATHS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from './room-core.js';
-import { lampPositions } from './lamps.js';
+import { ZONES, SIGNS, STALLS, ARCHES, WATER, ROADS, SPAWN, PLAZA_R, VIEWPOINT, TREES, PITCH, TEMPLE_GROUND, GRAVEYARD, zoneBox, signBox } from '../core/room-core.js';
+import { lampPositions } from '../core/lamps.js';
 
-const ROAD_HALF = 36;
+const ROAD_HALF = 30; // a main road's half width and a little room
+// only the main roads keep places off them (a place may cover a minor lane)
+const PATHS = ROADS.filter((r) => ['motorway', 'trunk', 'primary', 'secondary'].includes(r.cls)).flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1]]));
 
 export function blueprint() {
   const items = [];
@@ -64,7 +66,7 @@ export function blueprint() {
       const a = items[i];
       if (['plaza', 'lamp', 'water', 'tree', 'works', 'ground', 'pitch'].includes(a.kind)) continue; // the works and the temple ground are on the road on purpose
       if (['arch'].includes(a.kind)) continue; // pillars are tall: only their footings sit beside the road
-      if (r.short && ['project', 'landmark', 'guestbook', 'about', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
+      if (r.short && ['landmark', 'guestbook', 'leaderboard'].includes(a.kind)) continue; // door connectors start at the door
       const area = overlap(a, r);
       if (area && roadLane(a, r.seg)) overlaps.push({ a, b: r, area });
     }

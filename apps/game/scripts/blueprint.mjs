@@ -1,6 +1,6 @@
-// Prints every overlap on the map. See src/lobby/blueprint.js.
+// Prints every overlap on the map. See src/game/core/blueprint.js.
 //   node scripts/blueprint.mjs
-import { blueprint, describe } from '../src/lobby/blueprint.js';
+import { blueprint, describe } from '../src/game/core/blueprint.js';
 
 const bp = blueprint();
 console.log(`${bp.items.length} placed objects, ${bp.roads.length} road segments, ${bp.overlaps.length} overlap(s)`);

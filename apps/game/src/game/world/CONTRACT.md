@@ -1,6 +1,6 @@
 # lobby3d contract
 
-The 3D client renders the same game as the 2D one. All game state, rules and the server stay as they are: `src/lobby/room-core.js`
+The 3D client renders the same game as the 2D one. All game state, rules and the server stay as they are: `src/game/core/room-core.js`
 is the single source of truth for positions, zones, events and schedules. The 3D modules only DRAW from that data.
 
 ## Units and axes
@@ -16,7 +16,7 @@ is the single source of truth for positions, zones, events and schedules. The 3D
 ```js
 export function build(ctx) { ... return { group, update(f) {} }; }
 ```
-- `ctx`: `{ THREE, scene, terrain: { heightAt(xPx, yPx) }, data }` where `data` is `import * as data from '../lobby/room-core.js'`.
+- `ctx`: `{ THREE, scene, terrain: { heightAt(xPx, yPx) }, data }` where `data` is `import * as data from '../core/room-core.js'`.
 - `group`: a `THREE.Group` that the renderer adds to the scene.
 - `update(f)`, once per frame: `f = { t (seconds, wall clock), dt, nowMs (shared game clock in ms, use for schedules), S (client state: S.me,
   S.players (Map), S.coins (Map), S.weather, S.fx), dark (0 day .. 1 night), weather ({kind, rain, cloud, temp}), pooram ({active, into}),

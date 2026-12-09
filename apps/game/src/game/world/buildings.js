@@ -5,7 +5,7 @@
 // stay separate. At night the windows, doors, lantern bulbs and lamps glow, and up to 6 point lights follow the player.
 import * as THREE from 'three';
 import { K, mat, box, cyl, mesh, textTexture, signPlane, clamp } from './util.js';
-import { lampPositions } from '../lobby/lamps.js';
+import { lampPositions } from '../core/lamps.js';
 
 // ---------------------------------------------------------------- palette
 const WOOD = '#6a4422', WOOD_D = '#4b3219', WOOD_L = '#9a6a3a', STONE = '#c9b58a', STONE_L = '#d8d2c2', STONE_D = '#a9a291', CREAM = '#f7edd4', BRASS = '#d9a840', GOLD = '#f2c14e';
@@ -183,56 +183,7 @@ export function build(ctx) {
     return m;
   }
 
-  // ================================================================ the four projects
-  function oppam(z) {
-    const S = site(z, STONE), g = S.g, hd = S.d / 2, acc = z.accent;
-    const bw = 30, bd = 15, zc = -hd + 1 + bd / 2 + 0.5, fz = zc + bd / 2;
-    bx(g, bw, 7.4, bd, 0, 0, zc, CREAM); bx(g, bw + 0.3, 0.55, bd + 0.3, 0, 5.7, zc, acc); bx(g, bw + 0.5, 0.3, bd + 0.5, 0, 0, zc, '#c9b58a');
-    roof(g, bw + 3.6, bd + 4, 5.6, 14, 0, 7.4, zc, '#b4472a');
-    const dm = put(g, prismGeo(5.2, 3, 2.4), '#7a2c18', 0, 9.5, zc + 3.2, 0, 0, 0); dm.scale.set(1, 1, 1);
-    for (let k = 0; k < 5; k++) bx(g, 0.1, 2.4, 0.15, -1.6 + k * 0.8, 9.7, zc + 4.45, '#e8b98a');
-    // veranda
-    bx(g, bw - 3, 0.4, 5, 0, 0, fz + 2.5, STONE_L); for (const sx of [-12, -6, 6, 12]) bx(g, 0.5, 4.6, 0.5, sx, 0.4, fz + 4.6, WOOD);
-    lean(g, bw - 2, 5.2, 1.0, 0, 5.4, fz - 0.2, roofMat('#a43e24')); bx(g, bw - 2, 0.3, 0.3, 0, 4.2, fz + 4.7, WOOD_D);
-    archDoor(g, 0, fz, 4.2, 5.6, '#6b3f1f', acc); steps(g, 5, 2, 0, fz + 4.8);
-    win(g, -9, 2.4, fz, 4.4, 3.2, { shutter: acc }); win(g, 9, 2.4, fz, 4.4, 3.2, { shutter: acc });
-    lanternGlow(g, -3.6, 3.7, fz + 3.9); lanternGlow(g, 3.6, 3.7, fz + 3.9);
-    win(g, -9, 2.4, zc - bd / 2 - 0.0, 3, 3, { sill: false });
-    for (const sx of [-1, 1]) { // flower planters beside the house
-      bx(g, 2.6, 4, 2.4, sx * 17.5, 0, hd - 3, WOOD_D); bx(g, 2.2, 0.6, 2, sx * 17.5, 4, hd - 3, '#3f7a2c');
-      for (let k = 0; k < 5; k++) ball(g, 0.34, sx * 17.5 - 0.8 + (k % 3) * 0.8, 4.8, hd - 3.5 + (k % 2) * 0.7, ['#f472b6', '#fde047', '#ffffff'][k % 3]);
-    }
-    for (const sx of [-1, 1]) { cl(g, 0.7, 0.55, 1.1, sx * 12.5, 0.4, fz + 5.7, '#b8542a', 10); ball(g, 0.75, sx * 12.5, 1.9, fz + 5.7, '#4aa04a'); }
-    bx(g, 5.6, 0.4, 0.7, 6, 0.9, hd - 0.3, WOOD); bx(g, 0.4, 0.9, 0.5, 3.6, 0, hd - 0.3, WOOD_D); bx(g, 0.4, 0.9, 0.5, 8.4, 0, hd - 0.3, WOOD_D);
-    addSpot(...world(S, 0, 4.2, fz + 4.2), 28); addLabel(z.label, ...world(S, 0, 17, zc + 1), acc);
-    finish(g);
-  }
-
-  function travalet(z) {
-    const S = site(z, '#b9c3d2'), g = S.g, hd = S.d / 2, acc = z.accent, fz = hd - 1.2, bw = 31, bd = 17, zc = fz - bd / 2;
-    bx(g, bw, 11, bd, 0, 0, zc, '#f4f7fb'); bx(g, bw + 0.6, 4, bd + 0.6, 0, 7.2, zc, acc); bx(g, bw + 0.8, 0.4, bd + 0.8, 0, 11, zc, '#cfd8e3');
-    bx(g, bw + 0.2, 0.3, bd + 0.2, 0, 11.4, zc, '#e5ebf3'); bx(g, bw, 0.9, 0.5, 0, 11.4, fz - 0.1, '#e5ebf3'); // parapet
-    win(g, -9.5, 2.4, fz, 6.4, 4.2, { dark: false, frame: '#334155', sill: '#8a97ab', cross: false }); win(g, 9.5, 2.4, fz, 6.4, 4.2, { frame: '#334155', sill: '#8a97ab', cross: false });
-    bx(g, 2.2, 3, 0.1, -10.8, 2.8, fz + 0.2, '#ffffff'); bx(g, 1.4, 0.3, 0.1, -10.8, 2.6, fz + 0.25, acc);
-    bx(g, 5.6, 6.2, 0.3, 0, 0, fz + 0.02, '#1e3a5f'); const gd = box(4.8, 5.8, 0.34, GLASS); gd.position.set(0, 2.9, fz + 0.06); g.add(gd); bx(g, 0.2, 5.8, 0.4, 0, 0, fz + 0.08, '#1e3a5f');
-    steps(g, 6, 1, 0, fz + 0.6, '#e2e8f0');
-    stripes(g, -bw / 2 - 0.8, bw + 1.6, 9, 6.9, fz, 3.4, 1.4, acc, '#ffffff');
-    // globe on a pole, west of the roof edge
-    bx(g, 0.4, 3, 0.4, -bw / 2 + 2.6, 11.8, zc + 3, '#475569'); ball(g, 1.5, -bw / 2 + 2.6, 15.8, zc + 3, '#3b82f6'); ball(g, 0.6, -bw / 2 + 2.2, 16.0, zc + 4.2, '#4ade80', 1.6, 1, 0.5); ball(g, 0.5, -bw / 2 + 3.3, 15.2, zc + 4.4, '#4ade80', 1.2, 0.8, 0.5);
-    const rg = put(g, new THREE.TorusGeometry(1.52, 0.04, 6, 24), '#ffffff', -bw / 2 + 2.6, 15.8, zc + 3, Math.PI / 2, 0, 0);
-    // the tour bus beside it
-    const bus = new THREE.Group(); bus.position.set(bw / 2 + 11, 0, hd - 5.5); g.add(bus);
-    bx(bus, 15, 3.4, 4.6, 0, 0.9, 0, '#f4a21c'); bx(bus, 15.04, 0.5, 4.64, 0, 1.4, 0, '#1f2937'); bx(bus, 14.2, 0.5, 4.7, 0, 3.9, 0, '#ffd27a');
-    for (let k = 0; k < 5; k++) { for (const sz of [-1, 1]) bx(bus, 1.9, 1.5, 0.12, -5.2 + k * 2.4, 2.4, sz * 2.33, '#cfeafe'); }
-    bx(bus, 0.14, 1.9, 3.8, 7.55, 2.1, 0, '#cfeafe');
-    for (const wx of [-4.8, 4.2]) for (const sz of [-1, 1]) { put(bus, new THREE.CylinderGeometry(0.9, 0.9, 0.7, 12), '#16161a', wx, 0.9, sz * 2.0, Math.PI / 2, 0, 0); put(bus, new THREE.CylinderGeometry(0.4, 0.4, 0.74, 8), '#9aa3af', wx, 0.9, sz * 2.0, Math.PI / 2, 0, 0); }
-    ball(bus, 0.3, 7.6, 1.6, 1.4, BULB); ball(bus, 0.3, 7.6, 1.6, -1.4, BULB);
-    // signpost and luggage
-    bx(g, 0.5, 6.6, 0.5, -bw / 2 - 5, 0, hd - 1.5, WOOD_D); bx(g, 3.6, 1.6, 0.3, -bw / 2 - 7, 5.2, hd - 1.5, acc); bx(g, 2.6, 1.8, 1.8, -bw / 2 - 3.4, 0, hd + 0.2, '#a14a2a'); bx(g, 2.2, 1.4, 1.0, -bw / 2 - 1.2, 0, hd + 0.4, '#2f5bc0');
-    addSpot(...world(S, 0, 4, fz + 3), 28, '#9fd8ff'); addLabel(z.label, ...world(S, 0, 17.5, zc), acc);
-    finish(g);
-  }
-
+  // ================================================================ the bank
   function bank(z) {
     const S = site(z, '#bdb9aa'), g = S.g, hd = S.d / 2, acc = z.accent, fz = hd - 2.4, bw = 31, bd = 15, zc = fz - bd / 2;
     bx(g, bw + 0.8, 0.9, bd + 0.8, 0, 0, zc, '#ece9e0'); for (let k = 0; k < 3; k++) bx(g, 7 + (2 - k) * 1.4, 0.3 * (3 - k), 1.0 * (3 - k) + 1.0, 0, 0, fz + 1.4 + (1.0 * (3 - k) + 1.0) / 2 - 0.5, '#ece9e0');
@@ -260,39 +211,6 @@ export function build(ctx) {
     finish(g);
   }
 
-  function office(z) {
-    const S = site(z, '#8895a8'), g = S.g, hd = S.d / 2, acc = z.accent, fz = hd - 1.2, bw = 33, bd = 17, zc = fz - bd / 2;
-    bx(g, bw, 12.6, bd, 0, 0, zc, '#44546a'); bx(g, bw + 0.4, 0.8, bd + 0.4, 0, 12.6, zc, '#27323f'); bx(g, bw + 0.2, 0.8, bd + 0.2, 0, 2.0, zc, acc);
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) { const gx = -13.5 + c * 5.4, gy = 3.6 + r * 4.4; const gl = box(4.4, 3.8, 0.24, r === 0 && c % 3 === 1 ? GLASS : GLASS_D); gl.position.set(gx, gy + 1.9, fz + 0.04); g.add(gl); bx(g, 4.8, 0.2, 0.3, gx, gy - 0.1, fz + 0.04, '#1f2a37'); }
-    bx(g, 5.2, 0.4, 3.2, 0, 6.5 - 0.0, fz + 1.6, '#e8edf4'); bx(g, 0.3, 5.5, 0.3, -2.4, 0, fz + 2.9, '#c7d0dc'); bx(g, 0.3, 5.5, 0.3, 2.4, 0, fz + 2.9, '#c7d0dc');
-    bx(g, 5.2, 6.2, 0.3, 0, 0, fz + 0.02, '#0f172a'); const dr = box(4.4, 5.8, 0.34, GLASS); dr.position.set(0, 2.9, fz + 0.06); g.add(dr); bx(g, 0.2, 5.8, 0.4, 0, 0, fz + 0.1, '#0f172a'); steps(g, 6.4, 1, 0, fz + 0.7, '#dfe5ee');
-    // rooftop gear
-    bx(g, 3.6, 1.8, 2.2, -10, 13.4, zc - 2, '#66758a'); bx(g, 3.6, 0.4, 2.2, -10, 15.2, zc - 2, '#4c5a6e'); bx(g, 7.4, 0.8, 2, 10, 13.4, zc + 1, WOOD_D);
-    for (let k = 0; k < 6; k++) ball(g, 0.6, 7.2 + k * 1.2, 14.6, zc + 1, '#3f9a3a', 1, 1.1, 1);
-    // planters
-    for (const px of [-14.2, 14.2]) { bx(g, 3.2, 1.4, 1.6, px, 0, hd + 0.1, '#5b6678'); for (let k = 0; k < 4; k++) ball(g, 0.55, px - 1.2 + k * 0.8, 2.0, hd + 0.1, '#3f9a3a'); }
-    // team board: two posts and a white board with coloured cards
-    const bxw = -bw / 2 - 5.6; bx(g, 0.5, 4.4, 0.5, bxw - 2.4, 0, hd - 2.2, WOOD); bx(g, 0.5, 4.4, 0.5, bxw + 2.4, 0, hd - 2.2, WOOD); bx(g, 7.8, 6.4, 0.5, bxw, 3.5, hd - 2.2, '#3b2a18'); bx(g, 7.0, 5.7, 0.2, bxw, 3.85, hd - 1.9, '#f8fafc');
-    const cols = [acc, '#38bdf8', '#34d399']; for (let c = 0; c < 3; c++) for (let k = 0; k < 2 + (c % 2); k++) bx(g, 1.7, 1.1, 0.12, bxw - 2.2 + c * 2.2, 8.0 - k * 1.5 - 0.0, hd - 1.75, cols[c]);
-    // bike rack
-    for (let i = 0; i < 3; i++) put(g, new THREE.TorusGeometry(1.0, 0.1, 6, 14), '#64748b', bw / 2 + 2.8 + i * 2.6, 1.1, hd - 0.2, 0, 0, 0);
-    bx(g, 8.4, 0.2, 0.2, bw / 2 + 4.0, 0.0, hd - 0.2, '#64748b'); beam(g, [bw / 2 + 2.2, 0.6, hd + 0.6], [bw / 2 + 3.4, 2.0, hd + 0.6], 0.12, '#ef4444'); beam(g, [bw / 2 + 3.4, 2.0, hd + 0.6], [bw / 2 + 4.6, 0.6, hd + 0.6], 0.12, '#ef4444');
-    addSpot(...world(S, 0, 4, fz + 3), 26, '#cfe8ff'); addLabel(z.label, ...world(S, 0, 17, zc), acc);
-    finish(g);
-  }
-
-  // ================================================================ guestbook, chai stall, scoreboard
-  function guestbook(z) {
-    const S = site(z, WOOD_D, { margin: 0.2 }), g = S.g, w = S.w, hd = S.d / 2;
-    bx(g, w, 5, 0.7, 0, 0.5, hd - 2.4, '#7c5530'); bx(g, w + 0.5, 0.45, 1.1, 0, 5.4, hd - 2.4, WOOD_D); bx(g, w + 0.5, 0.35, 1.1, 0, 0.3, hd - 2.4, WOOD_D);
-    for (let k = 1; k < 12; k++) bx(g, 0.1, 4.6, 0.12, -w / 2 + k * w / 12, 0.7, hd - 2.0, '#5a3b1e');
-    for (const px of [-w / 2 + 2, w / 2 - 2.8]) bx(g, 0.8, 1.2, 0.8, px, 0, hd - 2.4, WOOD_D);
-    const notes = ['#fde68a', '#fecaca', '#bfdbfe', '#bbf7d0', '#fbcfe8', '#ffffff'];
-    for (let k = 0; k < 46; k++) { const nx = -w / 2 + 1.3 + ((k * 37) % 100) / 100 * (w - 2.6), ny = 1.1 + ((k * 53) % 100) / 100 * 3.5; bx(g, 0.85, 0.7, 0.06, nx, ny, hd - 1.98, notes[k % 6]); }
-    for (const sx of [-1, 1]) lanternGlow(g, sx * (w / 2 - 6), 5.9, hd - 2.4);
-    addSpot(...world(S, 0, 3, hd - 0.5), 16); addLabel(z.label, ...world(S, 0, 8.4, hd - 2.4), z.accent);
-    finish(g);
-  }
   function chai(z) {
     const S = site(z, '#8a6a46', { margin: 0.2 }), g = S.g, hd = S.d / 2, w = S.w;
     bx(g, w - 1, 3, 3.2, 0, 0, hd - 4.4, '#8a5a2a'); bx(g, w - 0.8, 0.35, 3.6, 0, 3.0, hd - 4.4, '#5a3818'); bx(g, w - 1, 6, 0.4, 0, 0, -hd + 0.8, '#7a5030');
@@ -464,12 +382,13 @@ export function build(ctx) {
 
   function autoStand(z) {
     const cx = z.x + z.w / 2, cy = z.y + z.h / 2, S = siteRect(cx - 40, cy - 24, 80, 48, '#8a6a46', { margin: 0.2, lift: 0.12 }), g = S.g;
-    bx(g, 7.4, 0.12, 4.0, 0, 0, 0, '#6b6f78'); const a = new THREE.Group(); a.position.set(0, 0.1, 0); g.add(a);
-    bx(a, 6.6, 1.5, 3.0, 0, 0.9, 0, '#f2c20a'); bx(a, 6.7, 0.3, 3.04, 0, 1.5, 0, '#111827'); bx(a, 1.8, 2.4, 2.4, 2.3, 0.7, 0, '#f2c20a'); ball(a, 0.3, 3.4, 1.3, 0.9, '#fff7c2'); ball(a, 0.3, 3.4, 1.3, -0.9, '#fff7c2');
-    for (const [sx, sz] of [[-1.8, -1], [-1.8, 1]]) { bx(a, 0.2, 2.0, 0.2, sx, 2.4, sz * 1.3, '#111827'); }
-    bx(a, 0.2, 2.0, 0.2, 3.0, 2.4, 0.0, '#111827'); bx(a, 7.0, 0.32, 3.4, -0.2, 4.4, 0, '#1f2937'); bx(a, 5.6, 0.2, 3.0, -0.8, 4.65, 0, '#2c3748');
-    for (const [wx, wz] of [[-2.2, 1.7], [-2.2, -1.7], [3.1, 0]]) put(a, new THREE.CylinderGeometry(0.7, 0.7, 0.5, 12), '#16161a', wx, 0.7, wz, Math.PI / 2, 0, 0);
-    a.rotation.y = 0;
+    // kerb bay marker only; actual auto is placed by vehicles.js beside road
+    bx(g, 7.8, 0.08, 4.4, 0, 0, 0, '#6b6f78');
+    bx(g, 7.8, 0.14, 0.2, 0, 0.08, -2.1, '#facc15');
+    bx(g, 7.8, 0.14, 0.2, 0, 0.08, 2.1, '#facc15');
+    bx(g, 0.2, 0.14, 4.4, -3.8, 0.08, 0, '#facc15');
+    bx(g, 0.2, 0.14, 4.4, 3.8, 0.08, 0, '#facc15');
+    sign(g, 'AUTO', 4.2, 0.9, 0, 0.3, 0, { bg: 'rgba(17,24,39,.85)', fg: '#facc15', font: '700 42px ui-sans-serif,system-ui,sans-serif' });
     finish(g);
   }
 
@@ -541,17 +460,18 @@ export function build(ctx) {
   // ================================================================ water tanks: a stone coping, benches, fountain
   function tank(w) {
     const g = new THREE.Group(), cx = (w.x + w.w / 2) * K, cz = (w.y + w.h / 2) * K, mid = w.id === 'tank';
+    const off = (T?.basinLevel ? T.basinLevel(w.id) : 0.45) - 0.45; g.position.y = off; // everything below was drawn for ground at 0.45: sit it on this basin's level
     const band = mid ? 1.5 : 1.2, ring = ringGeo(w.w * K + band * 2, w.h * K + band * 2, (w.r || 14) * K * (mid ? 1 : 1) + band, band, 0.9);
     const cp = mesh(ring, '#d4cfc0'); cp.position.set(cx, -0.4 + 0.0, cz); g.add(cp);
     const cp2 = mesh(ringGeo(w.w * K + band * 2 + 1.6, w.h * K + band * 2 + 1.6, (w.r || 14) * K + band + 0.8, 0.8, 0.45), '#bdb6a3'); cp2.position.set(cx, -0.4, cz); g.add(cp2);
     const wy = w.y * K, hy = w.h * K, wx = w.x * K, ww = w.w * K;
     if (mid) {
-      for (const bxp of [wx + 7, wx + ww - 13]) for (const side of [-1, 1]) { const bz = side < 0 ? wy - band - 3.6 : wy + hy + band + 3.0; const hh = H(bxp / K, bz / K); const b = new THREE.Group(); b.position.set(bxp + 3, Math.max(hh, 0.3), bz); g.add(b); bx(b, 6, 0.4, 0.9, 0, 0.8, 0, WOOD); bx(b, 6, 0.9, 0.2, 0, 1.2, side * 0.45, WOOD_D); bx(b, 0.4, 0.8, 0.7, -2.5, 0, 0, WOOD_D); bx(b, 0.4, 0.8, 0.7, 2.5, 0, 0, WOOD_D); }
+      for (const bxp of [wx + 7, wx + ww - 13]) for (const side of [-1, 1]) { const bz = side < 0 ? wy - band - 3.6 : wy + hy + band + 3.0; const hh = H(bxp / K, bz / K); const b = new THREE.Group(); b.position.set(bxp + 3, Math.max(hh, 0.3) - off, bz); g.add(b); bx(b, 6, 0.4, 0.9, 0, 0.8, 0, WOOD); bx(b, 6, 0.9, 0.2, 0, 1.2, side * 0.45, WOOD_D); bx(b, 0.4, 0.8, 0.7, -2.5, 0, 0, WOOD_D); bx(b, 0.4, 0.8, 0.7, 2.5, 0, 0, WOOD_D); }
       // fountain in the middle of the tank
       const fx = cx, fz = cz, wh = 0.0;
       cl(g, 3.2, 3.4, 1.4, fx, -0.8, fz, '#d8d3c6', 24); const water = cl(g, 2.5, 2.5, 0.05, fx, 0.55, fz, mat('#7cd0d4', { roughness: 0.2 }), 24); cl(g, 0.45, 0.6, 2.6, fx, 0.6, fz, '#c8c3b4', 10); cl(g, 1.2, 0.5, 0.4, fx, 2.6, fz, '#c8c3b4', 14);
       const jm = new THREE.MeshBasicMaterial({ color: '#d9f6ff', transparent: true, opacity: 0.55, depthWrite: false }), jets = [];
-      const jetsG = new THREE.Group(); jetsG.position.set(fx, 0.6, fz); jetsG.userData.dyn = true; dyn.add(jetsG);
+      const jetsG = new THREE.Group(); jetsG.position.set(fx, 0.6 + off, fz); jetsG.userData.dyn = true; dyn.add(jetsG);
       const jetGeo = new THREE.CylinderGeometry(0.06, 0.16, 1, 6); jetGeo.translate(0, 0.5, 0);
       for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2, rad = k ? 1.3 : 0, m = new THREE.Mesh(jetGeo, jm); m.position.set(Math.cos(a) * rad, 2.5, Math.sin(a) * rad); m.userData.dyn = true; jetsG.add(m); jets.push(m); }
       const dropGeo = new THREE.SphereGeometry(0.14, 6, 4), drops = [];
@@ -560,7 +480,7 @@ export function build(ctx) {
         jets.forEach((m, k) => { const h = (k ? 2.4 : 3.8) * (1 + 0.12 * Math.sin(f.t * 2.4 + k * 1.7)); m.scale.set(1, h, 1); });
         for (const d of drops) { const q = (f.t * 0.7 + d.ph) % 1, r = 0.6 + q * 3.0, y = 2.8 + 4 * q * (1 - q) * 3.4 - q * q * 2.6; d.m.position.set(Math.cos(d.a) * r, 2.6 + Math.max(-1.9, y - 2.6), Math.sin(d.a) * r); d.m.visible = y > 0.1; }
       });
-      addSpot(fx, 4.5, fz, 14, '#9fe8ee', 22);
+      addSpot(fx, 4.5 + off, fz, 14, '#9fe8ee', 22);
     } else {
       for (let k = 1; k < 5; k++) bx(g, 0.1, 0.05, band, wx + k * ww / 5, 0.5, wy - band / 2, '#a69f8a');
     }
@@ -665,12 +585,10 @@ export function build(ctx) {
   const guard = (name, fn) => { try { fn(); } catch (e) { console.warn('[buildings] ' + name + ' failed:', e); } };
   guard('zones', () => {
     for (const z of D.ZONES || []) guard('zone ' + z.id, () => {
-      if (z.kind === 'project') ({ oppam, 'club-travalet': travalet, 'finance-app': bank, unitide: office })[z.id]?.(z);
-      else if (z.kind === 'guestbook') guestbook(z);
-      else if (z.kind === 'about') chai(z);
+      if (z.kind === 'guestbook') guestbook(z);
       else if (z.kind === 'leaderboard') scores(z);
       else if (z.kind === 'busstop') busShelter(z);
-      else if (z.kind === 'landmark') { if (z.small) return; else ({ thali: temple, mishkal: mosque, lighthouse, beypore: uruYard, tnt, church })[z.id]?.(z); }
+      else if (z.kind === 'landmark') { if (z.small) return; else ({ thali: temple, mishkal: mosque, lighthouse, beypore: uruYard, tnt, church, chai, bank })[z.id]?.(z); }
     });
   });
   guard('stalls', () => { for (const s of D.STALLS || []) guard('stall', () => { const r = stall(s); finish(r.g); }); });

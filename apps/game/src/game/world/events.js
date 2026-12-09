@@ -274,23 +274,61 @@ function human(o = {}) {
   return simpleHuman({ shirt: o.shirt ?? 0xf4f4ee, skin: sk[(o.skin ?? 2) % sk.length], hat: o.hat ?? null, seated: !!o.seated });
 }
 const brass = () => new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.7, roughness: 0.3 });
+// A Kerala melam player: bare-chested, a white mundu with a gold border, a red cloth round the waist, a red headband, and a white
+// sash over one shoulder. The chenda is a tall cylinder slung from the neck and hung across the body, right face outward; it is struck
+// on that face with one curved stick in the right hand while the left hand beats the rim. Kombu players blow a C-shaped brass horn.
+const SKIN_HEX = ['#f2d1b3', '#e0ac85', '#c68642', '#a16a3f', '#7a4a2a', '#5a3720'];
+const RED = 0xb3122a;
+// a thin rod from point a to point b (in the parent's space)
+function link(parent, a, b, r, color) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
+  const rod = cyl(r, r, len, color, 6); rod.position.copy(A).add(B).multiplyScalar(0.5);
+  rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); parent.add(rod); return rod;
+}
 function makeDrummer(m, i) {
-  const h = human({ skin: (i * 3 + 1) % 5, hair: i % 4, hc: i % 3, color: i % 8, shirt: i % 3 === 0 ? 0xf4f4ee : i % 3 === 1 ? 0xefe7d2 : 0xe7edf5 });
+  const sk = (i * 3 + 1) % 5;
+  const h = human({ skin: sk, hair: 0, hc: i % 3, color: SKIN_HEX[sk], shirt: 0xe0b48a }); // the outfit colour is the skin: a bare chest
   const root = new THREE.Group(); root.add(h.group);
   const o = { h, inst: m.inst, root, ph: i * 0.9 };
   const dark = mat(0x3a2a22);
+  // clothes on the person (positions follow characters.js: facing +x, torso at y 3.2, head at y 4.65, arms at z = -1 and +1)
+  try {
+    const body = h.group.children.find((c) => c.isGroup && c.children.length > 4) || h.group;
+    const head = body.children.find((c) => c.isGroup && Math.abs(c.position.y - 4.65) < 0.2);
+    const band = cyl(1.0, 1.0, 0.62, RED, 18); band.scale.set(0.8, 1, 1.12); band.position.y = 2.85; body.add(band);                   // red cloth at the waist
+    const knot = sph(0.3, RED, { seg: 8 }); knot.position.set(0.75, 2.8, 0.55); body.add(knot);
+    const border = cyl(1.02, 1.02, 0.16, 0xd9a82a, 18); border.scale.set(0.8, 1, 1.1); border.position.y = 1.75; body.add(border);      // the gold border of the mundu
+    link(body, [-0.1, 4.2, 0.95], [0.1, 2.9, -0.8], 0.13, 0xfaf7ee);                                                                     // a white sash across the chest
+    if (head) { const hb = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.15, 6, 18), mat(RED)); hb.rotation.x = Math.PI / 2; hb.position.y = 0.35; head.add(hb); }
+  } catch (e) { /* the person stays plain */ }
   if (m.inst === 'kombu') {
     const horn = pivot(root, 0, 0, 0); o.horn = horn;
     const arc = mesh(new THREE.TorusGeometry(1.6, 0.15, 8, 20, Math.PI), brass()); arc.rotation.z = Math.PI; add(horn, arc, 1.9, 4.5, 0);
     const bell = mesh(new THREE.ConeGeometry(0.75, 1.3, 14, 1, true), brass()); bell.rotation.x = Math.PI; bell.material.side = THREE.DoubleSide; add(horn, bell, 3.5, 5.0, 0);
     add(horn, sph(0.2, brass(), { seg: 8 }), 0.25, 4.5, 0);
   } else {
-    const drum = pivot(root, 0.9, 2.9, 0.1); o.drum = drum;
-    const barrel = cyl(0.55, 0.55, 1.6, dark, 14); barrel.rotation.z = Math.PI / 2; add(drum, barrel, 0, 0, 0);
-    for (const s of [-1, 1]) { const hd = cyl(0.62, 0.62, 0.08, 0xf2ead8, 14); hd.rotation.z = Math.PI / 2; add(drum, hd, s * 0.82, 0, 0); }
-    add(drum, cyl(0.58, 0.58, 0.14, 0xb3122a, 14), 0, 0, 0).rotation.z = Math.PI / 2;
-    const st = pivot(root, 1.55, 3.8, 0.55); o.stick = st; add(st, cyl(0.045, 0.045, 1.5, 0xe8c89a, 5), 0, 0.5, 0);
-    const st2 = pivot(root, 1.55, 3.8, -0.4); o.stick2 = st2; add(st2, cyl(0.045, 0.045, 1.5, 0xe8c89a, 5), 0, 0.5, 0);
+    // the chenda: a hollow jackfruit-wood barrel with a slight waist, a cane hoop wrapped in cloth at each end holding a skin head, the
+    // two hoops laced together with a zig-zag of dark cord, a black spot on the right head and a red cloth tied on. Hung across the front
+    // of the body on a strap over the shoulder, right head turned forward-right, tilted a little.
+    const drum = pivot(root, 1.15, 2.7, 0); o.drum = drum; drum.rotation.set(-0.22, 0.4, 0, 'YXZ');
+    const prof = []; for (let k = 0; k <= 10; k++) { const u = k / 10; prof.push(new THREE.Vector2(0.44 - 0.07 * Math.sin(u * Math.PI), (u - 0.5) * 1.9)); } // narrower in the middle
+    const barrelGeo = new THREE.LatheGeometry(prof, 20); barrelGeo.rotateX(Math.PI / 2);
+    add(drum, mesh(barrelGeo, 0x7b4a24), 0, 0, 0);
+    for (const sd of [-1, 1]) {
+      const z = sd * 0.97, hoop = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.12, 8, 22), mat(0xd9c49a)); hoop.position.z = z; hoop.castShadow = true; drum.add(hoop); // the cloth-wrapped hoop
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.125, 5, 22), mat(0x8a1f1f, { wireframe: true })); wrap.position.z = z; drum.add(wrap);                        // its binding
+      const head = cyl(0.58, 0.58, 0.05, sd > 0 ? 0xf3ead2 : 0xe8dcc0, 22); head.rotation.x = Math.PI / 2; add(drum, head, 0, 0, sd * 1.0);                                  // the skin
+      if (sd > 0) { const spot = cyl(0.2, 0.2, 0.06, 0x1d1713, 16); spot.rotation.x = Math.PI / 2; add(drum, spot, 0, 0, 1.025); }                                               // the black centre
+    }
+    for (let k = 0; k < 18; k++) { // zig-zag lacing between the hoops
+      const a0 = (k / 18) * TAU, a1 = a0 + TAU / 36 * (k % 2 ? 1 : -1), r = 0.46;
+      link(drum, [Math.cos(a0) * r, Math.sin(a0) * r, 0.92], [Math.cos(a1) * r, Math.sin(a1) * r, -0.92], 0.028, 0x2b1b10);
+    }
+    add(drum, cyl(0.07, 0.07, 0.9, RED, 6), 0.5, -0.5, 0.97).rotation.z = 0.2; // a red cloth hanging from the hoop
+    link(root, [0.5, 4.4, -0.9], [1.15, 3.1, -1.05], 0.07, RED);                                                                                  // the strap over the left shoulder
+    // two thin curved sticks, one in each hand, both brought down on the right head
+    const mkStick = (zz, len) => { const st = pivot(root, 1.2, 3.75, zz); link(st, [0, 0, 0], [0.3, -len * 0.7, 0], 0.04, 0xe3c48a); link(st, [0.3, -len * 0.7, 0], [0.75, -len, 0], 0.04, 0xe3c48a); add(st, sph(0.07, 0xd9b87a, { seg: 6 }), 0.75, -len, 0); return st; };
+    o.stick = mkStick(1.4, 1.45); o.stick2 = mkStick(0.7, 1.15);
   }
   return o;
 }
@@ -298,9 +336,11 @@ function updateDrummer(o, t, moving) {
   const ph = o.ph;
   try { o.h.pose(moving, t, ph, { drum: o.inst !== 'kombu' }); } catch (e) { /* ignore */ }
   if (o.stick) {
-    const beat = moving ? 0.6 : 1.0, a = Math.sin(t * 9.5 * beat + ph), b = Math.sin(t * 9.5 * beat + ph + 1.7);
-    o.stick.rotation.z = -0.5 + Math.max(0, a) * 0.9; o.stick2.rotation.z = -0.5 + Math.max(0, b) * 0.9;
-    o.drum.rotation.z = Math.sin(t * 9.5 + ph) * 0.03; o.drum.position.y = 2.9 + Math.max(0, a) * 0.03;
+    // a steady roll with the two hands alternating, harder on every fourth beat
+    const beat = moving ? 0.6 : 1.0, ph2 = t * 9.5 * beat + ph, a = Math.sin(ph2), c = Math.sin(ph2 + Math.PI), acc = Math.floor(ph2 / Math.PI) % 4 === 0 ? 1.25 : 1;
+    o.stick.rotation.z = -0.15 - Math.max(0, a) * 0.95 * acc; o.stick.rotation.x = Math.sin(t * 4 + ph) * 0.08;
+    o.stick2.rotation.z = -0.15 - Math.max(0, c) * 0.8; o.stick2.rotation.x = Math.sin(t * 3.3 + ph) * 0.06;
+    o.drum.position.y = 2.7 + Math.max(0, -a) * 0.04;
   }
   if (o.horn) { o.horn.rotation.z = Math.sin(t * 1.7 + ph) * 0.05 + (moving ? 0 : 0.03); o.horn.position.y = Math.abs(Math.sin(t * 2.2 + ph)) * 0.05; }
 }
@@ -356,8 +396,11 @@ function buildPooram(ctx) {
       root.visible = true;
       for (const o of acts) {
         const s = data.pooramAt(p.into, o.m);
-        const ang = s.dir > 0 ? 0 : Math.PI;
-        o.group.position.set(s.x * K, gh(s.x, s.y), s.y * K); o.group.rotation.y = -ang;
+        // walking, they face along the road; standing, a member with a place in a formation turns to face its centre (eased, so it is a turn and not a snap)
+        o.group.visible = !s.hidden; if (s.hidden) continue; // not out of the temple yet
+        const target = s.moving ? s.ang : s.face !== undefined ? s.face : s.dir > 0 ? 0 : Math.PI; // walking: the way they are going
+        o.yaw = o.yaw === undefined ? target : o.yaw + angDiff(o.yaw, target) * (1 - Math.exp(-Math.min(f.dt || 0.016, 0.1) * 4));
+        o.group.position.set(s.x * K, gh(s.x, s.y), s.y * K); o.group.rotation.y = -o.yaw;
         if (o.kind === 'elephant') o.update(f.t, f.nowMs, !!s.moving, f.dt);
         else if (o.kind === 'drummer') updateDrummer(o, f.t, !!s.moving);
         else updateFlag(o, f.t, !!s.moving);

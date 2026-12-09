@@ -215,20 +215,7 @@ let humansP = null;
 const loadHumans = () => humansP || (humansP = import('./characters.js').then((m) => m.makeHuman).catch(() => null));
 
 // Direction (world angle) of the nearest road segment to a point, so a parked auto lines up with the road.
-// The spot on the road (a little in from its edge, on the side the point is on) nearest to (x, y).
-function onRoadEdge(D, x, y) {
-  let best = 1e18, bx = x, by = y;
-  for (const r of D.ROADS || []) {
-    const p = r.pts; if (!p) continue;
-    for (let i = 0; i < p.length - 1; i++) {
-      const ax = p[i][0], ay = p[i][1], cx = p[i + 1][0], cy = p[i + 1][1], dx = cx - ax, dy = cy - ay, l2 = dx * dx + dy * dy || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(qx - x, qy - y);
-      if (d < best) { best = d; bx = qx; by = qy; }
-    }
-  }
-  const vx = x - bx, vy = y - by, l = Math.hypot(vx, vy) || 1, off = Math.min(24, best);
-  return [bx + (vx / l) * off, by + (vy / l) * off];
-}
+// Spot beside road, clear of lane (road half ~38px). Always offset from road centerline, not toward center.
 function roadAngle(D, x, y) {
   let best = 1e18, ang = 0;
   for (const r of D.ROADS || []) {
@@ -259,8 +246,8 @@ export function build(ctx) {
   for (const z of D.ZONES || []) {
     if (z.kind !== 'stand') continue;
     const px0 = z.x + z.w / 2, py0 = z.y + z.h / 2, a = makeAuto('#111827');
-    const [px, py] = onRoadEdge(D, px0, py0); // parked at the kerb of the nearest road, not out on the grass
-    a.group.position.set(px * K, ctx.terrain.roadY ? ctx.terrain.roadY(px, py) : gy(px, py), py * K); a.group.rotation.y = -roadAngle(D, px, py);
+    const px = px0, py = py0; // parked in its own bay (the marked rectangle at the stand), which is also its solid footprint
+    a.group.position.set(px * K, ctx.terrain.roadY ? ctx.terrain.roadY(px, py) : gy(px, py), py * K); a.group.rotation.y = 0;
     group.add(a.group); stands.push({ a, driver: null, tried: false });
   }
 

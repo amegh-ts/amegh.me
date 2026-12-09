@@ -57,16 +57,28 @@ export function build(ctx) {
   const FF = 140, fgeo = new THREE.BufferGeometry(), fpos = new Float32Array(FF * 3), fph = [];
   for (let i = 0; i < FF; i++) { fph.push(Math.random() * 6.28, 0.4 + Math.random()); fpos[i * 3] = (Math.random() - 0.5) * 120; fpos[i * 3 + 1] = 0.6 + Math.random() * 3; fpos[i * 3 + 2] = (Math.random() - 0.5) * 120; }
   fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
-  const flies = new THREE.Points(fgeo, new THREE.PointsMaterial({ color: '#d6ff6a', size: 0.5, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); flies.frustumCulled = false; group.add(flies);
+  const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d'), gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(); // a soft round glow, not a square
+  const flies = new THREE.Points(fgeo, new THREE.PointsMaterial({ color: '#d6ff6a', size: 0.9, map: dotTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); flies.frustumCulled = false; group.add(flies);
 
   // ---- trees: palms, mangoes and banana plants, instanced ----
-  const trees = { palm: [], mango: [], banana: [] };
-  for (const t of D.TREES) (trees[t.kind] || trees.mango).push(t);
-  const dummy = new THREE.Object3D(), H = (x, y) => ctx.terrain.heightAt(x, y);
-  const inst = (geo, material, list, place, cast = true) => {
-    const im = new THREE.InstancedMesh(geo, material, Math.max(1, list.length)); im.castShadow = cast; im.receiveShadow = true;
-    list.forEach((t, i) => { place(dummy, t, i); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); });
-    im.count = list.length; im.instanceMatrix.needsUpdate = true; group.add(im); return im;
+  // The map is far too big to hold every tree at once, so the trees are a window around the camera: the pure per-square tree function
+  // (room-core treesNear, the same one collision uses) is asked for the squares near you, and the instanced meshes are refilled when
+  // you have moved a few hundred px. Each mesh is made once with room for CAP trees.
+  let trees = { palm: [], mango: [], banana: [] };
+  const CAP = 1100, WIN = { x: 2300, y: 1900 }, REFILL = 500;
+  const dummy = new THREE.Object3D(), H = (x, y) => ctx.terrain.heightAt(x, y), insts = [];
+  const inst = (geo, material, listFn, per, place) => {
+    const im = new THREE.InstancedMesh(geo, material, CAP * per); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+    insts.push({ im, listFn, place }); group.add(im); return im;
+  };
+  const refill = () => { for (const { im, listFn, place } of insts) { const list = listFn(), n = Math.min(list.length, im.instanceMatrix.count); for (let i = 0; i < n; i++) { place(dummy, list[i], i); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); } im.count = n; im.instanceMatrix.needsUpdate = true; } };
+  let winX = -1e9, winY = -1e9;
+  const moveWindow = (x, y) => {
+    if (Math.abs(x - winX) < REFILL && Math.abs(y - winY) < REFILL) return;
+    winX = x; winY = y; trees = { palm: [], mango: [], banana: [] };
+    for (const t of D.treesNear(x - WIN.x, y - WIN.y, x + WIN.x, y + WIN.y)) (trees[t.kind] || trees.mango).push(t);
+    for (const k in trees) if (trees[k].length > CAP) trees[k].length = CAP;
+    refill();
   };
   const rnd = (t, k) => { const s = Math.sin(t.x * 12.9898 + t.y * 78.233 + k * 37.1) * 43758.5453; return s - Math.floor(s); };
   // ---- coconut palms: a tall tapering trunk with a slight curve and growth rings, a flared base, a crown of long arching
@@ -87,9 +99,8 @@ export function build(ctx) {
     tg.setAttribute('color', new THREE.BufferAttribute(cols, 3)); tg.computeVertexNormals();
     trunkVar.push({ geo: tg, top: curve.getPointAt(1), tan: curve.getTangentAt(1), list: [] });
   }
-  trees.palm.forEach((t, i) => trunkVar[Math.floor(rnd(t, 11) * TV)].list.push(t));
-  const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  for (const tv of trunkVar) inst(tv.geo, trunkMat, tv.list, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y) - 0.1, t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); });
+    const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  trunkVar.forEach((tv, vi) => inst(tv.geo, trunkMat, () => trees.palm.filter((t) => t.v % TV === vi), 1, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.4; d.position.set(t.x * K, H(t.x, t.y) - 0.1, t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); }));
   // one frond: a curved rib with a row of leaflets down each side, thinning towards the tip
   const makeFrond = () => {
     const P = [], C = [], I = [], N = 16, L = 5.3;
@@ -117,34 +128,32 @@ export function build(ctx) {
       transformed.y += sw * position.x * 0.22; transformed.z += sw * position.x * 0.16;`);
   };
   const topAt = (t, tv, s, yAdd = 0) => { const r = rnd(t, 3) * 6.28, c = Math.cos(r), sn = Math.sin(r); return [t.x * K + (tv.top.x * c + tv.top.z * sn) * s, H(t.x, t.y) + tv.top.y * s - 0.1 + yAdd, t.y * K + (-tv.top.x * sn + tv.top.z * c) * s]; };
-  const FR = ctx.quality === 'low' ? 6 : 9, frondList = [];
-  for (const t of trees.palm) { const tv = trunkVar.find((q) => q.list.includes(t)); for (let k = 0; k < FR; k++) frondList.push({ t, k, tv }); }
-  inst(makeFrond(), frondMat, frondList, (d, { t, k, tv }) => {
+  const FR = ctx.quality === 'low' ? 6 : 9;
+  inst(makeFrond(), frondMat, () => trees.palm.flatMap((t) => Array.from({ length: FR }, (_, k) => ({ t, k, tv: trunkVar[t.v % TV] }))), FR, (d, { t, k, tv }) => {
     const s = 0.85 + rnd(t, 1) * 0.4, ring = k < 3 ? 0 : k < 6 ? 1 : 2; // young upright fronds, spreading ones, old drooping ones
     const tilt = ring === 0 ? 0.62 : ring === 1 ? 0.12 : -0.45, yaw = (k / FR) * 6.283 * 1.0 + rnd(t, 5) * 6.28 + (k % 2) * 0.25;
     d.position.set(...topAt(t, tv, s, -ring * 0.1));
     d.rotation.set(0, yaw, tilt + (rnd(t, 6 + k) - 0.5) * 0.18, 'YZX'); const fs = s * (ring === 0 ? 0.8 : 1) * (0.9 + rnd(t, 20 + k) * 0.2); d.scale.set(fs, fs, fs * (k % 2 ? 1 : 1.1));
   });
   // the crown shaft: a thick green-brown bulge where the fronds join the trunk
-  inst(new THREE.SphereGeometry(0.62, 8, 6), mat('#6f7a3a'), trees.palm, (d, t) => { const tv = trunkVar.find((q) => q.list.includes(t)), s = 0.85 + rnd(t, 1) * 0.4, p0 = topAt(t, tv, s, -0.1); d.position.set(...p0); d.scale.set(s * 1.1, s * 1.3, s * 1.1); });
+  inst(new THREE.SphereGeometry(0.62, 8, 6), mat('#6f7a3a'), () => trees.palm, 1, (d, t) => { const tv = trunkVar[t.v % TV], s = 0.85 + rnd(t, 1) * 0.4, p0 = topAt(t, tv, s, -0.1); d.position.set(...p0); d.scale.set(s * 1.1, s * 1.3, s * 1.1); });
   // a cluster of coconuts hanging under the crown
-  const nutList = []; for (const t of trees.palm) { const tv = trunkVar.find((q) => q.list.includes(t)); for (let k = 0; k < 4; k++) nutList.push({ t, k, tv }); }
-  inst(new THREE.SphereGeometry(0.42, 8, 6), mat('#6e5a1f'), nutList, (d, { t, k, tv }) => {
+    inst(new THREE.SphereGeometry(0.42, 8, 6), mat('#6e5a1f'), () => trees.palm.flatMap((t) => [0, 1, 2, 3].map((k) => ({ t, k, tv: trunkVar[t.v % TV] }))), 4, (d, { t, k, tv }) => {
     const s = 0.85 + rnd(t, 1) * 0.4, a = k * 1.6 + rnd(t, 4) * 3, p0 = topAt(t, tv, s, -0.7);
     d.position.set(p0[0] + Math.cos(a) * 0.55, p0[1], p0[2] + Math.sin(a) * 0.55); d.scale.setScalar(s);
   });
   // mangoes: a thick trunk and a big round dark-green crown made of two blobs
   const mt = new THREE.CylinderGeometry(0.5, 0.75, 4, 7); mt.translate(0, 2, 0);
-  inst(mt, mat('#6a4a2a'), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); });
+  inst(mt, mat('#6a4a2a'), () => trees.mango, 1, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y), t.y * K); d.rotation.set(0, rnd(t, 3) * 6.28, 0); d.scale.set(s, s, s); });
   const crown = new THREE.IcosahedronGeometry(2.7, 1);
   const crownMat = mat('#3d7a35', { flatShading: true });
-  inst(crown, crownMat, trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y) + 5.4 * s, t.y * K); d.rotation.set(rnd(t, 7), rnd(t, 8) * 6, 0); d.scale.set(s * 1.05, s * (0.85 + rnd(t, 9) * 0.3), s * 1.05); });
-  inst(new THREE.IcosahedronGeometry(1.8, 1), mat('#4a8d3b', { flatShading: true }), trees.mango, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K + 1.1 * s, H(t.x, t.y) + 7.1 * s, t.y * K - 0.8 * s); d.scale.set(s, s, s); });
+  inst(crown, crownMat, () => trees.mango, 1, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K, H(t.x, t.y) + 5.4 * s, t.y * K); d.rotation.set(rnd(t, 7), rnd(t, 8) * 6, 0); d.scale.set(s * 1.05, s * (0.85 + rnd(t, 9) * 0.3), s * 1.05); });
+  inst(new THREE.IcosahedronGeometry(1.8, 1), mat('#4a8d3b', { flatShading: true }), () => trees.mango, 1, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.5; d.position.set(t.x * K + 1.1 * s, H(t.x, t.y) + 7.1 * s, t.y * K - 0.8 * s); d.scale.set(s, s, s); });
   // ---- bananas: a thick pseudostem, and leaves that each have a curved stalk running down into the stem top, a midrib and a
   // drooping blade; a hanging bunch under the crown ----
   const bs = new THREE.CylinderGeometry(0.28, 0.5, 4.4, 8); bs.translate(0, 2.2, 0);
   { const pa = bs.attributes.position, cl = new Float32Array(pa.count * 3); for (let i = 0; i < pa.count; i++) { const y = pa.getY(i) / 4.4, band = Math.sin(y * 26) > 0.5 ? 0.88 : 1; cl[i * 3] = 0.62 * band; cl[i * 3 + 1] = 0.74 * band; cl[i * 3 + 2] = 0.34 * band; } bs.setAttribute('color', new THREE.BufferAttribute(cl, 3)); }
-  inst(bs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), trees.banana, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.35; d.position.set(t.x * K, H(t.x, t.y) - 0.05, t.y * K); d.rotation.set(0, rnd(t, 2) * 6.28, 0); d.scale.set(s, s, s); });
+  inst(bs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), () => trees.banana, 1, (d, t) => { const s = 0.85 + rnd(t, 1) * 0.35; d.position.set(t.x * K, H(t.x, t.y) - 0.05, t.y * K); d.rotation.set(0, rnd(t, 2) * 6.28, 0); d.scale.set(s, s, s); });
   const makeBananaLeaf = () => {
     const P = [], C = [], I = [], N = 12, L = 4.6;
     const rib = (u) => [u * L, Math.sin(u * 1.2) * 1.5 - u * u * 1.7, 0];
@@ -160,20 +169,19 @@ export function build(ctx) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
   };
-  const leafList = []; for (const t of trees.banana) for (let k = 0; k < 7; k++) leafList.push({ t, k });
-  inst(makeBananaLeaf(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), leafList, (d, { t, k }) => {
+    inst(makeBananaLeaf(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), () => trees.banana.flatMap((t) => Array.from({ length: 7 }, (_, k) => ({ t, k }))), 7, (d, { t, k }) => {
     const s = 0.85 + rnd(t, 1) * 0.35, young = k < 2, tilt = young ? 1.0 : k < 5 ? 0.45 : 0.05, yaw = (k / 7) * 6.28 + rnd(t, 2) * 6.28;
     d.position.set(t.x * K, H(t.x, t.y) + 4.35 * s, t.y * K); d.rotation.set(0, yaw, tilt, 'YZX'); const ls = s * (young ? 0.8 : 1) * (0.92 + rnd(t, 30 + k) * 0.16); d.scale.set(ls, ls, ls);
   });
   // a hanging bunch of bananas under the crown
-  inst(new THREE.CylinderGeometry(0.16, 0.12, 1.1, 6), mat('#9bb83a'), trees.banana.flatMap((t) => [0, 1, 2, 3].map((k) => ({ t, k }))), (d, { t, k }) => {
+  inst(new THREE.CylinderGeometry(0.16, 0.12, 1.1, 6), mat('#9bb83a'), () => trees.banana.flatMap((t) => [0, 1, 2, 3].map((k) => ({ t, k }))), 4, (d, { t, k }) => {
     const s = 0.85 + rnd(t, 1) * 0.35, a = (k / 4) * 6.28 + rnd(t, 4) * 3;
     d.position.set(t.x * K + Math.cos(a) * 0.45 * s, H(t.x, t.y) + 3.7 * s, t.y * K + Math.sin(a) * 0.45 * s); d.rotation.set(Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25); d.scale.setScalar(s);
   });
 
   let flashT = 0;
   const update = (f) => {
-    palmTime.value = f.t;
+    palmTime.value = f.t; moveWindow(f.S.cam.x, f.S.cam.y);
     const hour = f.hour ?? 12, kind = f.weather?.kind || 'clear', cam = f.camera.position;
     const col = skyColor(hour, kind), night = clamp(f.dark / 0.3, 0, 1);
     // sun path: east at 6, overhead at noon, west at 18; the moon takes over at night

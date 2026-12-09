@@ -45,7 +45,7 @@ const CSS = `
 const WEATHER = ['clear', 'cloudy', 'rain', 'storm', 'fog'];
 const BUFFS = [['speed', 'Quick feet'], ['magnet', 'Coin magnet'], ['double', 'Double coins']];
 
-export function createAdmin({ root, send, zones, getTime, setTime }) {
+export function createAdmin({ root, send, zones, getTime, setTime, isCollide = () => false, toggleCollide = () => {} }) {
   let opening = false, el = null, st = { pooram: false, double: false }, data = { players: [], audit: [] }, authed = false, note = '', tab = 'world', sel = 'me';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(POS_KEY)) || {}; } catch { return {}; } })();
   const pos = { x: saved.x ?? 12, y: saved.y ?? 150, min: !!saved.min };
@@ -78,7 +78,7 @@ export function createAdmin({ root, send, zones, getTime, setTime }) {
         <div class="row" style="margin-top:5px"><button class="b" data-a="hour-all">Set for everyone</button><button class="b" data-a="hour-me">This screen only</button><button class="b" data-a="hour-live">Live time</button></div></div>
       <div><h4>Go to</h4><div class="row"><select data-go style="flex:1">${zones.map((z) => `<option value="${esc(z.id)}">${esc(z.label)}</option>`).join('')}</select><button class="b" data-a="go">Go</button></div>
         <div class="row" style="margin-top:5px"><input type="number" data-x placeholder="x"><input type="number" data-y placeholder="y"><button class="b" data-a="tpxy">Go to x, y</button></div></div>
-      <div><h4>Debug (this screen only)</h4><div class="row"><button class="b" data-a="view" data-v="collide">Show collision boxes</button><button class="b" data-a="view" data-v="normal">Normal view</button></div><div class="hint">Reloads the page for you only.</div></div>`;
+      <div><h4>Debug (this screen only)</h4><div class="row"><button class="b ${on(isCollide())}" data-a="collide">Collision boxes: ${isCollide() ? 'on' : 'off'}</button></div><div class="hint">Red boxes are solid objects; orange tiles are ground you cannot walk on.</div></div>`;
     },
     events() {
       return `
@@ -165,6 +165,7 @@ export function createAdmin({ root, send, zones, getTime, setTime }) {
       case 'hour-live': setTime(null); a({ a: 'set', key: 'hour', value: null }); break;
       case 'go': a({ a: 'go', to: q('[data-go]').value }); break;
       case 'tpxy': a({ a: 'tpxy', x: q('[data-x]').value, y: q('[data-y]').value }); break;
+      case 'collide': toggleCollide(); render(); break;
       case 'view': {
         const u = new URL(location.href); u.searchParams.delete('collide');
         if (d.v === 'collide') u.searchParams.set('collide', '');
