@@ -126,6 +126,6 @@ jobs:
   profile-live:
     name: Check live site
     needs: [plan, release]
-    # Also after a game failure: the profile may still have deployed.
+    # Also after another app's failure: the profile may still have deployed.
     if: ${{ !cancelled() && needs.plan.outputs.profile == 'true' }}
     uses: ./.github/workflows/deploy-check.yml
