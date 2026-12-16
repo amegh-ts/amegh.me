@@ -8,7 +8,6 @@
   "scripts": {
     "dev": "turbo run dev --ui tui",
     "dev:profile": "pnpm --filter @amegh/profile dev",
-    "dev:game": "pnpm --filter @amegh/game dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",

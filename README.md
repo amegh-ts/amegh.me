@@ -5,12 +5,10 @@ Monorepo for amegh.me: pnpm workspaces + Turborepo. Every app in `apps/` is its 
 | App | Package | Worker | URL | Docs |
 | --- | --- | --- | --- | --- |
 | `apps/profile` | `@amegh/profile` | `misty-union-683c` | https://amegh.me | [apps/profile/README.md](apps/profile/README.md) |
-| `apps/game` | `@amegh/game` | `amegh-lobby` | `amegh-lobby.<account>.workers.dev` (no custom domain yet) | [apps/game/README.md](apps/game/README.md) |
 
 ```
 apps/
   profile/         portfolio: Vite + React + TypeScript, prerendered to static HTML
-  game/            live multiplayer lobby: canvas game + Worker + Durable Object
 scripts/           repo scripts: release-plan.mjs, check-versions.mjs
 docs/              releasing.md, cloudflare.md, adding-an-app.md
 design/            LinkedIn banner sources and renders, the old "Coming soon" page
@@ -34,8 +32,6 @@ Or one app at a time:
 
 ```bash
 pnpm dev:profile      # http://localhost:8765
-pnpm dev:game         # http://localhost:5174, demo mode with simulated visitors
-pnpm --filter @amegh/game dev:worker   # real multiplayer on http://localhost:8787
 ```
 
 ## Commands
