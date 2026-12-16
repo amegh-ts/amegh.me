@@ -1,7 +1,8 @@
-// Google Analytics 4. Loaded from the browser, never from the HTML, so pages stay
+// Google Analytics 4 and Google Tag Manager. Loaded from the browser, never from the HTML, so pages stay
 // free of third-party tags and the first paint is untouched. The script starts on
 // the first interaction (touch, key, scroll, click) or 6 seconds after load.
 const ID = "G-5M2HGPH9BK";
+const GTM = "GTM-MM765TTT";
 
 let started = false;
 
@@ -24,6 +25,11 @@ function start(): void {
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
   document.head.appendChild(s);
+
+  const t = document.createElement("script");
+  t.async = true;
+  t.src = `https://www.googletagmanager.com/gtm.js?id=${GTM}`;
+  document.head.appendChild(t);
 }
 
 const EVENTS = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
