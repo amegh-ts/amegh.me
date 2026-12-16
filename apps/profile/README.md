@@ -60,6 +60,6 @@ Run both locally: `pnpm run build && pnpm run check`, and `pnpm run check:live` 
 
 ## Performance rules
 
-- No third-party requests on page load: fonts and images are served from amegh.me.
+- No third-party requests on page load: fonts and images are served from amegh.me. The one exception is Google Analytics (`src/lib/analytics.ts`), which is loaded from the browser on first interaction or 6 s after load, never from the HTML, so Lighthouse and `pnpm run check` stay clean.
 - Every page has a Speculation Rules block, so Chrome prerenders internal pages on hover and clicks open instantly.
 - Keep the profile photo small where it's displayed small (`amegh-ts-144.webp` with `srcset`).
