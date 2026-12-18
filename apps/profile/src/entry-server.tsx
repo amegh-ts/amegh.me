@@ -10,7 +10,7 @@ import Work from "./pages/Work";
 import NotFound from "./pages/NotFound";
 import Oppam from "./pages/work/Oppam";
 import ClubTravalet from "./pages/work/ClubTravalet";
-import FinanceApp from "./pages/work/FinanceApp";
+import Trace from "./pages/work/Trace";
 import UniTide from "./pages/work/UniTide";
 
 export { pages } from "./data/pages";
@@ -23,7 +23,7 @@ const components: Record<string, ComponentType> = {
   "/work": Work,
   "/work/oppam": Oppam,
   "/work/club-travalet": ClubTravalet,
-  "/work/finance-app": FinanceApp,
+  "/work/trace": Trace,
   "/work/unitide": UniTide,
   "/404": NotFound,
 };

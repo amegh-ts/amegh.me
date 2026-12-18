@@ -10,7 +10,10 @@
 /work/oppam/                /work/oppam         301
 /work/club-travalet.html    /work/club-travalet 301
 /work/club-travalet/        /work/club-travalet 301
-/work/finance-app.html      /work/finance-app   301
-/work/finance-app/          /work/finance-app   301
+/work/trace.html            /work/trace         301
+/work/trace/                /work/trace         301
+/work/finance-app           /work/trace         301
+/work/finance-app.html      /work/trace         301
+/work/finance-app/          /work/trace         301
 /work/unitide.html          /work/unitide       301
 /work/unitide/              /work/unitide       301

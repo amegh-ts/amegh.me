@@ -102,7 +102,7 @@ export default function UniTide() {
           <a className="big" href="/work/oppam">Oppam</a>
           <div className="more">
             <a className="u" href="/work/club-travalet">Club Travalet case study</a>
-            <a className="u" href="/work/finance-app">Finance App case study</a>
+            <a className="u" href="/work/trace">Trace case study</a>
             <a className="u" href="/work">All work</a>
             <a className="u" href="/about">About Amegh</a>
             <a className="u" href="mailto:hey@amegh.me">Email hey@amegh.me</a>

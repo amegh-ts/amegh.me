@@ -7,7 +7,9 @@
 import type { Page } from "../types";
 
 const CREATED = "2026-11-14T15:12:45+05:30";
-const UPDATED = "2026-11-24T18:00:00+05:30";
+const UPDATED = "2026-12-18T12:00:00+05:30";
+// Pages whose text did not change in the redesign keep their earlier date.
+const EARLIER = "2026-11-24T18:00:00+05:30";
 
 export const pages: Record<string, Page> = {
   "/": {
@@ -34,7 +36,7 @@ export const pages: Record<string, Page> = {
     kind: "work",
     title: "Work and case studies – Amegh",
     description:
-      "Case studies by Amegh T S, a full-stack developer in Kozhikode, Kerala: Oppam payments and admin, Club Travalet, Finance App and UniTide.",
+      "Case studies by Amegh T S, a full-stack developer in Kozhikode, Kerala: Oppam payments and admin, Club Travalet, Trace and UniTide.",
     crumbs: [["Home", "/"], ["Work"]],
     modified: UPDATED,
   },
@@ -46,7 +48,7 @@ export const pages: Record<string, Page> = {
       "Case study by Amegh: payments, pricing, HR modules and admin work on Oppam, an online counselling platform, with Stripe, Razorpay, Next.js and Node.js.",
     crumbs: [["Home", "/"], ["Work", "/work"], ["Oppam"]],
     created: CREATED,
-    modified: UPDATED,
+    modified: EARLIER,
   },
   "/work/club-travalet": {
     kind: "case",
@@ -56,15 +58,15 @@ export const pages: Record<string, Page> = {
       "Case study by Amegh: building the Next.js frontend and SEO of Club Travalet, a travel booking portal for tour packages, memberships and holidays.",
     crumbs: [["Home", "/"], ["Work", "/work"], ["Club Travalet"]],
     created: CREATED,
-    modified: UPDATED,
+    modified: EARLIER,
   },
-  "/work/finance-app": {
+  "/work/trace": {
     kind: "case",
-    name: "Finance App",
-    title: "Finance App with bank-SMS import – Amegh",
+    name: "Trace",
+    title: "Trace personal finance app – Amegh",
     description:
-      "How Amegh built an expense tracker with Next.js 15, MongoDB and a Flutter Android companion that turns bank SMS messages into transactions through n8n.",
-    crumbs: [["Home", "/"], ["Work", "/work"], ["Finance App"]],
+      "How Amegh built Trace, a personal finance app for India on Cloudflare Workers and Flutter, with an on-phone parser that turns bank SMS into transactions.",
+    crumbs: [["Home", "/"], ["Work", "/work"], ["Trace"]],
     created: CREATED,
     modified: UPDATED,
   },
@@ -76,7 +78,7 @@ export const pages: Record<string, Page> = {
       "Case study by Amegh: UniTide, a team workspace for projects, tasks, chat, calendar and timesheets, built with Next.js 16, TanStack Query and MongoDB.",
     crumbs: [["Home", "/"], ["Work", "/work"], ["UniTide"]],
     created: CREATED,
-    modified: UPDATED,
+    modified: EARLIER,
   },
   "/404": {
     kind: "404",

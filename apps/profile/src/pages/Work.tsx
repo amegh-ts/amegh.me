@@ -25,7 +25,7 @@ export default function Work() {
           </div>
           <div className="c">
             <h2 className="col-h">Personal</h2>
-            <ul><li>Finance App</li><li>UniTide</li></ul>
+            <ul><li>Trace</li><li>UniTide</li></ul>
           </div>
           <div className="c">
             <h2 className="col-h">Written by</h2>
@@ -56,12 +56,12 @@ export default function Work() {
         </section>
 
         <section className="blk g" aria-labelledby="w2">
-          <h2 className="sec" id="w2">Finance App</h2>
-          <div className="meta"><b>Personal project</b>Web, PWA and Android</div>
+          <h2 className="sec" id="w2">Trace</h2>
+          <div className="meta"><b>Personal project</b>Web and Android</div>
           <div className="body">
-            <p>A lesson in automation that knows when to stop. Bank messages flow from my phone through n8n to the server, which only creates a transaction when it's sure, and deduplicates the same SMS arriving twice.</p>
-            <p className="note">Next.js 15, MongoDB, Redis, Socket.IO, n8n, Flutter, Kotlin</p>
-            <div className="acts"><a className="u" href="/work/finance-app">Read the Finance App case study</a></div>
+            <p>Automation that knows when to stop. The Android app parses bank messages on the phone and books only the payments it is sure about, and the rest wait in a Review inbox.</p>
+            <p className="note">Hono, Cloudflare Workers, D1, React, Flutter, Kotlin</p>
+            <div className="acts"><a className="u" href="/work/trace">Read the Trace case study</a></div>
           </div>
         </section>
 

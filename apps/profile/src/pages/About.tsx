@@ -63,8 +63,8 @@ export default function About() {
             <ul>
               <li><b>Money, time and data first.</b> Payments, bookings and reminders are where a small bug costs a real person. At Oppam that meant a platform-wide timezone audit, and Vitest and Playwright tests around critical flows.</li>
               <li><b>Built to be found.</b> At <a className="u" href="/work/club-travalet">Club Travalet</a> I set up server-side rendering, metadata, schema markup and sitemaps for the portal. This site follows the same rules.</li>
-              <li><b>Automate the boring part, review the rest.</b> My Finance App imports bank SMS on its own, but anything it can't match goes to a review inbox instead of being guessed.</li>
-              <li><b>Learn by shipping.</b> I learned Flutter while building the Finance App's Android companion.</li>
+              <li><b>Automate the boring part, review the rest.</b> Trace, my finance app, books bank SMS on its own, but anything it can't match goes to a review inbox instead of being guessed.</li>
+              <li><b>Learn by shipping.</b> I learned Flutter while building the Android app for my own expense tracker.</li>
             </ul>
           </div>
         </section>
@@ -83,7 +83,7 @@ export default function About() {
           <div className="meta"><b>Personal</b>Outside work</div>
           <div className="body">
             <ul>
-              <li><a className="u" href="/work/finance-app">Finance App</a>: my own expense tracker. A Flutter and Kotlin companion reads bank SMS on my phone, n8n forwards them, and the server turns them into transactions.</li>
+              <li><a className="u" href="/work/trace">Trace</a>: my own personal finance app for India. A Flutter and Kotlin Android app reads bank SMS on my phone and a parser there turns them into transactions.</li>
               <li><a className="u" href="/work/unitide">UniTide</a>: a team workspace for projects, tasks, chat and timesheets, with a public demo.</li>
               <li>amegh.me: this site. Static HTML built with Vite and served from Cloudflare Workers.</li>
             </ul>
