@@ -81,7 +81,7 @@ export default function Home() {
           <div className="pv-layer" aria-hidden="true">
             <div className="pv" data-for="oppam"><img src="/work/oppam.webp" alt="Oppam home page" width="840" height="455" loading="lazy" decoding="async" /></div>
             <div className="pv" data-for="travalet"><img src="/work/travalet.webp" alt="Club Travalet home page" width="840" height="467" loading="lazy" decoding="async" /></div>
-            <div className="pv" data-for="trace"><img src="/work/trace.webp" alt="Trace landing page" width="840" height="441" loading="lazy" decoding="async" /></div>
+            <div className="pv" data-for="trace"><img src="/work/trace.webp" alt="Trace landing page" width="840" height="513" loading="lazy" decoding="async" /></div>
           </div>
         </section>
 
