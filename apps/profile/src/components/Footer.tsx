@@ -25,7 +25,7 @@ export function Footer({ route }: { route: string }) {
           <ul><li>Kozhikode, Kerala</li><li>India</li></ul>
         </div>
       </div>
-      <p className="fine">{route === "/" ? "Amegh T S, full-stack developer." : <a href="/">amegh.me</a>}</p>
+      <p className="fine">{route === "/" ? "amegh.me" : <a href="/">amegh.me</a>}</p>
     </footer>
   );
 }

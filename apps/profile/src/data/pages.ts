@@ -7,7 +7,7 @@
 import type { Page } from "../types";
 
 const CREATED = "2026-11-14T15:12:45+05:30";
-const UPDATED = "2026-12-18T12:00:00+05:30";
+const UPDATED = "2026-12-18T16:00:00+05:30";
 // Pages whose text did not change in the redesign keep their earlier date.
 const EARLIER = "2026-11-24T18:00:00+05:30";
 
