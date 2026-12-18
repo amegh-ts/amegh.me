@@ -64,7 +64,7 @@ function statement() {
     st.appendChild(s);
     return s;
   });
-  gsap.fromTo(spans, { opacity: 0.4 }, {
+  gsap.fromTo(spans, { opacity: 0.5 }, {
     opacity: 1, ease: "none", stagger: 0.1,
     scrollTrigger: { trigger: st, start: "top 82%", end: "bottom 45%", scrub: true },
   });
