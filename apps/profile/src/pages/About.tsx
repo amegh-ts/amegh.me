@@ -100,21 +100,6 @@ export default function About() {
           </div>
         </section>
 
-        <section className="blk g" aria-labelledby="name">
-          <h2 className="sec" id="name">Amegh or Amegh T S?</h2>
-          <div className="meta"><b>Same person</b>Names and handles</div>
-          <div className="body">
-            <p>Both. Amegh is the name I go by; Amegh T S is my full name. Online I'm usually <b>ameghts</b> or <b>amegh-ts</b>.</p>
-            <ul>
-              <li>LinkedIn: <a className="u" href="https://www.linkedin.com/in/amegh-ts/" target="_blank" rel="noopener me">amegh-ts</a></li>
-              <li>GitHub: <a className="u" href="https://github.com/amegh-ts" target="_blank" rel="noopener me">amegh-ts</a></li>
-              <li>X: <a className="u" href="https://x.com/amegh_t" target="_blank" rel="noopener me">@amegh_t</a></li>
-              <li>Peerlist, Dev.to and Hashnode: <a className="u" href="https://peerlist.io/ameghts" target="_blank" rel="noopener me">ameghts</a>, <a className="u" href="https://dev.to/ameghts" target="_blank" rel="noopener me">ameghts</a>, <a className="u" href="https://hashnode.com/@ameghts" target="_blank" rel="noopener me">@ameghts</a></li>
-              <li>Instagram: <a className="u" href="https://www.instagram.com/_._amegh/" target="_blank" rel="noopener me">_._amegh</a></li>
-            </ul>
-          </div>
-        </section>
-
         <section id="contact" className="contact g" aria-labelledby="close-title">
           <h2 className="sec" id="close-title">Want to work together?</h2>
           <p>I'm open to full-stack roles and interesting projects.</p>
