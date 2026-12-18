@@ -21,10 +21,6 @@ export function Footer({ route }: { route: string }) {
           </ul>
         </div>
         <div>
-          <p className="fh">Also known as</p>
-          <ul><li>Amegh T S</li><li>ameghts</li><li>amegh-ts</li></ul>
-        </div>
-        <div>
           <p className="fh">Based in</p>
           <ul><li>Kozhikode, Kerala</li><li>India</li></ul>
         </div>

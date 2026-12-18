@@ -105,7 +105,7 @@ img{display:block;max-width:100%}
 
 /* footer */
 footer{background:var(--sea);color:var(--sea-ink-2);padding:clamp(40px,5vw,72px) var(--pad) 40px;font-size:15px}
-footer .fcols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
+footer .fcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
 footer p.fh{margin-bottom:8px}
 footer ul{list-style:none;line-height:1.8}
 footer a{color:var(--sea-ink);text-decoration:none}
