@@ -92,7 +92,7 @@ export default function ClubTravalet() {
         <section id="contact" className="contact g" aria-labelledby="close-title">
           <h2 className="sec" id="close-title">Read next</h2>
           <p>Something I built for myself.</p>
-          <a className="big" href="/work/finance-app">Finance App</a>
+          <a className="big" href="/work/trace">Trace</a>
           <div className="more">
             <a className="u" href="/work/oppam">Oppam case study</a>
             <a className="u" href="/work/unitide">UniTide case study</a>

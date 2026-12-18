@@ -110,7 +110,7 @@ export default function Oppam() {
           <p>Before Oppam, I built a travel portal.</p>
           <a className="big" href="/work/club-travalet">Club Travalet</a>
           <div className="more">
-            <a className="u" href="/work/finance-app">Finance App case study</a>
+            <a className="u" href="/work/trace">Trace case study</a>
             <a className="u" href="/work/unitide">UniTide case study</a>
             <a className="u" href="/work">All work</a>
             <a className="u" href="/about">About Amegh</a>

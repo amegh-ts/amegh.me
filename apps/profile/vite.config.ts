@@ -18,7 +18,7 @@ function pagesDev(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
         const raw = (req.url ?? "/").split("?")[0];
-        if (path.extname(raw)) return next();
+        if (path.extname(raw) || raw.startsWith("/@") || raw.startsWith("/node_modules/")) return next();
         const route = raw.length > 1 ? raw.replace(/\/$/, "") : "/";
         try {
           const mod = await server.ssrLoadModule("/src/entry-server.tsx");

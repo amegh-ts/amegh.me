@@ -1,6 +1,9 @@
-// Browser entry. The pages are rendered to plain HTML at build time, so the only
-// code that ships is the stylesheet (inlined into each page), the hero hover effect and
-// the deferred Google Analytics loader.
+// Browser entry. Pages are plain HTML rendered at build time; the stylesheet is inlined.
+// Scripts: the deferred Google Tag Manager loader (every page) and, on the home page
+// only, the GSAP motion chunk.
 import "./styles/site.css";
-import "./lib/hover";
 import "./lib/analytics";
+
+if (document.querySelector(".home")) {
+  void import("./lib/motion").then((m) => m.start());
+}
