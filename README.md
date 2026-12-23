@@ -5,7 +5,7 @@ Monorepo for amegh.me: pnpm workspaces + Turborepo. Every app in `apps/` is its 
 | App | Package | Worker | URL | Docs |
 | --- | --- | --- | --- | --- |
 | `apps/profile` | `@amegh/profile` | `amegh-profile` | https://amegh.me | [apps/profile/README.md](apps/profile/README.md) |
-| `apps/spidy` | `@amegh/spidy` | `amegh-spidy` | https://amegh-spidy.amegh2002.workers.dev (domain later) | [apps/spidy/README.md](apps/spidy/README.md) |
+| `apps/spidy` | `@amegh/spidy` | `amegh-spidy` | https://spidy.amegh.me | [apps/spidy/README.md](apps/spidy/README.md) |
 
 ```
 apps/

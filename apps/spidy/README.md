@@ -30,4 +30,4 @@ The hero's body is "Superhero Male" from the Universal Base Characters by Quater
 
 ## Release and deploy
 
-Worker `amegh-spidy`, on the account's `workers.dev` address for now. `spidy.amegh.me` comes later: add the route in `wrangler.jsonc` and set `VITE_SITE_URL` in `.env`. Bump `version` in `package.json` and merge `develop` into `main`; see [docs/releasing.md](../../docs/releasing.md).
+Worker `amegh-spidy`, custom domain `spidy.amegh.me` (`wrangler.jsonc`); the address in the head tags is `VITE_SITE_URL` in `.env`. Bump `version` in `package.json` and merge `develop` into `main`; see [docs/releasing.md](../../docs/releasing.md).
