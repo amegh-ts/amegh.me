@@ -93,7 +93,11 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       observer = Observer.create({target: window, type: 'touch', tolerance: 24, preventDefault: true, allowClicks: true, onPress: () => { swiped = false; },
         onUp: () => { if (!swiped) { swiped = true; step(1); } }, onDown: () => { if (!swiped) { swiped = true; step(-1); } }});
     } else if (!want && observer) { observer.kill(); observer = null; }
+    yieldTouch();
   }
+  /* it swallows every swipe on the page, so it steps aside while the cover window needs them for its own scrolling */
+  const yieldTouch = () => { if (observer && observer.isEnabled === store.get().cover) { if (store.get().cover) observer.disable(); else observer.enable(); } };
+  const unwatch = store.subscribe(yieldTouch);
 
   addEventListener('keydown', e => {
     if (!observer || store.get().cover || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -138,6 +142,6 @@ export function createScroll(stops: HTMLElement[]): Scroll {
 
   return {
     station, wanted: () => observer ? current : null,
-    destroy() { life.abort(); observer?.kill(); observer = null; gsap.killTweensOf(window); settle?.kill(); clearTimeout(idle); clearTimeout(sized); },
+    destroy() { life.abort(); unwatch(); observer?.kill(); observer = null; gsap.killTweensOf(window); settle?.kill(); clearTimeout(idle); clearTimeout(sized); },
   };
 }

@@ -17,7 +17,8 @@ Opens http://localhost:8766/, also on the same Wi-Fi at http://<mac-ip>:8766/. `
 index.html            head tags; the address comes from VITE_SITE_URL in .env
 src/content.ts        all text: projects, skills, experience, links
 src/scroll.ts         one gesture, one stop
-src/components/       cards, menu, timeline, comic cover maker
+src/components/       cards, menu, timeline, comic cover maker (CoverDesk loads when it is opened)
+src/cover/            the comic cover: looks (poses, backdrops, prints), studio (3D hero), print (page layout)
 src/scene/            the 3D city: index (flights, camera, frame loop), swing, poses, motion,
                       runner and suit (the hero), sets (props per stop), day (light per stop),
                       weather, city, world (sky and water), house, play (web shots), sound
