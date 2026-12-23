@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "misty-union-683c",
+  "name": "amegh-profile",
   "compatibility_date": "2026-11-08",
   // Forces https://amegh.me (no http, no www) with 301s, then serves the static site.
   "main": "worker/index.ts",

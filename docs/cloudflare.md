@@ -8,14 +8,14 @@ The site is a Cloudflare Worker. GitHub Actions deploys them with Wrangler (`.gi
 2. **GitHub**. Repo -> Settings -> Environments -> `production` (create it; restrict deployments to the `main` branch):
    - secret `CLOUDFLARE_API_TOKEN`: the token
    - variable `CLOUDFLARE_ACCOUNT_ID`: from the dashboard (Workers & Pages -> right sidebar)
-3. **Turn off Workers Builds for the site**. Workers & Pages -> `misty-union-683c` -> Settings -> Build -> disconnect the Git repository. Otherwise every push to `main` deploys twice, from two places.
+3. **Turn off Workers Builds for the site**. Workers & Pages -> `amegh-profile` -> Settings -> Build -> disconnect the Git repository. Otherwise every push to `main` deploys twice, from two places.
 
 ## Domains
 
 | Worker | Domains |
 | --- | --- |
-| `misty-union-683c` (profile) | `amegh.me`, `www.amegh.me` (custom domains in `apps/profile/wrangler.jsonc`) |
-| `amegh-spidy` (spidy) | none yet, `workers.dev` only (`spidy.amegh.me` planned) |
+| `amegh-profile` (profile) | `amegh.me`, `www.amegh.me` (custom domains in `apps/profile/wrangler.jsonc`) |
+| `amegh-spidy` (spidy) | `spidy.amegh.me` (custom domain in `apps/spidy/wrangler.jsonc`) |
 
 ## Free plan
 

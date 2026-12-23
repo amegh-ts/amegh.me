@@ -35,7 +35,7 @@ Opens http://localhost:8765/ with live reload. Clean URLs (`/about`, `/work/oppa
 
 ## Release and deploy
 
-Worker `misty-union-683c`, custom domains `amegh.me` and `www.amegh.me` (`wrangler.jsonc`). To release, bump `version` in `apps/profile/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` builds, checks, deploys and tags `profile-v<version>`, then runs the live check. See [docs/releasing.md](../../docs/releasing.md).
+Worker `amegh-profile`, custom domains `amegh.me` and `www.amegh.me` (`wrangler.jsonc`). To release, bump `version` in `apps/profile/package.json` and merge `develop` into `main`: `.github/workflows/release.yml` builds, checks, deploys and tags `profile-v<version>`, then runs the live check. See [docs/releasing.md](../../docs/releasing.md).
 
 ## Checks (CI)
 
