@@ -677,7 +677,9 @@ function init(canvas:HTMLCanvasElement,{station,wanted}:Scroll,kit:Kit){
   const loop=now=>{frame(now);raf=requestAnimationFrame(loop)};
   const start=()=>{if(!running){running=true;last=performance.now();raf=requestAnimationFrame(loop)}};
   const stop=()=>{running=false;cancelAnimationFrame(raf)};
-  document.addEventListener('visibilitychange',()=>document.hidden?stop():start(),{signal});
+  /* the city rests while the tab is hidden or somebody is busy at the cover desk */
+  const rest=()=>document.hidden||store.get().cover?stop():start(),quiet=store.subscribe(rest);
+  document.addEventListener('visibilitychange',rest,{signal});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();canvas.hidden=true;document.documentElement.classList.remove('gl')},{signal});
   canvas.addEventListener('webglcontextrestored',()=>location.reload(),{signal});
   addEventListener('resize',()=>{if(narrow||canvas.clientWidth!==width||canvas.clientHeight!==height){layout();snap=true;if(!running)frame(performance.now())}},{signal});
@@ -693,7 +695,7 @@ function init(canvas:HTMLCanvasElement,{station,wanted}:Scroll,kit:Kit){
   if(!reduced)wipe=1;
   frame(performance.now(),1/60);
   start();
-  return ()=>{stop();life.abort();document.body.style.cursor='';rt.dispose();old.dispose();renderer.dispose()};
+  return ()=>{stop();quiet();life.abort();document.body.style.cursor='';rt.dispose();old.dispose();renderer.dispose()};
 }
 
 /* waits for the hero's body and for the fonts drawn into signs, then starts the city; returns a cleanup */
