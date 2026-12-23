@@ -8,10 +8,11 @@
   "scripts": {
     "dev": "turbo run dev --ui tui",
     "dev:profile": "pnpm --filter @amegh/profile dev",
+    "dev:spidy": "pnpm --filter @amegh/spidy dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "turbo run typecheck test && pnpm --filter @amegh/profile build && pnpm --filter @amegh/profile check"
+    "check": "turbo run typecheck test && pnpm --filter @amegh/profile build && pnpm --filter @amegh/profile check && pnpm --filter @amegh/spidy build"
   },
   "devDependencies": {
     "turbo": "2.11.11"

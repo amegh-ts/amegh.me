@@ -5,10 +5,12 @@ Monorepo for amegh.me: pnpm workspaces + Turborepo. Every app in `apps/` is its 
 | App | Package | Worker | URL | Docs |
 | --- | --- | --- | --- | --- |
 | `apps/profile` | `@amegh/profile` | `misty-union-683c` | https://amegh.me | [apps/profile/README.md](apps/profile/README.md) |
+| `apps/spidy` | `@amegh/spidy` | `amegh-spidy` | `workers.dev` (domain later) | [apps/spidy/README.md](apps/spidy/README.md) |
 
 ```
 apps/
   profile/         portfolio: Vite + React + TypeScript, prerendered to static HTML
+  spidy/           3D comic version: Vite + React + Three.js
 scripts/           repo scripts: release-plan.mjs, check-versions.mjs
 docs/              releasing.md, cloudflare.md, adding-an-app.md
 design/            LinkedIn banner sources and renders, the old "Coming soon" page
@@ -32,6 +34,7 @@ Or one app at a time:
 
 ```bash
 pnpm dev:profile      # http://localhost:8765
+pnpm dev:spidy        # http://localhost:8766
 ```
 
 ## Commands
@@ -44,7 +47,7 @@ From the repo root:
 | `pnpm build` | builds every app (cached by Turborepo) |
 | `pnpm typecheck` | TypeScript, in apps that have it |
 | `pnpm test` | tests, in apps that have them |
-| `pnpm check` | typecheck + tests + profile build + SEO check: run before opening a PR |
+| `pnpm check` | typecheck + tests + profile build + SEO check + spidy build: run before opening a PR |
 
 One app: `pnpm --filter @amegh/<app> <script>`, or `cd apps/<app>` and `pnpm <script>`.
 Add a dependency to one app: `pnpm --filter @amegh/<app> add <package>` (`-D` for dev).
