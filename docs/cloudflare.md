@@ -15,6 +15,7 @@ The site is a Cloudflare Worker. GitHub Actions deploys them with Wrangler (`.gi
 | Worker | Domains |
 | --- | --- |
 | `misty-union-683c` (profile) | `amegh.me`, `www.amegh.me` (custom domains in `apps/profile/wrangler.jsonc`) |
+| `amegh-spidy` (spidy) | none yet, `workers.dev` only (`spidy.amegh.me` planned) |
 
 ## Free plan
 
