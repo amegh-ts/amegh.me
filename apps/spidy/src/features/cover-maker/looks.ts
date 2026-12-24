@@ -28,6 +28,8 @@ export interface Act {
   /** stands on the corner of a roof */ roof?: boolean;
   /** the bangle spins on a thread between his fists */ spool?: boolean;
   /** head down on his thread */ hang?: boolean;
+  /** the way he looks: the villain stands on that side, right unless told */ aim?: -1;
+  /** names of sound words that go with it */ noises?: string[];
   /** lines behind him: none, rushing past, bursting out */ rush?: 'speed' | 'burst';
 }
 
@@ -35,6 +37,7 @@ const act = (pose: Pose, more: Partial<Pose>): Pose => ({...pose, ...more});
 export const ACTS: Act[] = [
   {
     name: 'Swing',
+    noises: ['Thwip!', 'Whoosh!'],
     line: 'The night shift starts now',
     pose: act(POSES.kick, {hd: [-4, -14, 4]}),
     roll: [-14, 0, 20],
@@ -73,6 +76,7 @@ export const ACTS: Act[] = [
   },
   {
     name: 'Thwip',
+    noises: ['Thwip!'],
     line: 'You there, hold still',
     pose: act(POSES.shoot, {hd: [-4, 16, -4], hr: [8, -10, 0], ch: [0, 0, 0]}),
     roll: [0, 0, 0],
@@ -87,6 +91,7 @@ export const ACTS: Act[] = [
   },
   {
     name: 'Leap',
+    noises: ['Whoosh!'],
     line: 'No stairs today',
     pose: act(POSES.sprawl, {hd: [-30, 4, 0]}),
     roll: [34, 0, -14],
@@ -100,6 +105,7 @@ export const ACTS: Act[] = [
   },
   {
     name: 'Landing',
+    noises: ['Krakoom!'],
     line: 'Mind the roof',
     pose: POSES.land,
     roll: [0, 0, 0],
@@ -162,6 +168,7 @@ export const ACTS: Act[] = [
   },
   {
     name: 'Dive',
+    noises: ['Whoosh!'],
     line: 'It gets closer very fast',
     pose: act(POSES.glide, {hd: [-48, 6, 0]}),
     roll: [58, 0, 14],
@@ -175,6 +182,8 @@ export const ACTS: Act[] = [
   },
   {
     name: 'Brace',
+    aim: -1,
+    noises: ['Snap!'],
     line: 'Hold the line',
     pose: POSES.strain,
     roll: [0, 0, 0],
@@ -202,6 +211,7 @@ export interface Place {
   hard: number;
   rim: number;
   /** side the lamp stands on */ side: 1 | -1;
+  /** names of the title colours that stand off it, best first */ tints: string[];
 }
 export const PLACES: Place[] = [
   {
@@ -215,6 +225,7 @@ export const PLACES: Place[] = [
     hard: 2.3,
     rim: 1,
     side: 1,
+    tints: ['Red', 'Gold'],
   },
   {
     name: 'Dusk',
@@ -227,6 +238,7 @@ export const PLACES: Place[] = [
     hard: 2.3,
     rim: 0.7,
     side: -1,
+    tints: ['Gold', 'Blue'],
   },
   {
     name: 'Dawn',
@@ -239,6 +251,7 @@ export const PLACES: Place[] = [
     hard: 2.2,
     rim: 0.3,
     side: 1,
+    tints: ['Blue', 'Red'],
   },
   {
     name: 'Noon',
@@ -251,6 +264,7 @@ export const PLACES: Place[] = [
     hard: 2.1,
     rim: 0,
     side: -1,
+    tints: ['Red', 'Gold'],
   },
   {
     name: 'Great web',
@@ -264,6 +278,7 @@ export const PLACES: Place[] = [
     hard: 2.3,
     rim: 0.5,
     side: 1,
+    tints: ['Gold', 'Black'],
   },
   {
     name: 'Portal',
@@ -277,6 +292,7 @@ export const PLACES: Place[] = [
     hard: 2.2,
     rim: 1,
     side: -1,
+    tints: ['Gold', 'Red'],
   },
   {
     name: 'Spray wall',
@@ -290,6 +306,7 @@ export const PLACES: Place[] = [
     hard: 2.3,
     rim: 1,
     side: 1,
+    tints: ['Red', 'Gold'],
   },
   {
     name: 'Danger',
@@ -303,10 +320,11 @@ export const PLACES: Place[] = [
     hard: 2.2,
     rim: 0,
     side: -1,
+    tints: ['Blue', 'Red'],
   },
 ];
 
-export const PRINTS = ['Full colour', 'Noir', 'Red ink', 'Old paper', 'Misprint', 'Glitch'] as const;
+export const PRINTS = ['Full colour', 'Noir', 'Red ink', 'Old paper', 'Misprint', 'Glitch', 'Foil'] as const;
 export const TITLES = ['Arch', 'Rise', 'Swell'] as const;
 export const SIZES = [
   {name: 'Cover', w: 1080, h: 1350},

@@ -1,5 +1,5 @@
 /* one big noise, lettered by hand behind the hero */
-import {FACE, frame, INK, noise, PAPER, sheet, tall, type G, type Sheet} from '../print/sheet';
+import {FACE, INK, noise, PAPER, sheet, type G, type Sheet} from '../print/sheet';
 import {web} from '../print/silk';
 
 interface Sound {
@@ -104,7 +104,5 @@ export function noiseWord(g: G, sound: Sound, x: number, y: number, wide: number
 
 export function shout(g: G, s: Sheet) {
   const sound = SOUNDS[s.sound];
-  if (!sound) return;
-  const [x, y, w, h] = frame(s);
-  noiseWord(g, sound, x + w * 0.76, y + h * (tall(s) ? 0.62 : 0.63), 400, -0.16);
+  if (sound && s.shout) noiseWord(g, sound, ...s.shout, 370, -0.14);
 }

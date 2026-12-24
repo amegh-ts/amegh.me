@@ -203,6 +203,23 @@ html:has(#cover[open]) {
 .maker .shuffle:hover {
   background: var(--red);
 }
+.maker .top .row {
+  flex-wrap: nowrap;
+}
+.maker .shuffle.back {
+  background: #fff;
+  color: var(--ink);
+}
+.maker .shuffle:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.maker .keep {
+  width: fit-content;
+  margin: -4px 0 4px;
+  padding-left: 0;
+  font-size: 16px;
+}
 .maker fieldset button:hover {
   background: #ffd9cf;
 }
@@ -271,6 +288,12 @@ html:has(#cover[open]) {
     radial-gradient(rgba(125, 13, 30, 0.5) 1.2px, transparent 1.6px) 0 0/7px 7px,
     var(--hot);
 }
+.maker .tiles.covers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.covers canvas {
+  aspect-ratio: 0.8;
+}
 .tiles .none {
   background: linear-gradient(to top right, transparent 48.6%, var(--red) 48.7% 51.3%, transparent 51.4%), #fff;
 }
@@ -279,7 +302,13 @@ html:has(#cover[open]) {
   box-shadow: 0 0 0 3px var(--red);
 }
 .maker .acts {
-  margin-top: 2px;
+  position: sticky;
+  bottom: -6px;
+  z-index: 1;
+  margin: auto 0 -6px;
+  padding: 10px 0 12px;
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
 }
 .maker .btn:disabled {
   opacity: 0.55;
@@ -325,7 +354,15 @@ html:has(#cover[open]) {
     padding: 12px 12px 0;
   }
   .maker h2 {
-    font-size: 28px;
+    font-size: 24px;
+    white-space: nowrap;
+  }
+  .maker .shuffle {
+    padding: 0 11px;
+  }
+  .maker .who legend {
+    float: left;
+    margin: 10px 12px 0 0;
   }
   .maker .tiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -342,12 +379,9 @@ html:has(#cover[open]) {
     padding: 0 9px;
   }
   .maker .acts {
-    position: sticky;
     bottom: 0;
-    background: var(--paper);
     margin: auto -12px 0;
     padding: 8px 12px 10px;
-    border-top: 3px solid var(--ink);
   }
 }
 @media (max-height: 500px) {

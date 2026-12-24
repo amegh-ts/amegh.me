@@ -2,7 +2,6 @@
 import {splatTex} from '@/engine/lib/webbing';
 import {FACE, frame, HEAD, INK, noise, PAPER, RED, tall, type G, type Sheet} from '../print/sheet';
 import {cornerWeb, spider} from '../print/silk';
-import {shout} from './sounds';
 
 /** where it is printed: on the sky, behind the title, between title and hero, over the picture, over everything */
 type Layer = 'sky' | 'back' | 'middle' | 'front' | 'top';
@@ -149,11 +148,11 @@ export const EXTRAS: Extra[] = [
     on: {
       top(g, s) {
         /* the little stamp every comic of the time had to carry */
-        const [x, y, w] = frame(s),
+        const [x, y, , h] = frame(s),
           sw = 122,
           sh = 156,
-          px = x + w - sw - 26,
-          py = y + (tall(s) ? 470 : 86);
+          px = x + (tall(s) ? 52 : 26),
+          py = y + h - (tall(s) ? 236 : 0) - 128 - 26 - sh - 20;
         g.fillStyle = PAPER;
         g.strokeStyle = INK;
         g.lineWidth = 5;
@@ -175,7 +174,7 @@ export const EXTRAS: Extra[] = [
         g.fillText('SPIDERS', px + sw / 2, py + 138);
       },
     },
-    crop: [845, 100, 205, 164],
+    crop: [14, 926, 205, 164],
   },
   {
     name: 'Price burst',
@@ -183,7 +182,7 @@ export const EXTRAS: Extra[] = [
       top(g, s) {
         const [x, y, w, h] = frame(s);
         g.save();
-        g.translate(x + w - 124, y + h - (tall(s) ? 480 : 250));
+        g.translate(x + w - 124, y + h - (tall(s) ? 510 : 285));
         g.rotate(0.14);
         const star = (r: number, color: string) => {
           g.fillStyle = color;
@@ -208,7 +207,7 @@ export const EXTRAS: Extra[] = [
         g.restore();
       },
     },
-    crop: [790, 850, 270, 216],
+    crop: [790, 815, 270, 216],
   },
 ];
 
@@ -220,7 +219,6 @@ export function stick(g: G, s: Sheet, layer: Layer) {
       e.on[layer]?.(g, s);
       g.restore();
     }
-  if (layer === 'middle') shout(g, s);
 }
 
 /** the tingle: crooked lines that stand off his head on all sides but below */

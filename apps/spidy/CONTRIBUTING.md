@@ -15,6 +15,8 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 | add a separate page                              | an HTML file in the app root, its code in `src/pages/`, listed in `vite.config.ts`        |
 | add something else that is not tied to one stop  | a new folder in `src/features/`                                                           |
 | add a villain to the cover maker                 | `src/features/cover-maker/rivals/`, listed in its `index.ts`                              |
+| add a ready cover to the cover maker             | `src/features/cover-maker/stories.ts`                                                     |
+| change where hero and villain stand on a cover   | `src/features/cover-maker/arrange.ts`                                                     |
 | add a sticker or a sound word to the cover maker | `src/features/cover-maker/stickers/`                                                      |
 | change colours or spacing of the page            | `src/styles/` (`tokens.css` holds the shared values)                                      |
 

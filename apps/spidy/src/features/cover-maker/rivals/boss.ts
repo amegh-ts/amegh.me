@@ -9,12 +9,15 @@ const DOUBLE = {side: THREE.DoubleSide};
 
 export const boss: Rival = {
   look: [0, 1.45, 0],
-  at: [0.68, 0.43],
+  face: [0, 0.22, 0.45],
   high: 4.7,
   up: 8,
   glow: '#ff4d5e',
   key: 0xffe6da,
   fill: 0x3a2048,
+  tints: ['Gold', 'Blue'],
+  homes: ['Dusk', 'Night', 'Dawn'],
+  lines: ['He owns every street but one', 'Nice tie. Can I web it?', 'This avenue belongs to me'],
   make() {
     const g = new THREE.Group(),
       cloth = toon(0x262236, {rim: 0.8, rimColor: 0xff8a94}),

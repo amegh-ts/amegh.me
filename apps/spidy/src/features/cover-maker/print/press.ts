@@ -1,8 +1,12 @@
 /* lays a cover together: paper, city, title, hero, stickers. Layers are drawn once and kept */
 import {TINTS} from '../looks';
 import {senses, stick} from '../stickers';
+import {shout} from '../stickers/sounds';
 import {PAPER, M, tall, frame, sheet, type Sheet} from './sheet';
 import {backdrop} from './backdrop';
+import {say} from './balloon';
+import {foil} from './foil';
+import {insets} from './meeting';
 import {lettering, twoRows} from './lettering';
 import {glitch, misprint} from './shift';
 import {worn} from './worn';
@@ -28,12 +32,22 @@ export function masthead(s: Sheet, k: number) {
   };
 }
 
-/** the sound word and whatever flies between the title and the hero */
+/** the small panels and whatever flies between the title and the hero */
 export function between(s: Sheet, k: number) {
   const c = sheet(s.w * k, s.h * k),
     g = c.getContext('2d')!;
   g.scale(k, k);
+  insets(g, s);
   stick(g, s, 'middle');
+  return c;
+}
+
+/** the sound word. It may cover his legs, never a face */
+export function noise(s: Sheet, k: number) {
+  const c = sheet(s.w * k, s.h * k),
+    g = c.getContext('2d')!;
+  g.scale(k, k);
+  shout(g, s);
   return c;
 }
 
@@ -41,6 +55,7 @@ export interface Layers {
   back: HTMLCanvasElement;
   title: ReturnType<typeof masthead>;
   middle: HTMLCanvasElement;
+  noise: HTMLCanvasElement;
   front: HTMLCanvasElement;
 }
 
@@ -53,6 +68,7 @@ export function press(
   k: number,
   ahead = false,
   /** his head on the sheet: middle and radius, for the lines round it */ head: [number, number, number] | null = null,
+  /** how far he is turned, in degrees: the light on the foil moves with him */ turn = 0,
 ) {
   const W = Math.round(s.w * k),
     H = Math.round(s.h * k);
@@ -96,6 +112,7 @@ export function press(
     he();
     if (ahead) letters();
   }
+  g.drawImage(l.noise, 0, 0, s.w, s.h);
   const wash = (how: GlobalCompositeOperation, color: string) => {
     g.globalCompositeOperation = how;
     g.fillStyle = color;
@@ -115,8 +132,10 @@ export function press(
   }
   if (s.print === 4) misprint(out, g, [x, y, w, h], k);
   if (s.print === 5) glitch(out, g, [x, y, w, h], k);
+  if (s.print === 6) foil(g, [x, y, w, h], turn);
   g.restore();
   g.globalCompositeOperation = 'source-over';
   g.drawImage(l.front, 0, 0, s.w, s.h);
+  if (s.balloon) say(g, s.balloon, s.balloon.head ?? head);
   if (s.print === 3) worn(g, s);
 }

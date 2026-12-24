@@ -1,6 +1,7 @@
 /* everything behind the title: the city or a drawn scene, whoever looms over it, and the shade on top */
 import {stick} from '../stickers';
 import {tall, frame, noise, dots, type G, type Sheet} from './sheet';
+import {villain} from './meeting';
 import {SCENES} from './scenes';
 
 export function backdrop(g: G, s: Sheet) {
@@ -13,9 +14,16 @@ export function backdrop(g: G, s: Sheet) {
     const k = w / s.art.width,
       ah = s.art.height * k;
     g.drawImage(s.art, x, y - Math.max(0, ah - h) * (tall(s) ? 0.5 : s.place.cut), w, ah);
-  } else if (s.place.scene) SCENES[s.place.scene](g, x, y, w, h);
+  } else if (s.place.scene) {
+    /* drawn larger than the sheet when its middle is not the middle of the page: the rings close round whoever counts */
+    const fx = s.plan.focus[0] * s.w,
+      fy = s.plan.focus[1] * s.h,
+      sw = 2 * Math.max(fx - x, x + w - fx),
+      sh = Math.max((fy - y) / 0.55, (y + h - fy) / 0.45);
+    SCENES[s.place.scene](g, fx - sw / 2, fy - sh * 0.55, sw, sh);
+  }
   stick(g, s, 'sky');
-  if (s.rival) loom(g, s, s.rival);
+  villain(g, s);
   if (s.print === 1) {
     /* no colour but his own */
     g.globalCompositeOperation = 'saturation';
@@ -26,10 +34,10 @@ export function backdrop(g: G, s: Sheet) {
     g.fillRect(x, y, w, h);
     g.globalCompositeOperation = 'source-over';
   }
-  const cx = x + w * 0.5,
+  const cx = s.rival ? (0.5 + s.plan.seat.x) * s.w : x + w * 0.5,
     cy = y + h * 0.6,
     shade = tall(s) ? 900 : 470;
-  if (s.rush) {
+  if (s.rush && s.plan.meet !== 'split') {
     /* hard wedges toward him, kept clear of the middle, and thinner when somebody stands there */
     const n = s.rush === 'burst' ? 60 : 84,
       far = Math.hypot(w, h);
@@ -58,37 +66,4 @@ export function backdrop(g: G, s: Sheet) {
   dots(g, x, y + h - 420, w, 420, 13, 'rgba(13,11,26,.62)', (_, v) => v * 1.1);
   stick(g, s, 'back');
   g.restore();
-}
-
-/** the villain: his own light behind him, and darkness from the waist down so the hero stands out */
-function loom(g: G, s: Sheet, picture: HTMLCanvasElement) {
-  const [x, y, w, h] = frame(s),
-    light = s.glow || '#ffffff',
-    cx = x + w * 0.68,
-    high = tall(s) ? 0.54 : 0.42,
-    cy = y + h * high;
-  g.fillStyle = 'rgba(13,11,26,.38)';
-  g.fillRect(x, y, w, h);
-  const halo = g.createRadialGradient(cx, cy, 30, cx, cy, w * 0.66);
-  halo.addColorStop(0, light + 'e6');
-  halo.addColorStop(0.45, light + '80');
-  halo.addColorStop(1, light + '00');
-  g.fillStyle = halo;
-  g.fillRect(x, y, w, h);
-  dots(g, x, y, w, h, 20, light + '80', (u, v) => {
-    const d = Math.hypot((u - 0.68) * w, (v - high) * h) / w;
-    return Math.max(0, 0.9 - Math.abs(d - 0.36) * 2.6);
-  });
-  const c = document.createElement('canvas'),
-    p = c.getContext('2d')!;
-  c.width = picture.width;
-  c.height = picture.height;
-  p.drawImage(picture, 0, 0);
-  p.globalCompositeOperation = 'source-atop';
-  const fade = p.createLinearGradient(0, c.height * 0.42, 0, c.height * 0.95);
-  fade.addColorStop(0, 'rgba(18,10,30,0)');
-  fade.addColorStop(1, 'rgba(18,10,30,.86)');
-  p.fillStyle = fade;
-  p.fillRect(0, 0, c.width, c.height);
-  g.drawImage(c, 0, 0, s.w, s.h);
 }

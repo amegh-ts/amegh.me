@@ -8,12 +8,16 @@ import type {Rival} from './rival';
 
 export const storm: Rival = {
   look: [0, 0.86, 0],
-  at: [0.71, 0.42],
+  face: [-0.08, 0.03, 0.3],
   high: 2.4,
   up: 12,
   glow: '#ffc93c',
   key: 0xfff3c0,
   fill: 0x3a3070,
+  tints: ['Blue', 'Red'],
+  homes: ['Night', 'Dusk', 'Danger'],
+  noises: ['Zzzap!'],
+  lines: ['Somebody pays this power bill', 'Good thing I wear rubber soles', 'Every light here is mine'],
   make() {
     const g = new THREE.Group(),
       man = makeElectro(g);
