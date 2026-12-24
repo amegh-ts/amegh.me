@@ -19,9 +19,9 @@ export async function loadKit(): Promise<Kit> {
 
 /* the white of the eyes is drawn live over the painted black, so he can narrow and widen them: -1 to 1 */
 const RIM = (() => {
-  const a = [.0135, 1.688], b = [.0715, 1.7495], n = 8, p: string[] = [];
+  const a = [.0225, 1.6900], b = [.0715, 1.7435], n = 8, p: string[] = [];
   const curve = (from: number[], by: number[], to: number[]) => { for (let i = 0; i < n; i++) { const t = i / n, q = (k: number) => ((1 - t) ** 2 * from[k] + 2 * t * (1 - t) * by[k] + t * t * to[k]).toFixed(5); p.push(`vec2(${q(0)},${q(1)})`); } };
-  curve(a, [.0635, 1.652], b); curve(b, [.0315, 1.7415], a);
+  curve(a, [.0570, 1.6945], b); curve(b, [.0450, 1.7195], a);
   return p;
 })();
 const EYES = `
@@ -33,24 +33,24 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
   const list = kit.names.map(n => bones[n]);
   const skeleton = new THREE.Skeleton(list as THREE.Bone[], kit.names.map(n => { const [x, y, z] = kit.rest[n]; return new THREE.Matrix4().makeTranslation(-x, -y, -z); }));
   const mood = {value: 0};
-  const suit = toon(0xffffff, {map: kit.skin, rim: .28, rimColor: 0xff7a78}), mask = toon(0xffffff, {map: kit.mask, rim: .5, rimColor: 0xffc9b8}), rim = mask.onBeforeCompile;
+  const suit = toon(0xffffff, {map: kit.skin, rim: .24, rimColor: 0xff6a62}), mask = toon(0xffffff, {map: kit.mask, rim: .22, rimColor: 0xff7a68}), rim = mask.onBeforeCompile;
   mask.onBeforeCompile = (s, r) => {
     rim.call(mask, s, r); s.uniforms.uMood = mood;
     s.vertexShader = 'attribute vec3 face;varying vec3 vFace;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace=face;');
     s.fragmentShader = 'uniform float uMood;varying vec3 vFace;' + EYES + '\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       if(vFace.z>.5&&vFace.y>1.64&&vFace.y<1.78){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(.043,1.7105),a=normalize(vec2(.72,.69)),b=vec2(-a.y,a.x),d=q-c;
         float o=eye(q),k=uMood<0.?1.+uMood*.5:1.+uMood*.2;q=c+a*dot(d,a)+b*dot(d,b)/k;float e=eye(q),w=max(fwidth(o),.0002);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-.0062));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-.0022));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`);
   };
   mask.customProgramCacheKey = () => 'mask';
-  const mats = {mask, body: suit, cloth: toon(0xffffff, {map: kit.cloth, side: THREE.DoubleSide}), gold: toon(0xe6a93a, {rim: .5, rimColor: 0xfff0c0}), hair: toon(0x2a1f23, {rim: .7, rimColor: 0x8a5a4a, side: THREE.DoubleSide})};
-  const widths = {mask: .8, body: .8, cloth: .8, gold: .45, hair: .55};
+  const mats = {mask, body: suit, cloth: toon(0xffffff, {map: kit.cloth, side: THREE.DoubleSide}), gold: toon(0xe6a93a, {rim: .5, rimColor: 0xfff0c0}), hair: toon(0x2b2027, {rim: .45, rimColor: 0x6d4a5c, side: THREE.DoubleSide})};
+  const widths = {mask: .75, body: .75, cloth: .75, gold: .4, hair: .45};
   for (const k of Object.keys(kit.parts) as (keyof typeof mats)[]) {
     const q = kit.parts[k], at = (o: number) => kit.base + o, g = new THREE.BufferGeometry(), pos = new Int16Array(kit.data, at(q.p), q.n * 3);
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pos, v => v / 15000), 3));
     const n = new Int8Array(kit.data, at(q.nr), q.n * 4), n3 = new Float32Array(q.n * 3); for (let i = 0; i < q.n; i++) for (let j = 0; j < 3; j++) n3[i * 3 + j] = n[i * 4 + j] / 127;
     g.setAttribute('normal', new THREE.BufferAttribute(n3, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(kit.data, at(q.uv), q.n * 2), 2));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(kit.data, at(q.uv), q.n * 2), 2, true));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(kit.data, at(q.si), q.n * 4), 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(kit.data, at(q.sw), q.n * 4), 4, true));
     if (q.f !== undefined) g.setAttribute('face', new THREE.BufferAttribute(new Float32Array(kit.data, at(q.f), q.n * 3), 3));
