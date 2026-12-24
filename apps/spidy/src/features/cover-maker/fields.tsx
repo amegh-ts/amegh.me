@@ -1,0 +1,106 @@
+import {useEffect, useRef} from 'react';
+import {THUMB} from './thumbs';
+
+interface WordsProps {
+  label: string;
+  id: string;
+  value: string;
+  set(value: string): void;
+  /** longest text */ most: number;
+  hint: string;
+  /** printed on the cover at all */ on: boolean;
+  turn(on: boolean): void;
+}
+/** a line of text with a switch to leave it off the cover */
+export const Words = ({label, id, value, set, most, hint, on, turn}: WordsProps) => (
+  <div>
+    <div className="label">
+      <label htmlFor={id}>{label}</label>
+      <label className="show">
+        <input
+          type="checkbox"
+          checked={on}
+          aria-label={`Show ${label.toLowerCase()}`}
+          onChange={e => turn(e.target.checked)}
+        />
+        Show
+      </label>
+    </div>
+    <input
+      id={id}
+      type="text"
+      value={value}
+      maxLength={most}
+      disabled={!on}
+      autoComplete="off"
+      enterKeyHint="done"
+      placeholder={on ? hint : 'Hidden'}
+      onChange={e => set(e.target.value)}
+    />
+  </div>
+);
+
+interface PickProps {
+  legend: string;
+  names: readonly string[];
+  /** a spot of colour in front of each name */ chips?: readonly string[];
+  now: number;
+  set(index: number): void;
+}
+export const Pick = ({legend, names, chips, now, set}: PickProps) => (
+  <fieldset>
+    <legend>{legend}</legend>
+    <div className="row">
+      {names.map((n, i) => (
+        <button key={n} type="button" aria-pressed={i === now} onClick={() => set(i)}>
+          {chips && <i style={{background: chips[i]}} aria-hidden="true" />}
+          {n}
+        </button>
+      ))}
+    </div>
+  </fieldset>
+);
+
+interface TilesProps {
+  legend: string;
+  names: readonly string[];
+  /** is this one picked */ on(index: number): boolean;
+  pick(index: number): void;
+  /** fills the small picture; undefined leaves the button plain */
+  paint(index: number): ((to: HTMLCanvasElement) => Promise<void>) | undefined;
+}
+/** a grid of buttons, each with a picture of what it does */
+export const Tiles = ({legend, names, on, pick, paint}: TilesProps) => {
+  const box = useRef<HTMLDivElement>(null);
+  /* one after another, so the page stays quick while the first pictures are made */
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      for (const [i, c] of [...box.current!.querySelectorAll('canvas')].entries()) {
+        await new Promise(r => setTimeout(r, 8));
+        if (gone) return;
+        await paint(+(c.dataset.n ?? i))?.(c).catch(() => {});
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      <div className="tiles" ref={box}>
+        {names.map((n, i) => (
+          <button key={n} type="button" aria-pressed={on(i)} onClick={() => pick(i)}>
+            {paint(i) ? (
+              <canvas data-n={i} width={THUMB.w} height={THUMB.h} aria-hidden="true" />
+            ) : (
+              <span className="none" aria-hidden="true" />
+            )}
+            {n}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+};

@@ -1,0 +1,14 @@
+/* holding the logo: the spider swells until the page loads again */
+nav .brand {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+nav .brand svg {
+  transition: scale 0.2s;
+}
+nav .brand.held svg {
+  scale: 1.4;
+  transition: scale 0.65s cubic-bezier(0.5, 0, 0.8, 0.6);
+}

@@ -1,0 +1,35 @@
+/* something heavy that joins a stop later: its code loads when he comes near, and the page never waits for it */
+import type {StopScene} from './types';
+
+/** how near, in stops */
+const NEAR = 1.3;
+
+/** `base` is there from the start; what `load` brings is added to it */
+export function withExtra(base: StopScene, load: () => Promise<StopScene>): StopScene {
+  let extra: StopScene | null = null,
+    asked = false;
+  return {
+    ...base,
+    get performer() {
+      return base.performer ?? extra?.performer;
+    },
+    update(frame) {
+      base.update?.(frame);
+      extra?.update?.(frame);
+    },
+    always(away, time) {
+      base.always?.(away, time);
+      extra?.always?.(away, time);
+      if (asked || away > NEAR) return;
+      asked = true;
+      load().then(
+        made => (extra = made),
+        () => console.warn('An extra scene did not load; the stop works without it.'),
+      );
+    },
+    dispose() {
+      base.dispose?.();
+      extra?.dispose?.();
+    },
+  };
+}

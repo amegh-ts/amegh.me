@@ -15,17 +15,28 @@ Opens http://localhost:8766/, also on the same Wi-Fi at http://<mac-ip>:8766/. `
 
 ```
 index.html            head tags; the address comes from VITE_SITE_URL in .env
-src/content.ts        all text: projects, skills, experience, links
-src/scroll.ts         one gesture, one stop
-src/components/       cards, menu, timeline, comic cover maker (CoverDesk loads when it is opened)
-src/cover/            the comic cover: looks (poses, backdrops, prints), studio (3D hero), print (page layout)
-src/scene/            the 3D city: index (flights, camera, frame loop), swing, poses, motion,
-                      runner and suit (the hero), sets (props per stop), day (light per stop),
-                      weather, city, world (sky and water), house, play (web shots), sound
+src/content/          all text: one file per project, plus skills, experience, contact
+src/stops/<id>/       one folder per stop: Card.tsx (text), scene.ts (3D), light.ts, its props,
+                      and the scene that plays there (doc-ock, electro, ferry, goblin, symbiote, train)
+src/features/         things that stand on their own: cover-maker, captions, city-life, kozhikode
+src/pages/            pages next to the city: bugle (the résumé at /bugle), lost (404)
+src/engine/           the 3D city; knows no stop by name. `villains/` holds the models a stop or the cover may use
+  core/               contracts (types.ts), assembly and frame order (city.ts), picture, quality
+  hero/               body, suit, poses, springs, resting, landing
+  hero/idle/          what he does while somebody reads: phone, push-ups, Kalaripayattu ...
+  flight/  webs/      path and clock of a flight; threads, shots, marks on walls
+  camera/  input/     framing and following; pointer
+  city/  sky/         buildings, bridge, cranes; sky, sea, rain, light
+  effects/  audio/    dust, words, shade, spider-sense; sound
+  lib/                small helpers everybody may use
+src/ui/  src/styles/  menu, rail, card; css by part
+src/app/              start-up, store, one gesture one stop
 worker/index.ts       Cloudflare Worker: http to https redirect
 public/               copied as-is: _headers, link preview picture, icon
 hero-source/          files the hero was made from; ignored by git
 ```
+
+Adding or changing something? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 The hero's body is "Superhero Male" from the Universal Base Characters by Quaternius (CC0), repainted.
 
