@@ -9,7 +9,8 @@ import {canvasTex} from '@/engine/lib/canvas';
 import {inkK, NIGHT_RIM, toon} from '@/engine/lib/materials';
 import {im} from '@/engine/lib/shapes';
 import type {Pose} from '@/engine/hero/poses';
-import type {Act, Place} from './looks';
+import {DROP, type Shape} from './arrange';
+import {ACTS, PLACES, type Act, type Place} from './looks';
 import {makeRivalStage} from './rivals/stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -86,10 +87,16 @@ export async function makeStudio() {
   const looks = {x: 0, y: 0};
   const rivals = makeRivalStage(renderer),
     crown = V();
-  let last: Act | null = null;
+  let last: Act | null = null,
+    /* a small picture was taken in between, so he is not where the live one left him */ away = false;
+  const shapes = new Map<Act, Shape>(),
+    heads = new Map<Act, [number, number, number]>();
 
-  /** dt 0 puts everything where it belongs at once */
-  function render(v: View, w: number, h: number, dt = 0, face = false) {
+  /** dt 0 puts everything where it belongs at once. `face`: only his head. `bare`: no roof and no threads.
+      `live`: the picture on the desk, which moves on from where it was */
+  function render(v: View, w: number, h: number, dt = 0, {face = false, bare = false, live = false} = {}) {
+    if (live && away) dt = 0;
+    away = !live;
     const {act, place} = v,
       k = dt ? 1 - Math.exp(-dt * 9) : 1,
       cut = dt === 0;
@@ -121,7 +128,7 @@ export async function makeStudio() {
     cam.look.lerp(a.fromArray(act.look), k);
     cam.roof += ((act.roof ? 0 : 1) - cam.roof) * k;
     roof.position.y = -cam.roof * 4;
-    roof.visible = cam.roof < 0.97 && !face;
+    roof.visible = cam.roof < 0.97 && !face && !bare;
     table.rotation.y = rad(cam.turn + v.turn);
     /* the lens keeps him the same size on a taller sheet */
     const fov = face ? 24 : cam.fov,
@@ -137,7 +144,7 @@ export async function makeStudio() {
     camera.position.set(0, Math.sin(tilt) * far, Math.cos(tilt) * far).add(base);
     camera.lookAt(base);
     if (face) camera.clearViewOffset();
-    else camera.setViewOffset(w, h, -v.x * w, -v.y * w - h * 0.085, w, h);
+    else camera.setViewOffset(w, h, -v.x * w, -v.y * w - h * DROP, w, h);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     inkK.value = (4 * Math.tan(rad(camera.fov / 2))) / ((h / w) * 760);
@@ -172,7 +179,7 @@ export async function makeStudio() {
       else worn[s].update(dt || 0.5, a, q, palm[s], null, 0, 99, c.set(1, 0, 0), 0, cut);
     }
     thread.forEach(t => t.hide());
-    if (!face) {
+    if (!face && !bare) {
       if (act.spool) {
         const at = worn.R.root.position,
           o = {width: 0.011};
@@ -208,8 +215,46 @@ export async function makeStudio() {
       .project(camera);
     return [(a.x + 1) / 2, (1 - a.y) / 2, Math.abs(b.x - a.x) / 2];
   };
+  /** how much paper he covers in a pose. Taken from further away, so that no hand is cut off */
+  const shape = (act: Act): Shape => {
+    let s = shapes.get(act);
+    if (s) return s;
+    const w = 96,
+      h = 120,
+      zoom = 0.55,
+      c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', {willReadFrequently: true})!;
+    render({act, place: PLACES[3], turn: 0, tilt: 0, zoom, x: 0, y: 0}, w * 4, h * 4, 0, {bare: true});
+    g.drawImage(canvas, 0, 0, w, h);
+    const {data} = g.getImageData(0, 0, w, h),
+      cells: [number, number][] = [],
+      box: [number, number, number, number] = [9, 9, -9, -9];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (data[(y * w + x) * 4 + 3] > 90) {
+          const px = ((x + 0.5) / w - 0.5) / zoom,
+            py = ((y + 0.5) / w - ((0.5 + DROP) * h) / w) / zoom;
+          cells.push([px, py]);
+          box[0] = Math.min(box[0], px);
+          box[1] = Math.min(box[1], py);
+          box[2] = Math.max(box[2], px);
+          box[3] = Math.max(box[3], py);
+        }
+    s = {box, cells, cell: 1 / w / zoom};
+    shapes.set(act, s);
+    const [u, v, r] = head();
+    heads.set(act, [(u - 0.5) / zoom, ((v - 0.5 - DROP) * h) / w / zoom, r / zoom]);
+    return s;
+  };
+  /* all at once, before anybody looks */
+  ACTS.forEach(shape);
   return {
     render,
+    shape,
+    /** middle and radius of his head in a pose, measured like its shape */
+    headAt: (act: Act) => (shape(act), heads.get(act)!),
     head,
     rivals,
     stop() {

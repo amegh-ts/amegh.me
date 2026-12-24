@@ -8,12 +8,17 @@ import type {Rival} from './rival';
 
 export const goblin: Rival = {
   look: [0, 1.4, 0],
-  at: [0.73, 0.43],
+  face: [-0.4, -0.06, 0.34],
   high: 3.2,
   up: -4,
   glow: '#8fe04a',
   key: 0xfff0d0,
   fill: 0x4a2a70,
+  tints: ['Red', 'Gold'],
+  homes: ['Night', 'Dusk', 'Spray wall'],
+  noises: ['Krakoom!'],
+  extras: ['Pumpkin bombs'],
+  lines: ['Trick first, treat never', 'Halloween was weeks ago!', 'Catch, little spider!'],
   make() {
     const g = new THREE.Group(),
       glider = makeGlider(g),

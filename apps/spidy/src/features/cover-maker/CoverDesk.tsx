@@ -1,18 +1,19 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import cutout from '@/assets/art/hero-cut.webp';
-import {FIRST, shuffled, type Choices} from './choices';
+import {shuffled} from './choices';
+import {cast, compose} from './compose';
 import {ACTS, PLACES, SIZES} from './looks';
 import {Options} from './Options';
 import {front} from './print/front';
-import {twoRows} from './print/lettering';
-import {behind, between, masthead, press, type Layers} from './print/press';
-import type {Sheet} from './print/sheet';
+import {lineFor, VOICES, voiceOf} from './match';
+import {behind, between, masthead, noise, press, type Layers} from './print/press';
 import {RIVALS} from './rivals';
 import {makeStudio, type Studio, type View} from './studio';
 import {makeThumbs, type Thumbs} from './thumbs';
 import {reduced} from '@/app/store';
 import {clamp} from '@/engine/lib/math';
-import {Words} from './fields';
+import {Pick, Words} from './fields';
+import {usePicks} from './usePicks';
 import {REST, usePosing} from './usePosing';
 import {touch, useSaving} from './useSaving';
 
@@ -32,8 +33,8 @@ export default function CoverDesk({close}: {close(): void}) {
     [line, setLine] = useState('');
   const [titled, setTitled] = useState(true),
     [spoken, setSpoken] = useState(true);
-  const [choices, setChoices] = useState<Choices>(FIRST),
-    {act, place, print, title, tint, size, rival, sound, extras} = choices;
+  const {choices, change, undo, undoable, keeps, toggle} = usePicks(),
+    {act, place, print, title, size, rival, extras} = choices;
   const [art, setArt] = useState<HTMLImageElement | null>(null),
     [face, setFace] = useState<HTMLCanvasElement | null>(null);
   /* flat: no 3D here, so he keeps the one pose of the cut-out */
@@ -49,77 +50,80 @@ export default function CoverDesk({close}: {close(): void}) {
 
   const {w, h} = SIZES[size],
     A = ACTS[act],
-    P = PLACES[place],
-    who = RIVALS[rival].who;
-  /* the villain stands still, so his picture is taken once for each size */
-  const foe = (k: number) => (who && studio.current?.rivals.shoot(rival, Math.round(w * k), Math.round(h * k))) || null,
-    loomer = useMemo(() => (ready ? foe(LIVE) : null), [ready, rival, size]);
-  const paper: Sheet = {
-    w,
-    h,
-    name: titled ? name.trim() || 'You' : '',
-    line: spoken ? line.trim() || A.line : '',
-    place: P,
-    art,
-    print,
-    title,
-    tint,
-    rival: loomer,
-    glow: who?.glow,
-    bomb: ready && extras.includes('Pumpkin bombs') ? (thumbs?.pumpkin() ?? null) : null,
-    extras,
-    sound,
-    rush: A.rush,
-  };
-
-  /* under a two-row title, and on a wallpaper with a clock on top, he sits lower. Hanging feet would cover the second row */
-  const tight = twoRows(paper.name),
-    sink = (h > 1500 ? (titled ? 0.27 : 0.12) : titled ? 0 : -0.07) + (tight && !A.hang ? 0.05 : 0),
-    shrink = (tight ? 0.92 : titled ? 1 : 1.1) * (who ? 0.84 : 1),
-    /* with somebody behind him he makes room: smaller, lower, to the side */
-    aside = who ? -0.11 : 0,
-    under = who ? (h > 1500 ? (A.hang ? -0.17 : -0.05) : 0.07) : 0,
-    ahead = tight && !!A.hang;
+    P = PLACES[place];
+  /* where everybody stands follows from the picks and the words */
+  const made = useMemo(
+      () =>
+        compose(choices, {title: titled ? name : null, line: spoken ? line : null}, ready ? studio.current : null, {
+          art,
+          bomb: ready && extras.includes('Pumpkin bombs') ? (thumbs?.pumpkin() ?? null) : null,
+          face,
+        }),
+      [choices, titled, name, spoken, line, ready, art, thumbs, face],
+    ),
+    bare = made.sheet,
+    {ahead, view: seat} = made,
+    who = bare.plan.meet && RIVALS[rival].who,
+    where = JSON.stringify([bare.plan, rival, size]),
+    loud = String(bare.shout);
+  /* the villain stands still, so his picture is taken once for each place */
+  const played = useMemo(() => cast(bare, ready ? studio.current : null, rival, LIVE), [ready, where, face]),
+    paper = {...bare, rival: played.rival, closeups: played.closeups};
 
   /* each layer is redrawn only when something on it changes */
   const back = useMemo(
     () => (ready ? behind(paper, LIVE) : null),
-    [ready, art, place, print, act, size, loomer, extras],
+    [ready, art, place, print, act, size, played, extras],
   );
-  const top = useMemo(() => (ready ? masthead(paper, LIVE) : null), [ready, name, titled, title, tint, size, extras]);
-  const middle = useMemo(() => (ready ? between(paper, LIVE) : null), [ready, size, sound, extras]);
+  const top = useMemo(
+    () => (ready ? masthead(paper, LIVE) : null),
+    [ready, paper.name, title, paper.tint, size, extras],
+  );
+  const middle = useMemo(() => (ready ? between(paper, LIVE) : null), [ready, size, played, extras, paper.bomb]);
+  const word = useMemo(() => (ready ? noise(paper, LIVE) : null), [ready, size, paper.sound, loud]);
   const over = useMemo(
     () => (ready ? front(paper, LIVE, face) : null),
-    [ready, name, titled, line, spoken, act, size, face, extras],
+    [ready, paper.name, paper.line, act, size, face, extras],
   );
 
-  const see = useCallback(
-    (come = 0): View => ({
+  /* he walks to a new place on the sheet instead of jumping there */
+  const stand = useRef({zoom: seat.zoom, x: seat.x, y: seat.y});
+  const see = (come = 0, share = 1): View => {
+    const at = stand.current;
+    for (const n of ['zoom', 'x', 'y'] as const) at[n] += (seat[n] - at[n]) * share;
+    const mine = view.current;
+    return {
       act: A,
       place: P,
-      ...view.current,
-      zoom: view.current.zoom * shrink,
-      x: view.current.x + aside,
-      y: view.current.y + sink + under - come,
-    }),
-    [A, P, sink, shrink, aside, under],
-  );
+      turn: mine.turn,
+      tilt: mine.tilt,
+      zoom: mine.zoom * at.zoom,
+      x: mine.x + at.x,
+      y: mine.y + at.y - come,
+    };
+  };
   /** where his head is on a sheet this large */
   const headOn = (wide: number, tall: number): [number, number, number] | null => {
     const at = studio.current?.head();
     return at ? [at[0] * wide, at[1] * tall, at[2] * wide] : null;
   };
   draw.current = dt => {
-    if (!canvas.current || !back || !top || !middle || !over) return;
+    if (!canvas.current || !back || !top || !middle || !word || !over) return;
     /* the first time he drops in from above */
     const c = loop.current,
       t = c.came ? clamp((performance.now() - c.came) / 620, 0, 1) : 1,
       come = reduced ? 0 : (1 - t) ** 3 * 1.5;
-    const layers: Layers = {back, title: top, middle, front: over};
+    const layers: Layers = {back, title: top, middle, noise: word, front: over};
     const hero = studio.current
-      ? studio.current.render(see(come), Math.round(w * LIVE), Math.round(h * LIVE), dt)
+      ? studio.current.render(
+          see(come, dt ? 1 - Math.exp(-dt * 9) : 1),
+          Math.round(w * LIVE),
+          Math.round(h * LIVE),
+          dt,
+          {live: true},
+        )
       : still.current;
-    press(canvas.current, paper, layers, hero, LIVE, ahead, headOn(w, h));
+    press(canvas.current, paper, layers, hero, LIVE, ahead, headOn(w, h), view.current.turn);
   };
   const wake = useCallback((ms: number) => {
     const c = loop.current;
@@ -157,9 +161,9 @@ export default function CoverDesk({close}: {close(): void}) {
       const s = studio.current;
       if (s) {
         const f = document.createElement('canvas');
-        f.width = f.height = 280;
+        f.width = f.height = 640;
         f.getContext('2d')!.drawImage(
-          s.render({act: ACTS[6], place: PLACES[3], ...REST, turn: 22, tilt: 4}, 280, 280, 0, true),
+          s.render({act: ACTS[6], place: PLACES[3], ...REST, turn: 22, tilt: 4}, 640, 640, 0, {face: true}),
           0,
           0,
         );
@@ -202,15 +206,15 @@ export default function CoverDesk({close}: {close(): void}) {
   }, [P]);
   useEffect(() => {
     if (ready) wake(1500);
-  }, [ready, act, place, wake]);
+  }, [ready, act, place, where, wake]);
   useEffect(() => {
     if (ready) wake(30);
-  }, [ready, back, top, middle, over, wake]);
+  }, [ready, back, top, middle, word, over, made, wake]);
 
   const {settle, moved, handlers} = usePosing(canvas, view, () => !!studio.current, wake);
 
   const shuffle = () => {
-    setChoices(c => shuffled(c, flat));
+    change(c => shuffled(c, flat, keeps));
     settle();
   };
 
@@ -218,15 +222,16 @@ export default function CoverDesk({close}: {close(): void}) {
   const printed = () => {
     const k = SAVED,
       out = document.createElement('canvas'),
-      big = {...paper, rival: foe(k)},
+      big = cast(bare, studio.current, rival, k),
       layers = {
         back: behind(big, k),
         title: masthead(big, k),
         middle: between(big, k),
+        noise: noise(big, k),
         front: front(big, k, face),
       };
     const hero = studio.current ? studio.current.render(see(), Math.round(w * k), Math.round(h * k)) : still.current;
-    press(out, paper, layers, hero, k, ahead, headOn(w, h));
+    press(out, big, layers, hero, k, ahead, headOn(w, h), view.current.turn);
     wake(30);
     return out;
   };
@@ -241,7 +246,7 @@ export default function CoverDesk({close}: {close(): void}) {
           tabIndex={0}
           role="img"
           data-ready={ready || undefined}
-          aria-label={`Comic cover ${titled ? `titled ${paper.name}` : 'without a title'}. ${A.name} pose, ${P.name.toLowerCase()} backdrop.${who ? ` ${RIVALS[rival].name} behind him.` : ''}${flat ? '' : ' Arrow keys turn the hero, plus and minus zoom.'}`}
+          aria-label={`Comic cover ${titled ? `titled ${paper.name}` : 'without a title'}. ${A.name} pose, ${P.name.toLowerCase()} backdrop.${who ? ` ${RIVALS[rival].name} against him.` : ''}${flat ? '' : ' Arrow keys turn the hero, plus and minus zoom.'}`}
           {...handlers}
         />
         <p className="tip">
@@ -272,9 +277,22 @@ export default function CoverDesk({close}: {close(): void}) {
       >
         <div className="top">
           <h2 id="cover-title">Your comic cover</h2>
-          <button className="shuffle" type="button" onClick={shuffle}>
-            Shuffle
-          </button>
+          <span className="row">
+            <button
+              className="shuffle back"
+              type="button"
+              disabled={!undoable}
+              onClick={() => {
+                undo();
+                settle();
+              }}
+            >
+              Undo
+            </button>
+            <button className="shuffle" type="button" onClick={shuffle}>
+              Shuffle
+            </button>
+          </span>
         </div>
         <div className="words">
           <Words
@@ -283,32 +301,43 @@ export default function CoverDesk({close}: {close(): void}) {
             value={name}
             set={setName}
             most={28}
-            hint="Any words"
+            hint={choices.called === 'You' ? 'Your name' : choices.called}
             on={titled}
             turn={setTitled}
           />
           <Words
-            label="Caption"
+            label="Line"
             id="cover-line"
             value={line}
             set={setLine}
             most={48}
-            hint={A.line}
+            hint={lineFor(choices.voice, flat ? 0 : rival, act)}
             on={spoken}
             turn={setSpoken}
           />
         </div>
+        {spoken && !flat && (
+          <Pick
+            className="who"
+            legend="Who says it"
+            names={rival ? VOICES : VOICES.slice(0, 2)}
+            now={voiceOf(choices.voice, rival)}
+            set={voice => change(c => ({...c, voice}))}
+          />
+        )}
         {thumbs && (
           <Options
             choices={choices}
             set={more => {
-              setChoices(c => ({...c, ...more}));
+              change(c => ({...c, ...more}));
               if (more.act !== undefined) settle();
             }}
             thumbs={thumbs}
             face={face}
             flat={flat}
             titled={titled}
+            keeps={keeps}
+            toggle={toggle}
           />
         )}
         <div className="acts">

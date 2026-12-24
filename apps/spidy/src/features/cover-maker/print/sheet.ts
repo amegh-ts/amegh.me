@@ -1,5 +1,7 @@
 /* puts a cover together on paper: city, title, hero, page furniture. Everything is measured on a sheet 1080 wide */
+import type {Arranged} from '../arrange';
 import type {Place} from '../looks';
+import type {Balloon} from './balloon';
 
 export const INK = '#0d0b1a',
   RED = '#d81f30',
@@ -26,7 +28,11 @@ export interface Sheet {
   /** picture of a pumpkin bomb */ bomb: HTMLCanvasElement | null;
   /** names of the stickers that are on */ extras: readonly string[];
   /** index into SOUNDS */ sound: number;
+  /** the middle of that word */ shout: readonly [number, number] | null;
   rush?: 'speed' | 'burst';
+  /** where everybody stands */ plan: Arranged;
+  /** pictures of the small panels: villain, hero's eyes */ closeups: readonly (HTMLCanvasElement | null)[];
+  balloon: Balloon | null;
 }
 /* page margin: left and top, and the wider strip under the picture */
 export const M = 30,

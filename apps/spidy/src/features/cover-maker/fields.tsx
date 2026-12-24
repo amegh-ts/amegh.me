@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {THUMB} from './thumbs';
+import {COVER, THUMB} from './thumbs';
 
 interface WordsProps {
   label: string;
@@ -46,9 +46,10 @@ interface PickProps {
   /** a spot of colour in front of each name */ chips?: readonly string[];
   now: number;
   set(index: number): void;
+  className?: string;
 }
-export const Pick = ({legend, names, chips, now, set}: PickProps) => (
-  <fieldset>
+export const Pick = ({legend, names, chips, now, set, className}: PickProps) => (
+  <fieldset className={className}>
     <legend>{legend}</legend>
     <div className="row">
       {names.map((n, i) => (
@@ -68,9 +69,12 @@ interface TilesProps {
   pick(index: number): void;
   /** fills the small picture; undefined leaves the button plain */
   paint(index: number): ((to: HTMLCanvasElement) => Promise<void>) | undefined;
+  /** pictures shaped like a cover */ covers?: boolean;
+  /** the shuffle leaves this alone */ kept?: boolean;
+  keep?(): void;
 }
 /** a grid of buttons, each with a picture of what it does */
-export const Tiles = ({legend, names, on, pick, paint}: TilesProps) => {
+export const Tiles = ({legend, names, on, pick, paint, covers, kept, keep}: TilesProps) => {
   const box = useRef<HTMLDivElement>(null);
   /* one after another, so the page stays quick while the first pictures are made */
   useEffect(() => {
@@ -86,14 +90,21 @@ export const Tiles = ({legend, names, on, pick, paint}: TilesProps) => {
       gone = true;
     };
   }, []);
+  const {w, h} = covers ? COVER : THUMB;
   return (
     <fieldset>
       <legend>{legend}</legend>
-      <div className="tiles" ref={box}>
+      {keep && (
+        <label className="show keep">
+          <input type="checkbox" checked={kept} onChange={keep} />
+          Keep when shuffling
+        </label>
+      )}
+      <div className={covers ? 'tiles covers' : 'tiles'} ref={box}>
         {names.map((n, i) => (
           <button key={n} type="button" aria-pressed={on(i)} onClick={() => pick(i)}>
             {paint(i) ? (
-              <canvas data-n={i} width={THUMB.w} height={THUMB.h} aria-hidden="true" />
+              <canvas data-n={i} width={w} height={h} aria-hidden="true" />
             ) : (
               <span className="none" aria-hidden="true" />
             )}

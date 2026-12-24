@@ -35,12 +35,16 @@ const ARMS: [root: number[], out: number[], tip: number[], into: number[]][] = [
 
 export const doctor: Rival = {
   look: [0, 0.55, 0],
-  at: [0.71, 0.42],
+  face: [-0.13, 0.16, 0.43],
   high: 4.5,
   up: 9,
   glow: '#ff9a2e',
   key: 0xffe0b8,
   fill: 0x2f4a4a,
+  tints: ['Blue', 'Red'],
+  homes: ['Dusk', 'Night', 'Noon'],
+  noises: ['Snap!'],
+  lines: ['Eight limbs and one bad mood', 'So which hand do I shake?', 'I have a hand free for you'],
   make() {
     const g = new THREE.Group(),
       man = makeDoctor(g);

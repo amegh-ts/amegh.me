@@ -7,6 +7,11 @@ import {makePumpkin} from '@/engine/villains/rider';
 import {RIVALS} from './index';
 
 const FOV = 24;
+export interface Shot {
+  face: readonly [number, number];
+  close: number;
+  flip?: boolean;
+}
 
 export function makeRivalStage(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene(),
@@ -21,7 +26,7 @@ export function makeRivalStage(renderer: THREE.WebGLRenderer) {
   const made = new Map<number, THREE.Object3D>();
   let bomb: THREE.Object3D | null = null;
 
-  const take = (w: number, h: number) => {
+  const take = (w: number, h: number, flip = false) => {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -32,7 +37,9 @@ export function makeRivalStage(renderer: THREE.WebGLRenderer) {
     inkK.value = (4 * Math.tan(rad(FOV / 2))) / ((h / w) * 760);
     NIGHT_RIM.value = 0.8;
     renderer.render(scene, camera);
-    c.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+    const g = c.getContext('2d')!;
+    if (flip) g.setTransform(-1, 0, 0, 1, w, 0);
+    g.drawImage(renderer.domElement, 0, 0);
     return c;
   };
   const only = (o: THREE.Object3D) => {
@@ -41,8 +48,8 @@ export function makeRivalStage(renderer: THREE.WebGLRenderer) {
   };
 
   return {
-    /** `closer` above 1 comes nearer and keeps him in the middle, for the small pictures on the buttons */
-    shoot(n: number, w: number, h: number, closer = 0) {
+    /** his head lands on `face`, a share of the picture; `close` above 1 comes nearer; `flip` mirrors him */
+    shoot(n: number, w: number, h: number, {face, close, flip}: Shot) {
       const who = RIVALS[n]?.who;
       if (!who) return null;
       let man = made.get(n);
@@ -56,7 +63,8 @@ export function makeRivalStage(renderer: THREE.WebGLRenderer) {
       hemi.groundColor.set(who.fill);
       hemi.intensity = 1.35;
       key.color.set(who.key);
-      const high = closer ? who.high / closer : who.high * (h / w / 1.25),
+      /* as large on a wide or a tall picture as on a cover */
+      const high = (who.high * (h / w / 1.25)) / close,
         far = high / 2 / Math.tan(rad(FOV / 2)),
         [x, y, z] = who.look,
         s = Math.max(1, who.high / 3);
@@ -66,10 +74,10 @@ export function makeRivalStage(renderer: THREE.WebGLRenderer) {
       key.position.set(x - 2.2, y + 4.6, z + 4.4);
       camera.position.set(x, y - Math.sin(rad(who.up)) * far, z + Math.cos(rad(who.up)) * far);
       camera.lookAt(x, y, z);
-      if (closer) camera.clearViewOffset();
-      /* on a wallpaper the title hangs lower, so does he */
-      else camera.setViewOffset(w, h, (0.5 - who.at[0]) * w, (0.5 - who.at[1] - (h / w > 1.4 ? 0.13 : 0)) * h, w, h);
-      return take(w, h);
+      const u = (flip ? 1 - face[0] : face[0]) - (who.face[0] / high) * (h / w),
+        v = face[1] + who.face[1] / high;
+      camera.setViewOffset(w, h, (0.5 - u) * w, (0.5 - v) * h, w, h);
+      return take(w, h, flip);
     },
     /** one lit pumpkin, for throwing */
     pumpkin(size: number) {

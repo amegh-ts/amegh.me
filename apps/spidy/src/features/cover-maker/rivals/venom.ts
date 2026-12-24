@@ -18,12 +18,15 @@ type Corner = [number, number];
 
 export const venom: Rival = {
   look: [0, 0.94, 0],
-  at: [0.71, 0.43],
+  face: [-0.13, 0, 0.36],
   high: 2.4,
   up: 10,
   glow: '#7f8cff',
   key: 0xdfe6ff,
   fill: 0x2a2450,
+  tints: ['Gold', 'Red'],
+  homes: ['Night', 'Spray wall', 'Great web'],
+  lines: ['It wears the wrong colours', 'That suit never fit me either', 'You left something behind'],
   make() {
     const g = new THREE.Group(),
       black = toon(0x1b1826, {rim: 1, rimColor: 0xaebcff}),

@@ -47,12 +47,16 @@ const bowl = () =>
 
 export const illusionist: Rival = {
   look: [0, 0.85, 0],
-  at: [0.7, 0.4],
+  face: [0, 0.1, 0.27],
   high: 2.5,
   up: 10,
   glow: '#5ff0b4',
   key: 0xe8ffe8,
   fill: 0x3a2a70,
+  tints: ['Red', 'Gold'],
+  homes: ['Portal', 'Night', 'Danger'],
+  noises: ['Whoosh!'],
+  lines: ['Only the bruises are real', 'Is there a fish in there?', 'Which one of me will you hit?'],
   make() {
     const g = new THREE.Group(),
       suit = toon(0x2f8a5a, {rim: 0.5, rimColor: 0xc8ffd8, map: quilt()}),

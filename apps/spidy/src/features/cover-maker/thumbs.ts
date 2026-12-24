@@ -1,14 +1,20 @@
 /* the small pictures on the buttons: each shows the real thing, drawn by the same code as the cover */
+import {arrange} from './arrange';
+import {cast, compose} from './compose';
 import {ACTS, PLACES, TINTS} from './looks';
 import {backdrop} from './print/backdrop';
 import {lettering} from './print/lettering';
+import {front} from './print/front';
+import {behind, between, masthead, noise, press} from './print/press';
 import {dots, sheet, type Sheet} from './print/sheet';
 import {EXTRAS, senses} from './stickers';
+import {STORIES} from './stories';
 import {noiseWord, SOUNDS} from './stickers/sounds';
 import type {Studio} from './studio';
 import {REST} from './usePosing';
 
-export const THUMB = {w: 180, h: 144};
+export const THUMB = {w: 180, h: 144},
+  COVER = {w: 216, h: 270};
 type Paint = (to: CanvasRenderingContext2D) => void | Promise<void>;
 
 const BARE: Sheet = {
@@ -25,6 +31,21 @@ const BARE: Sheet = {
   bomb: null,
   extras: [],
   sound: 0,
+  shout: null,
+  closeups: [],
+  balloon: null,
+  plan: arrange({
+    w: 1080,
+    h: 1350,
+    meet: null,
+    titled: false,
+    rows: 1,
+    shape: null,
+    side: 1,
+    roof: false,
+    hang: false,
+    head: 0,
+  }),
 };
 const ground = (g: CanvasRenderingContext2D, color = '#8c1628') => {
   g.fillStyle = color;
@@ -37,11 +58,11 @@ export function makeThumbs(studio: Studio | null, picture: (src: string) => Prom
   let bomb: HTMLCanvasElement | null = null;
   /** draws once, then copies */
   const once =
-    (key: string, paint: Paint): ((to: HTMLCanvasElement) => Promise<void>) =>
+    (key: string, paint: Paint, size = THUMB): ((to: HTMLCanvasElement) => Promise<void>) =>
     async to => {
       let c = kept.get(key);
       if (!c) {
-        c = sheet(THUMB.w, THUMB.h);
+        c = sheet(size.w, size.h);
         await paint(c.getContext('2d')!);
         kept.set(key, c);
       }
@@ -50,6 +71,36 @@ export function makeThumbs(studio: Studio | null, picture: (src: string) => Prom
   const pumpkin = () => (bomb ||= studio?.rivals.pumpkin(420) ?? null);
   return {
     /** one bomb for every cover and button */ pumpkin,
+    /** a whole cover, small */
+    story: (i: number, face: HTMLCanvasElement | null) =>
+      once(
+        'story' + i,
+        async g => {
+          const c = STORIES[i],
+            {art} = PLACES[c.place],
+            k = (COVER.w * 2) / 1080,
+            made = compose(c, {title: '', line: ''}, studio, {
+              art: art ? await picture(art) : null,
+              bomb: pumpkin(),
+              face,
+            }),
+            s = cast(made.sheet, studio, c.rival, k),
+            out = sheet(1, 1),
+            layers = {
+              back: behind(s, k),
+              title: masthead(s, k),
+              middle: between(s, k),
+              noise: noise(s, k),
+              front: front(s, k, face),
+            },
+            hero = studio?.render({...made.view, turn: 0, tilt: 0}, s.w * k, s.h * k) ?? null,
+            at = studio?.head();
+          press(out, s, layers, hero, k, made.ahead, at ? [at[0] * s.w, at[1] * s.h, at[2] * s.w] : null);
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(out, 0, 0, COVER.w, COVER.h);
+        },
+        COVER,
+      ),
     act: (i: number) =>
       once('act' + i, g => {
         g.clearRect(0, 0, THUMB.w, THUMB.h);
@@ -68,7 +119,7 @@ export function makeThumbs(studio: Studio | null, picture: (src: string) => Prom
     rival: (i: number) =>
       once('rival' + i, g => {
         ground(g);
-        const c = studio?.rivals.shoot(i, THUMB.w, THUMB.h, 1.75);
+        const c = studio?.rivals.shoot(i, THUMB.w, THUMB.h, {face: [0.52, 0.4], close: 1.05});
         if (c) g.drawImage(c, 0, 0);
       }),
     sound: (i: number) =>
