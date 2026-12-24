@@ -7,3 +7,17 @@ import "./lib/analytics";
 if (document.querySelector(".home")) {
   void import("./lib/motion").then((m) => m.start());
 }
+
+// The portal to spidy.amegh.me waits in the footer; its script loads when the reader gets near.
+const portal = document.querySelector<HTMLAnchorElement>(".portal");
+if (portal) {
+  const near = new IntersectionObserver(
+    ([e]) => {
+      if (!e.isIntersecting) return;
+      near.disconnect();
+      void import("./lib/portal").then((m) => m.openPortal(portal));
+    },
+    { rootMargin: "200px" },
+  );
+  near.observe(portal);
+}

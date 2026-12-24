@@ -1,3 +1,5 @@
+import { Portal } from "./Portal";
+
 export function Footer({ route }: { route: string }) {
   return (
     <footer>
@@ -24,6 +26,7 @@ export function Footer({ route }: { route: string }) {
           <p className="fh">Based in</p>
           <ul><li>Kozhikode, Kerala</li><li>India</li></ul>
         </div>
+        <Portal />
       </div>
       <p className="fine">{route === "/" ? "amegh.me" : <a href="/">amegh.me</a>}</p>
     </footer>
