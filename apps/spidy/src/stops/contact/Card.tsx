@@ -15,7 +15,10 @@ export default (place: CardPlace) => (
         Make your comic cover
       </button>
     </div>
-    <Buttons actions={[...socials, {label: 'Résumé', href: '/bugle'}]} plain />
+    <Buttons
+      actions={[...socials, {label: 'Résumé', href: '/bugle'}, {label: 'amegh.me', href: 'https://amegh.me/'}]}
+      plain
+    />
     <footer>
       © 2026 Amegh T S, Kozhikode, Kerala, India. An unofficial fan tribute, not connected to Marvel or Sony.
     </footer>
