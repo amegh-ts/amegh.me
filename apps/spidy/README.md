@@ -18,7 +18,7 @@ index.html            head tags; the address comes from VITE_SITE_URL in .env
 src/content/          all text: one file per project, plus skills, experience, contact
 src/stops/<id>/       one folder per stop: Card.tsx (text), scene.ts (3D), light.ts, its props,
                       and the scene that plays there (doc-ock, electro, ferry, goblin, symbiote, train)
-src/features/         things that stand on their own: cover-maker, captions, city-life, kozhikode
+src/features/         things that stand on their own: arrival (through the portal on amegh.me), cover-maker, captions, city-life, kozhikode
 src/pages/            pages next to the city: bugle (the résumé at /bugle), lost (404)
 src/engine/           the 3D city; knows no stop by name. `villains/` holds the models a stop or the cover may use
   core/               contracts (types.ts), assembly and frame order (city.ts), picture, quality

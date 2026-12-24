@@ -2,7 +2,7 @@
 
 Personal portfolio of Amegh T S, full-stack developer. Built with [Vite](https://vite.dev), React and TypeScript, and served by Cloudflare Workers.
 
-Pages are React components rendered to plain HTML at build time, so every page reaches search engines as complete HTML. The only JavaScript that ships is the small hero hover effect (about 1 kB); there is no client-side React.
+Pages are React components rendered to plain HTML at build time, so every page reaches search engines as complete HTML. The JavaScript that ships is small and only adds to the finished page: home page motion (GSAP), the footer portal to spidy.amegh.me (`src/lib/portal.ts`, loaded when the footer is near) and the tag manager loader. There is no client-side React.
 
 ## Structure
 
