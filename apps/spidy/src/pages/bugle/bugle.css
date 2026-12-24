@@ -1,0 +1,279 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html {
+  background: #2a2430;
+}
+body {
+  color: #17131f;
+  font: 400 16px/1.45 var(--body);
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid #0a7f9c;
+  outline-offset: 2px;
+}
+.tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 14px 16px;
+  color: var(--paper);
+}
+.tools a {
+  padding: 10px 0;
+}
+.tools button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 3px solid var(--ink);
+  background: var(--red);
+  color: var(--paper);
+  font: 700 18px var(--head);
+  cursor: pointer;
+}
+.paper {
+  max-width: 1040px;
+  margin: 0 auto 40px;
+  padding: 26px 38px 30px;
+  background: #f4ecd8;
+}
+.strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 700 15px var(--head);
+}
+.mast {
+  padding: 4px 0 2px;
+  border-block: 4px solid;
+  margin: 6px 0 20px;
+  font: 400 clamp(46px, 11.4vw, 122px)/1 var(--fx);
+  text-align: center;
+  text-transform: uppercase;
+}
+.front {
+  display: grid;
+  grid-template-columns: 1fr 290px;
+  gap: 30px;
+  padding-bottom: 22px;
+  border-bottom: 2px solid;
+}
+.shout {
+  color: #a01022;
+  font: 400 clamp(38px, 6.4vw, 68px)/0.98 var(--fx);
+  text-transform: uppercase;
+}
+h1 {
+  margin: 12px 0 6px;
+  font: 700 32px/1.1 var(--head);
+}
+.deck {
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 18px;
+}
+.reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+figure {
+  display: flex;
+  flex-direction: column;
+}
+figure img {
+  width: 100%;
+  height: 300px;
+  object-fit: contain;
+  border: 2px solid;
+  background:
+    radial-gradient(rgba(23, 19, 31, 0.45) 1.3px, transparent 1.7px) 0 0/7px 7px,
+    #cfc5ae;
+  filter: grayscale(1) contrast(1.15);
+}
+figcaption {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 30px;
+  padding-top: 18px;
+}
+.columns > div {
+  padding-left: 30px;
+  border-left: 1px solid;
+}
+h2 {
+  margin-bottom: 8px;
+  font: 400 30px/1.1 var(--fx);
+  text-transform: uppercase;
+}
+.columns section + section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 2px solid;
+}
+article {
+  margin-bottom: 14px;
+  break-inside: avoid;
+}
+h3 {
+  font: 700 21px/1.15 var(--head);
+}
+.by {
+  color: #8c1020;
+  font-weight: 600;
+  font-size: 15px;
+}
+.stack {
+  font-weight: 600;
+  font-size: 15px;
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 15px;
+}
+dl div {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(23, 19, 31, 0.3);
+}
+dt {
+  font: 700 17px/1.4 var(--head);
+}
+footer {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 2px solid;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .paper {
+    padding: 16px 16px 24px;
+  }
+  .strip span:last-child {
+    display: none;
+  }
+  .front,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .columns > div {
+    padding: 16px 0 0;
+    border: 0;
+    border-top: 2px solid;
+  }
+  .reach a,
+  .more a {
+    padding: 6px 0;
+    overflow-wrap: anywhere;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 9mm 11mm;
+  }
+  html,
+  .paper {
+    background: #fff;
+  }
+  body {
+    font-size: 9.6pt;
+    line-height: 1.32;
+  }
+  .tools {
+    display: none;
+  }
+  .paper {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .mast {
+    margin: 3px 0 9px;
+    border-width: 2px;
+    font-size: 50pt;
+  }
+  .front {
+    grid-template-columns: 1fr 39mm;
+    gap: 6mm;
+    padding-bottom: 9px;
+  }
+  .shout {
+    font-size: 24pt;
+  }
+  h1 {
+    margin: 5px 0 3px;
+    font-size: 17pt;
+  }
+  .deck {
+    margin-bottom: 4px;
+    font-size: 10.5pt;
+  }
+  .reach {
+    margin-top: 5px;
+  }
+  figure img {
+    height: 42mm;
+  }
+  figcaption {
+    font-size: 7.5pt;
+  }
+  .columns {
+    gap: 6mm;
+    padding-top: 9px;
+  }
+  .columns > div {
+    padding-left: 6mm;
+  }
+  h2 {
+    margin-bottom: 4px;
+    font-size: 16pt;
+  }
+  h3 {
+    font-size: 12.5pt;
+  }
+  .by,
+  .stack,
+  .more {
+    font-size: 8.8pt;
+  }
+  article {
+    margin-bottom: 7px;
+  }
+  .columns section + section {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  dl div {
+    grid-template-columns: 19mm 1fr;
+    padding: 2px 0;
+  }
+  dt {
+    font-size: 10.5pt;
+  }
+  footer {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-width: 1px;
+    font-size: 7.5pt;
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error",
+    "suspicious": "off"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "no-unused-expressions": "off",
+    "no-control-regex": "off",
+    "unicorn/no-new-array": "off",
+    "import/no-cycle": "error"
+  },
+  "plugins": ["typescript", "unicorn", "react", "import"],
+  "overrides": [
+    {
+      "files": ["src/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/stops/**", "@/features/**", "@/ui/**"],
+                "message": "The engine knows no stop and no page. Pass it in through StopDef instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/stops/*/*.ts", "src/stops/*/*.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/stops/**", "../**", "@/features/**"],
+                "message": "Stops never use each other. Move shared parts to src/engine/lib."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/stops/*/*/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/stops/**", "../../**", "@/features/**"],
+                "message": "Stops never use each other. Move shared parts to src/engine/lib."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/cover-maker/**"],
+      "rules": {
+        "react/immutability": "off",
+        "react/refs": "off",
+        "react/set-state-in-effect": "off",
+        "react-hooks/exhaustive-deps": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "hero-source", "backup-original"]
+}

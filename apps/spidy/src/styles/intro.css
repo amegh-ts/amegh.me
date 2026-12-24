@@ -1,0 +1,65 @@
+/* ---------- character intro ---------- */
+#load {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #141116;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+.ready #load {
+  opacity: 0;
+}
+html:not(.gl) #load {
+  display: none;
+}
+#root {
+  display: contents;
+}
+#name {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  bottom: 9vh;
+  text-align: center;
+  pointer-events: none;
+  color: var(--paper);
+  opacity: 0;
+  visibility: hidden;
+}
+#name b {
+  display: block;
+  font: 400 clamp(64px, 13vw, 190px)/0.88 var(--fx);
+  letter-spacing: 0.02em;
+  color: var(--paper);
+  -webkit-text-stroke: 10px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 7px 7px 0 var(--red);
+}
+#name span {
+  display: inline-block;
+  margin-top: 12px;
+  background: var(--hot);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  padding: 3px 16px;
+  font: 700 clamp(18px, 2.2vw, 28px)/1.25 var(--head);
+}
+.intro #name {
+  visibility: visible;
+  transform: translateY(40px) scale(1.25) rotate(-3deg);
+  transition:
+    opacity 0.18s,
+    transform 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.intro.named #name {
+  opacity: 1;
+  transform: rotate(-2deg);
+}
+nav {
+  transition: transform 0.45s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.intro nav {
+  transform: translateY(-110%);
+}

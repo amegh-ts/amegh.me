@@ -1,0 +1,30 @@
+import {withExtra} from '@/engine/core/extra';
+import type {StopDef} from '@/engine/core/types';
+import {dock} from './dock';
+import {light} from './light';
+
+/* on an old jetty, looking out over the bay */
+export default {
+  id: 'travalet',
+  light,
+  place: {
+    position: [-27, 2.4, -280],
+    stance: 'stand',
+    pose: 'lookout',
+    acts: ['selfie', 'pushUps'],
+    rest: 'lookoutB',
+    turn: 24,
+    azimuth: 74,
+    elevation: 9,
+    side: -1,
+    share: 0.46,
+    phoneShare: 0.3,
+    phoneShift: -0.2,
+    middle: 1.3,
+    reach: [2.7, 2.8],
+  },
+  build({group, place: {position: p}}) {
+    dock(group, p[1]);
+    return withExtra({solids: [[p[0], p[2], 4, 4, 2, 2.4]]}, () => import('./bay').then(m => m.bay(group, p[1])));
+  },
+} satisfies StopDef;

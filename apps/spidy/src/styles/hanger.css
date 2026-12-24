@@ -1,0 +1,99 @@
+/* the spider that hangs from the name on the cover: it swings, lets itself down and climbs back up */
+.hanger {
+  --long: 0.62em;
+  --size: 0.36em;
+  position: relative;
+  left: -0.2em;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  animation: sway 4.6s ease-in-out infinite alternate;
+}
+h1 span:last-child .hanger {
+  display: none;
+}
+.hanger::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: var(--long);
+  background: var(--ink);
+  transform-origin: top;
+  animation: pay-out 9s ease-in-out infinite;
+}
+.hanger svg {
+  position: absolute;
+  left: calc(var(--size) / -2);
+  top: calc(var(--long) - var(--size) * 0.33);
+  width: var(--size);
+  height: var(--size);
+  overflow: visible;
+  animation: let-down 9s ease-in-out infinite;
+}
+.hanger path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hanger ellipse {
+  fill: var(--red);
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+.hanger .e {
+  fill: var(--paper);
+}
+.hanger .a {
+  animation: step 0.9s ease-in-out infinite;
+}
+.hanger .b {
+  animation: step 0.9s ease-in-out -0.45s infinite;
+}
+.hanger .e {
+  animation: blink 4.2s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+/* thread and spider move by the same share of the length, so they never part */
+@keyframes pay-out {
+  0%,
+  12%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  45%,
+  70% {
+    transform: none;
+  }
+}
+@keyframes let-down {
+  0%,
+  12%,
+  100% {
+    transform: translateY(calc(var(--long) * -0.55));
+  }
+  45%,
+  70% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hanger,
+  .hanger::before,
+  .hanger * {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,14 @@
+:root {
+  --ink: #0d0b1a;
+  --red: #c4142a;
+  --redD: #a01022;
+  --blue: #141116;
+  --blueD: #0b090d;
+  --hot: #ff5c52;
+  --paper: #fff5e1;
+  --web: #f7f9ff;
+  --sense: #38d8ff;
+  --fx: 'Bangers', Impact, 'Arial Black', sans-serif;
+  --head: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
