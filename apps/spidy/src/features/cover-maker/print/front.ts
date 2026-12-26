@@ -1,4 +1,5 @@
 import {INK, RED, PAPER, HOT, FACE, HEAD, FOOT, tall, frame, sheet, noise, dots, type Sheet} from './sheet';
+import {fitLine} from './fit';
 import {spider} from './silk';
 import {stick} from '../stickers';
 
@@ -89,26 +90,13 @@ export function front(s: Sheet, k: number, face: HTMLCanvasElement | null) {
     left += cap;
   }
   if (s.line) {
-    const most = bx - left - 34;
-    let px = 50,
-      rows: string[] = [];
-    for (; px > 20; px -= 2) {
-      g.font = `700 ${px}px ${HEAD}`;
-      const len = (r: string) => g.measureText(r).width,
-        words = s.line.split(/\s+/);
-      /* one row, or the two most even ones */
-      rows = [s.line];
-      if (len(s.line) > most - 44)
-        for (let i = 1, best = 1e9; i < words.length; i++) {
-          const two = [words.slice(0, i).join(' '), words.slice(i).join(' ')],
-            m = Math.max(...two.map(len));
-          if (m < best) {
-            best = m;
-            rows = two;
-          }
-        }
-      if (rows.every(r => len(r) <= most - 44)) break;
-    }
+    const most = bx - left - 34,
+      set = (size: number) => (g.font = `700 ${size}px ${HEAD}`),
+      {px, rows} = fitLine(s.line, most - 44, (text, size) => {
+        set(size);
+        return g.measureText(text).width;
+      });
+    set(px);
     const wide = Math.max(...rows.map(r => g.measureText(r).width)) + 44,
       fy = y + h - cap - 26 - low;
     g.fillStyle = PAPER;

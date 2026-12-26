@@ -1,5 +1,6 @@
 /* something heavy that joins a stop later: its code loads when he comes near, and the page never waits for it */
 import type {StopScene} from './types';
+import {warmed} from './warm';
 
 /** how near, in stops */
 const NEAR = 1.3;
@@ -7,7 +8,12 @@ const NEAR = 1.3;
 /** `base` is there from the start; what `load` brings is added to it */
 export function withExtra(base: StopScene, load: () => Promise<StopScene>): StopScene {
   let extra: StopScene | null = null,
-    asked = false;
+    asked: Promise<unknown> | null = null;
+  const fetch = () =>
+    (asked ??= warmed(load).then(
+      made => (extra = made),
+      () => console.warn('An extra scene did not load; the stop works without it.'),
+    ));
   return {
     ...base,
     get performer() {
@@ -20,13 +26,9 @@ export function withExtra(base: StopScene, load: () => Promise<StopScene>): Stop
     always(away, time) {
       base.always?.(away, time);
       extra?.always?.(away, time);
-      if (asked || away > NEAR) return;
-      asked = true;
-      load().then(
-        made => (extra = made),
-        () => console.warn('An extra scene did not load; the stop works without it.'),
-      );
+      if (away <= NEAR) void fetch();
     },
+    prepare: fetch,
     dispose() {
       base.dispose?.();
       extra?.dispose?.();

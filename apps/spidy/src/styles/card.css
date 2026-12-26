@@ -116,29 +116,29 @@ h3 {
 .btn.main:hover {
   background: var(--blue);
 }
-dl div {
+.copy dl div {
   display: grid;
   grid-template-columns: 92px 1fr;
   gap: 10px;
   padding: 6px 0;
   border-top: 2px solid rgba(13, 11, 26, 0.2);
 }
-dt {
+.copy dt {
   font: 700 18px var(--head);
   color: var(--blue);
 }
-ol {
+.copy ol {
   list-style: none;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-ol li {
+.copy ol li {
   border: 3px solid var(--ink);
   background: #fff;
   padding: 0 10px 8px;
 }
-ol img {
+.copy ol img {
   display: block;
   width: calc(100% + 20px);
   max-width: none;
@@ -147,15 +147,20 @@ ol img {
   object-fit: cover;
   border-bottom: 3px solid var(--ink);
 }
-ol li p {
+.copy ol li p {
   font-size: 14px;
   line-height: 1.35;
 }
-ol .when {
+.copy ol .when {
   font: 700 14px var(--head);
   color: var(--redD);
 }
-footer {
+.copy .side {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.copy footer {
   margin-top: 18px;
   font-size: 14px;
 }
@@ -202,7 +207,7 @@ footer {
   transform: scale(1.18) rotate(-4deg);
   transition:
     opacity 0.16s,
-    transform 0.3s cubic-bezier(0.2, 1.5, 0.45, 1);
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .anim .right .panel {
   transform: scale(1.18) rotate(4deg);

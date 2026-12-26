@@ -1,0 +1,154 @@
+/* movement. With no script the page plays its entrance once and then stands still */
+@media (prefers-reduced-motion: no-preference) {
+  .dots,
+  .panel,
+  .web,
+  .figure {
+    transition: translate 0.5s ease-out;
+  }
+
+  /* the entrance: panel, web, him, the card, the heading */
+  .panel {
+    animation: open 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .web {
+    animation: appear 0.7s ease 0.25s backwards;
+  }
+  .swing {
+    animation: arrive 1.1s cubic-bezier(0.16, 0.7, 0.3, 1) 0.2s backwards;
+  }
+  .note {
+    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s backwards;
+  }
+  h1 {
+    animation: wipe 0.6s cubic-bezier(0.3, 0.6, 0.3, 1) 0.45s backwards;
+  }
+  .tag {
+    animation: appear 0.4s ease 1.2s backwards;
+  }
+
+  /* the calm between glitches */
+  /* the entrance stays first in the list, so that the sway takes over only after it */
+  .live .swing {
+    animation:
+      arrive 1.1s cubic-bezier(0.16, 0.7, 0.3, 1) 0.2s backwards,
+      sway 14s ease-in-out 1.3s infinite;
+  }
+  .live .node i {
+    animation: turn 14s linear infinite;
+  }
+  .live .thread {
+    animation: dangle 4.2s ease-in-out infinite alternate;
+  }
+  .live .thread.two {
+    animation-duration: 5.3s;
+    animation-delay: -2s;
+  }
+  .live .dots {
+    animation: drift 9s linear infinite;
+  }
+  .still *,
+  .away * {
+    animation-play-state: paused !important;
+  }
+
+  .me,
+  .layer,
+  .ghost {
+    transition: opacity 0.45s ease;
+  }
+  /* a glitch cuts, it does not ease */
+  .glitching .me,
+  .glitching .layer,
+  .glitching .ghost {
+    transition: none;
+  }
+  .glitching .word {
+    opacity: 1;
+  }
+  .glitching h1::before,
+  .glitching h1::after {
+    content: attr(data-text);
+    content: attr(data-text) / '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    /* behind the heading and with no paper of their own: laid over it, a thin band struck the words through */
+    z-index: -1;
+    color: #c9378f;
+    translate: var(--slip, 6px) 0;
+    clip-path: inset(var(--cut, 20%) 0 var(--rest, 60%) 0);
+  }
+  .glitching h1::after {
+    color: #0a7f9c;
+    translate: calc(var(--slip, 6px) * -1) 0;
+    clip-path: inset(var(--rest, 60%) 0 var(--cut, 20%) 0);
+  }
+}
+
+@keyframes open {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(-20px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg);
+  }
+  35% {
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(-6px);
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(1.8deg);
+  }
+  75% {
+    transform: rotate(-1.6deg);
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes dangle {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(10px, 20px);
+  }
+}

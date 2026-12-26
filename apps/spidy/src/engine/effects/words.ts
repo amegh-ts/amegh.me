@@ -94,9 +94,9 @@ export function makeWords(scene: THREE.Scene) {
         w.t += dt;
         w.s.visible = w.t < w.life;
         if (!w.s.visible) continue;
-        /* pops past its size, settles, then snaps shut */
-        const a = Math.min(1, w.t / 0.16),
-          pop = 1 + 2.7 * (a - 1) ** 3 + 1.7 * (a - 1) ** 2,
+        /* comes up fast, settles without a bounce, then snaps shut */
+        const a = Math.min(1, w.t / 0.14),
+          pop = 1 - (1 - a) ** 3,
           out = Math.min(1, (w.life - w.t) / 0.13);
         const tall = 2 * Math.tan((camera.fov * Math.PI) / 360) * w.s.position.distanceTo(camera.position) * w.size,
           k = Math.max(0.001, pop * out * (1 + w.t * 0.08));

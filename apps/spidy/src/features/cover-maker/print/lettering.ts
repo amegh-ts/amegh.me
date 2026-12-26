@@ -1,22 +1,9 @@
 /* the title: thick letters bent to a shape */
 import type {Tint} from '../looks';
+import {titleRows} from './fit';
 import {INK, PAPER, FACE, sheet, dots, type G} from './sheet';
 import {web} from './silk';
 
-const lines = (name: string) => {
-  const words = name.split(/\s+/);
-  if (words.length < 2 || name.length < 9) return [name];
-  let best = 1,
-    gap = 99;
-  for (let i = 1; i < words.length; i++) {
-    const d = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
-    if (d < gap) {
-      gap = d;
-      best = i;
-    }
-  }
-  return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
-};
 /* top and bottom edge of the lettering across its width, 0 to 1 of the box */
 const SHAPE: ((u: number) => [number, number])[] = [
   u => {
@@ -34,7 +21,7 @@ const SHAPE: ((u: number) => [number, number])[] = [
 export function lettering(name: string, shape: number, W: number, H: number, k: number, tint: Tint, webbed: boolean) {
   const out = sheet(W * k, H * k),
     g = out.getContext('2d')!,
-    rows = lines(name),
+    rows = titleRows(name),
     F = 300,
     pad = 46,
     depth = 26;
@@ -144,4 +131,4 @@ export function lettering(name: string, shape: number, W: number, H: number, k: 
   return out;
 }
 
-export const twoRows = (name: string) => lines(name).length > 1;
+export const twoRows = (name: string) => titleRows(name).length > 1;

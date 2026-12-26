@@ -1,4 +1,4 @@
-uniform sampler2D tD,tOld;uniform vec2 uRes;uniform float uWipe,uPull,uPortal,uSide,uSplit,uR,uSpeed,uTime;uniform vec2 uFocus;varying vec2 vUv;
+uniform sampler2D tD,tOld;uniform vec2 uRes;uniform vec3 uGradeLow,uGradeHigh,uGrade;uniform float uWipe,uPull,uPortal,uSide,uSplit,uR,uSpeed,uTime;uniform vec2 uFocus;varying vec2 vUv;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
 float oval(vec2 p,vec2 r){float k=length(p/r);return (k-1.)*min(r.x,r.y);}
@@ -69,6 +69,10 @@ void main(){vec3 c=texture2D(tD,vUv).rgb;
     float m=line*smoothstep(.34+n*.2,.85,r)*uSpeed;c=mix(c,h(vec2(id,3.))<.5?vec3(1.,.95,.85):vec3(.05,.04,.1),m*.85);}
   c+=(h(px+fract(uTime)*7.)-.5)*.018;
   vec2 v=vUv-.5;c*=1.-dot(v,v)*.28;
+  /* the season's tone over the whole drawing. Strong reds keep their strength: his suit is never washed out */
+  { c=max((c-.42)*uGrade.y+.42+uGrade.z*(1.-c),0.);float g=dot(c,vec3(.3,.56,.14));
+    float red=smoothstep(.12,.34,c.r-max(c.g,c.b));c=max(mix(vec3(g),c,mix(uGrade.x,max(uGrade.x,1.),red)),0.);
+    c*=mix(mix(uGradeLow,uGradeHigh,smoothstep(.12,.72,g)),vec3(1.),red*.6); }
   if(uPull>0.)c=uPortal>.5?portal(c):pull(c);
   if(uWipe>0.)c=web(c);
   gl_FragColor=vec4(c,1.);}

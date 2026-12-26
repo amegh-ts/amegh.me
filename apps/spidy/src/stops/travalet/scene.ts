@@ -1,5 +1,5 @@
 import {withExtra} from '@/engine/core/extra';
-import type {StopDef} from '@/engine/core/types';
+import type {StopDef, StopScene} from '@/engine/core/types';
 import {dock} from './dock';
 import {light} from './light';
 
@@ -25,6 +25,14 @@ export default {
   },
   build({group, place: {position: p}}) {
     dock(group, p[1]);
-    return withExtra({solids: [[p[0], p[2], 4, 4, 2, 2.4]]}, () => import('./bay').then(m => m.bay(group, p[1])));
+    let built: Promise<() => StopScene> | null = null;
+    const make = () => (built ||= import('./bay').then(m => m.bay(group, p[1])));
+    /* the bay is the heaviest thing in the city: made ready once the city is up, not while he is in the air */
+    const ahead = () =>
+      document.documentElement.classList.contains('ready')
+        ? void make().catch(() => (built = null))
+        : void setTimeout(ahead, 500);
+    setTimeout(ahead, 2500);
+    return withExtra({solids: [[p[0], p[2], 4, 4, 2, 2.4]]}, () => make().then(hang => hang()));
   },
 } satisfies StopDef;

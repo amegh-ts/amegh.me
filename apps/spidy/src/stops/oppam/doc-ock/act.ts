@@ -30,6 +30,7 @@ export function makeAct() {
     /** ends of his two webs, in world space */ sheet: V(),
     face: V(),
   };
+  const toward = V();
   const reach = () => ss(2.3, 2.7, act.clock) * (1 - ss(4.75, 5.3, act.clock)) * act.part;
   const performer: Performer = {
     get active() {
@@ -60,7 +61,7 @@ export function makeAct() {
       const {clock: s} = act,
         second = ss(CUE.tear + 0.12, CUE.again - 0.08, s);
       L.w = reach();
-      L.to = act.sheet.clone().lerp(act.face, second);
+      L.to = toward.copy(act.sheet).lerp(act.face, second);
       L.real = true;
       L.sign = s < CUE.hit + 0.1 || second > 0.5 ? 1 : 0;
       /* the elbow bends as he hauls */

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {withExtra} from '@/engine/core/extra';
 import type {StopDef} from '@/engine/core/types';
 import {AVE} from '@/engine/city/layout';
@@ -29,16 +30,24 @@ export default {
     wallRun: {x: -AVE, y: 30.5, side: 1},
   },
   build({group, place: {position: p, turn}}) {
-    beam(group, rad(turn));
+    const slung = beam(group, rad(turn)),
+      /* what sits on the beam from the other side rides it. It is turned as the stop is, so that the wind still reads
+         right inside it */
+      ride = new THREE.Group();
+    ride.rotation.y = group.rotation.y;
+    group.add(ride);
     return withExtra(
       {
         solids: [[p[0], p[2], 1, 1, 30.3, 31]],
+        update: ({time, calm}) => slung.update(time, calm, ride),
+        impact: (velocity, _, late) => slung.impact(velocity, late),
+        support: slung.support,
         /* the windows of the city light up around this stop */
         always: away => {
           U.uPower.value = clamp(1 - away * 1.6);
         },
       },
-      () => import('./doc-ock').then(m => m.docOck(group, rad(turn))),
+      () => import('./doc-ock').then(m => m.docOck(ride, rad(turn) - group.rotation.y)),
     );
   },
 } satisfies StopDef;

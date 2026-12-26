@@ -90,6 +90,10 @@ export function thump() {
   o.start(t);
   o.stop(t + 0.27);
 }
+/* one tooth of a film projector */
+export function tick() {
+  if (on) burst('bandpass', 2600, 1400, 4, 0.06, 0.035);
+}
 export function crackle() {
   if (on) burst('highpass', 5200, 1500, 5, 0.12, 0.3);
 }
@@ -97,4 +101,53 @@ export function boom() {
   if (!on) return;
   thump();
   burst('lowpass', 2600, 60, 0.8, 0.5, 0.7);
+}
+/* one short note that slides from one pitch to another */
+function tone(type: OscillatorType, f0: number, f1: number, vol: number, len: number, after = 0) {
+  if (!on) return;
+  const t = ctx.currentTime + after,
+    o = ctx.createOscillator(),
+    g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + len);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + len + 0.02);
+}
+/* what the things in the city say when touched */
+export function beep() {
+  for (const after of [0, 0.17]) {
+    tone('square', 415, 405, 0.07, 0.12, after);
+    tone('square', 523, 510, 0.05, 0.12, after);
+  }
+}
+export function whistle() {
+  tone('sine', 1400, 2300, 0.11, 0.5);
+  tone('triangle', 1440, 2360, 0.04, 0.5);
+  if (on) burst('highpass', 3000, 6000, 1, 0.07, 0.55);
+}
+export function bell() {
+  for (const after of [0, 0.14]) {
+    tone('sine', 2093, 2080, 0.09, 0.4, after);
+    tone('sine', 3136, 3120, 0.04, 0.25, after);
+  }
+}
+export function clink() {
+  for (const [f, after] of [
+    [2600, 0],
+    [3400, 0.09],
+    [2950, 0.19],
+  ]) {
+    tone('triangle', f, f * 0.98, 0.07, 0.16, after);
+  }
+}
+export function chime() {
+  [784, 988, 1175, 1568].forEach((f, i) => tone('sine', f, f, 0.07, 0.3, i * 0.09));
+}
+export function swish() {
+  if (on) burst('bandpass', 500, 2600, 1.4, 0.2, 0.35);
 }

@@ -1,9 +1,16 @@
 import {useEffect, useRef} from 'react';
 import {CoverMaker} from '@/features/cover-maker/CoverMaker';
+import {Balloons} from '@/features/balloons/Balloons';
+import {Issues} from '@/features/issues/Issues';
 import {Captions} from '@/features/captions/Captions';
+import {Credits} from '@/features/credits/Credits';
+import {Photo} from '@/features/photo/Photo';
+import {Live} from '@/features/weather/Live';
+import {Options} from '@/features/options/Options';
 import {Cards} from '@/stops/Cards';
 import {Nav} from '@/ui/Nav';
 import {Rail} from '@/ui/Rail';
+import {noCity} from './noCity';
 import {createScroll} from './scroll';
 
 export default function App() {
@@ -13,11 +20,15 @@ export default function App() {
     const scroll = createScroll([...document.querySelectorAll<HTMLElement>('.stop')]);
     let stopScene = () => {},
       gone = false;
-    if (document.documentElement.classList.contains('gl')) {
-      import('@/app/startScene').then(({startScene}) => {
-        if (!gone && canvas.current) stopScene = startScene(canvas.current, scroll);
-      });
-    }
+    const {classList} = document.documentElement;
+    if (classList.contains('gl')) {
+      import('@/app/startScene').then(
+        ({startScene}) => {
+          if (!gone && canvas.current) stopScene = startScene(canvas.current, scroll);
+        },
+        () => !gone && noCity(),
+      );
+    } else if (!classList.contains('plain')) noCity();
     return () => {
       gone = true;
       stopScene();
@@ -35,7 +46,13 @@ export default function App() {
       <Cards />
       <Rail />
       <Captions />
+      <Balloons />
       <CoverMaker />
+      <Issues />
+      <Credits />
+      <Photo />
+      <Live />
+      <Options />
       <div id="load" aria-hidden="true" />
       <div id="name" aria-hidden="true">
         <b>Amegh T S</b>

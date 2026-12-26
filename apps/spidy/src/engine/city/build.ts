@@ -1,3 +1,5 @@
+import {drive, spaceOut} from '@/engine/city/following';
+import {makeDelta} from '@/engine/core/show';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {bridge} from '@/engine/city/bridge';
@@ -5,9 +7,10 @@ import {AVE, BLOCK, GY, INLET, type Lot, SHORE_X, Z0} from '@/engine/city/layout
 import {groundMat, wallMat} from '@/engine/city/surfaces';
 import type {StopPlace} from '@/engine/core/types';
 import {canvasTex} from '@/engine/lib/canvas';
-import {flat, inkMat, toon} from '@/engine/lib/materials';
+import {flat, foliage, inkMat, toon} from '@/engine/lib/materials';
+import {FINE, still} from '@/engine/lib/merge';
 import {rnd} from '@/engine/lib/random';
-import {ink, mesh} from '@/engine/lib/shapes';
+import {mesh} from '@/engine/lib/shapes';
 import {U} from '@/engine/sky/uniforms';
 
 const paintGeo = (g: THREE.BufferGeometry, c: number) => {
@@ -26,6 +29,8 @@ const cy = (a: number, b: number, h: number, x: number, y: number, z: number, c:
   paintGeo(new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z), c);
 
 export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobile: boolean) {
+  /* what is here already is not ours to hold still */
+  const before = scene.children.length;
   const boxes: number[][] = [],
     tanks: number[][] = [],
     acs: number[][] = [],
@@ -42,6 +47,11 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     type: number,
     g: number,
   ) => boxes.push([x, z, w, d, y0, y1, seed, type, g]);
+  /* where he runs along a wall it is bare */
+  const runAlong = (l: Lot, y: number) =>
+    places.some(
+      ({position: [, , z], wallRun: w}) => w && l.side === -w.side && l.z < z && l.z > z - 48 && Math.abs(y - w.y) < 8,
+    );
   for (const l of lots) {
     const seed = rnd(),
       r = rnd();
@@ -76,7 +86,7 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     const top = l.steps ? l.steps[0] : H;
     if (l.front && type === 0) {
       for (let y = 5.6; y < Math.min(top - 3, 48); y += 3.1)
-        escapes.push([-l.side, l.x - (l.side * l.w) / 2, y, l.z + (seed - 0.5) * 5]);
+        if (!runAlong(l, y)) escapes.push([-l.side, l.x - (l.side * l.w) / 2, y, l.z + (seed - 0.5) * 5]);
     } else if (l.front && rnd() < 0.45 && top > 16) signs.push([l, rnd(8, Math.min(top - 6, 24))]);
   }
   const M = new THREE.Matrix4(),
@@ -173,21 +183,22 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
       g.fillText(t, 0, 6, H - 50);
     }),
   );
-  signs.forEach(([l, y], i) => {
-    const m = ink(
-      mesh(
-        new THREE.BoxGeometry(2, 8, 0.4),
-        flat(0xffffff, {map: texs[i % 6]}),
-        l.x - l.side * (l.w / 2 + 1.15),
-        y + 4,
-        l.z + 3,
-        scene,
-      ),
-      1.2,
-    );
-    m.name = 'sign';
+  /* one drawing call for each name, and one for all their outlines. In a group of their own: the loose copies in
+     the scene are what stands on roofs and pavements */
+  const boards = new THREE.Group();
+  scene.add(boards);
+  const board = new THREE.BoxGeometry(2, 8, 0.4),
+    hung = (list: [Lot, number][], mat: THREE.Material) => {
+      const m = inst(board, mat, list, ([l, y]) => M.makeTranslation(l.x - l.side * (l.w / 2 + 1.15), y + 4, l.z + 3));
+      m.name = 'sign';
+      boards.add(m);
+      return m;
+    };
+  texs.forEach((map, i) => {
+    const list = signs.filter((_, n) => n % texs.length === i);
+    if (list.length) hung(list, flat(0xffffff, {map}));
   });
-
+  if (signs.length) hung(signs, inkMat(1.2)).layers.set(FINE);
   /* ground: avenue side, and the river side with a notch for the harbour */
   const gm = groundMat(),
     slab = (x0: number, x1: number, z0: number, z1: number) =>
@@ -223,11 +234,11 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
       crown(0.85, 0.6, 2.7, 0.3, 0x347a48),
       crown(0.8, -0.5, 2.8, -0.3, 0x55a75c),
     ]),
-    vc,
+    foliage(toon(0xffffff, {vertexColors: true})),
     trees,
     ([s, z]) => M.compose(P.set(s * 11.6, GY, z), Q.setFromAxisAngle(up, z), S.setScalar(1)),
     1,
-  );
+  ).name = 'street-trees';
   /* traffic */
   const car = (c: number) =>
     mergeGeometries([
@@ -251,8 +262,18 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     [0x8f98ab, mobile ? 8 : 18],
     [0xb23a2c, mobile ? 6 : 14],
   ].map(([c, n]) => {
-    const cars = Array.from({length: n}, () => ({lane: (rnd() * 4) | 0, z: rnd(-900, 100), v: rnd(6, 9)}));
-    return {cars, m: inst(car(c), vc, cars, () => M.identity(), 0.9)};
+    const cars = Array.from({length: n}, () => {
+      const lane = (rnd() * 4) | 0,
+        z = rnd(-900, 100),
+        /* each a little quicker or slower than its lane, so queues form */
+        cruise = 6.2 + lane * 0.7 + (rnd(6, 9) - 7.5) * 0.6,
+        /* lanes 0 and 1 drive toward +z */
+        s = ((((lane < 2 ? 1 : -1) * (z + 900)) % 1000) + 1000) % 1000;
+      return {lane, s, v: cruise, cruise, long: 4.2};
+    });
+    const m = inst(car(c), vc, cars, () => M.identity(), 0.9);
+    m.name = 'traffic';
+    return {cars, m};
   });
   /* after dark: light thrown ahead and red light behind */
   const beamTex = canvasTex(64, 256, (g, W) => {
@@ -293,15 +314,19 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     return o;
   });
   const LX = [-7, -2.8, 2.8, 7];
+  const lanes = LX.map((_, l) => fleets.flatMap(f => f.cars.filter(c => c.lane === l)));
+  lanes.forEach(lane => spaceOut(lane, 1000));
+  const since = makeDelta();
   const traffic = (t: number) => {
+    const dt = since(t);
+    for (const lane of lanes) drive(lane, 1000, dt);
     const dark = U.uNight.value;
     beams.opacity = Math.max(0, dark - 0.35) * 0.8;
     glare.forEach(o => (o.visible = dark > 0.36));
     fleets.forEach(({cars, m}) => {
       cars.forEach((c, i) => {
         const d = c.lane < 2 ? 1 : -1,
-          sp = 6.2 + c.lane * 0.7,
-          z = ((((c.z + d * sp * t + 900) % 1000) + 1000) % 1000) - 900;
+          z = ((((d * c.s) % 1000) + 1000) % 1000) - 900;
         M.compose(P.set(LX[c.lane], GY, z), Q.setFromAxisAngle(up, d > 0 ? 0 : Math.PI), S.set(1, 1, 1));
         m.setMatrixAt(i, M);
       });
@@ -311,5 +336,7 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
   traffic(0);
 
   bridge(scene);
+  /* cars move as copies inside their meshes, so the meshes themselves stay put too */
+  scene.children.slice(before).forEach(still);
   return {traffic, boxes};
 }

@@ -59,6 +59,47 @@ a {
   text-align: center;
   text-transform: uppercase;
 }
+.mast.eared {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 18px;
+  font-size: clamp(46px, 9.6vw, 104px);
+}
+.ear {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 112px;
+  padding: 4px 10px 3px;
+  border: 3px double;
+  font: 700 15px/1.15 var(--head);
+  text-transform: none;
+}
+.ear b {
+  text-transform: uppercase;
+}
+.ear span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 36px/1.1 var(--fx);
+}
+.ear svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ear i {
+  font-style: normal;
+}
+.ear a {
+  font: 400 10px/1.6 var(--body);
+}
 .front {
   display: grid;
   grid-template-columns: 1fr 290px;
@@ -157,6 +198,15 @@ dl div {
 dt {
   font: 700 17px/1.4 var(--head);
 }
+.press ul {
+  margin: 4px 0;
+  list-style: none;
+}
+.press li {
+  padding: 4px 0;
+  border-top: 1px solid rgba(23, 19, 31, 0.3);
+  overflow-wrap: anywhere;
+}
 footer {
   margin-top: 16px;
   padding-top: 10px;
@@ -169,6 +219,25 @@ footer {
   }
   .strip span:last-child {
     display: none;
+  }
+  .mast.eared {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .ear {
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    border-width: 3px 0 0;
+    padding-top: 6px;
+  }
+  .ear span {
+    font-size: 22px;
+  }
+  .ear svg {
+    width: 20px;
+    height: 20px;
   }
   .front,
   .columns {
@@ -199,7 +268,8 @@ footer {
     font-size: 9.6pt;
     line-height: 1.32;
   }
-  .tools {
+  .tools,
+  .press {
     display: none;
   }
   .paper {
@@ -211,6 +281,28 @@ footer {
     margin: 3px 0 9px;
     border-width: 2px;
     font-size: 50pt;
+  }
+  .mast.eared {
+    grid-template-columns: 1fr auto;
+    gap: 4mm;
+    font-size: 46pt;
+  }
+  .ear {
+    flex-direction: column;
+    min-width: 24mm;
+    padding: 1px 2mm;
+    border-width: 2px;
+    font-size: 8pt;
+  }
+  .ear span {
+    font-size: 16pt;
+  }
+  .ear svg {
+    width: 14pt;
+    height: 14pt;
+  }
+  .ear a {
+    font-size: 6pt;
   }
   .front {
     grid-template-columns: 1fr 39mm;

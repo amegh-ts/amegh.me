@@ -1,4 +1,5 @@
 /* what one of them says, in a balloon whose tail finds his mouth even while he is being turned */
+import {breakWord} from './fit';
 import {FACE, INK, sheet, type G} from './sheet';
 
 export interface Balloon {
@@ -11,14 +12,19 @@ export interface Balloon {
   /** where the villain's head is; the hero's moves and comes later */ head?: readonly [number, number, number];
 }
 const SIZE = 50,
-  LEAD = SIZE * 1.06;
+  LEAD = SIZE * 1.06,
+  /** a word wider than this is cut, or its balloon would not fit on the cover */
+  WORD = 520;
 
 /** breaks a line into even rows and says how large a balloon they need */
 export function blow(text: string): Pick<Balloon, 'rows' | 'w' | 'h'> {
   const pen = sheet(1, 1).getContext('2d')!;
   pen.font = `${SIZE}px ${FACE}`;
-  const words = text.toLocaleUpperCase().split(/\s+/),
-    long = (t: string) => pen.measureText(t).width;
+  const long = (t: string) => pen.measureText(t).width,
+    words = text
+      .toLocaleUpperCase()
+      .split(/\s+/)
+      .flatMap(word => breakWord(word, t => long(t) <= WORD));
   /* as many rows as make a round balloon, then the narrowest width that still needs no more: no word left alone */
   const wrap = (most: number) => {
       const rows: string[] = [];

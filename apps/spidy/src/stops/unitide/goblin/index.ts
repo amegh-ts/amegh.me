@@ -1,5 +1,6 @@
 /* the Goblin roars in over the task board, laughs, and throws a pumpkin bomb. The hero catches it on a web,
    whirls it round once and sends it back. The rest is smoke */
+import {GRAVITY} from '@/engine/sky/wind';
 import * as THREE from 'three';
 import {boom, zip} from '@/engine/audio/sound';
 import {makeDelta, makeShow} from '@/engine/core/show';
@@ -17,6 +18,9 @@ import {makePumpkin, makeRider} from '@/engine/villains/rider';
 
 /** seconds: he hovers, winds up, throws; the web leaves the hero's hand, holds the bomb, lets it go; it hits; he is gone */
 const CUE = {hover: 1.55, wind: 2.45, toss: 2.85, shoot: 2.93, hold: 3.12, sling: 3.92, hit: 4.16, gone: 6.1, end: 6.6};
+/** how far above the straight line a thing is, `q` of the way through `time` seconds of free flight */
+const arch = (time: number, q: number) => 0.5 * GRAVITY * time * time * q * (1 - q),
+  /** his juggling, throws a second */ TOSSES = 1.85;
 /** a still of the scene for visitors who want no motion */
 const STILL = 2.2;
 const SIZE = NARROW ? 0.86 : 1.12,
@@ -218,7 +222,9 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
           man.armR.end.localToWorld(held.set(0, -0.1, 0.12));
           group.worldToLocal(held);
           const play = ss(1.85, 1.95, s) * (1 - ss(CUE.wind - 0.05, CUE.wind, s));
-          held.y += 0.12 * SIZE + play * 0.42 * Math.abs(Math.sin((s - 1.9) * Math.PI * 1.85));
+          /* tossed and caught: each throw is the parabola its time in the air allows */
+          const q = ((((s - 1.9) * TOSSES) % 1) + 1) % 1;
+          held.y += 0.12 * SIZE + play * arch(1 / TOSSES, q);
           bomb.position.copy(held);
           thrownAt = false;
         } else {
@@ -230,13 +236,13 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
           if (s < CUE.hold) {
             const f = (s - CUE.toss) / (CUE.hold - CUE.toss);
             bomb.position.lerpVectors(thrown, caught, f);
-            bomb.position.y += 0.35 * Math.sin(Math.PI * f);
+            bomb.position.y += arch(CUE.hold - CUE.toss, f);
           } else if (s < CUE.sling) round((s - CUE.hold) / (CUE.sling - CUE.hold), bomb.position);
           else {
             const f = (s - CUE.sling) / (CUE.hit - CUE.sling);
             struck.copy(HOVER).setY(HOVER.y + 0.9 * SIZE);
             bomb.position.lerpVectors(round(1, slung), struck, f);
-            bomb.position.y += 0.3 * Math.sin(Math.PI * f);
+            bomb.position.y += arch(CUE.hit - CUE.sling, f);
           }
         }
         /* its face looks at the reader until it flies */

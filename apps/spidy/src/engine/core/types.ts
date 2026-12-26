@@ -53,6 +53,8 @@ export interface SceneFrame {
 
 /** what a stop puts into the city. Every part is optional */
 export interface StopScene {
+  /** fetches and builds what would otherwise arrive later, ahead of the first picture */
+  prepare?(): Promise<unknown>;
   /** runs every frame while the stop is in sight */ update?(frame: SceneFrame): void;
   /** runs every frame, wherever he is. `away` is the distance to this stop, in stops */ always?(
     away: number,
@@ -62,6 +64,14 @@ export interface StopScene {
   solids?: Solid[];
   /** what the pointer is on, if anything */ pick?(x: number, y: number, toScreen: ToScreen): number | null;
   hover?(index: number | null): void;
+  /** a click or tap while he is at the stop: on what `pick` found, or null for empty space */
+  press?(index: number | null): void;
+  /** he has just landed on this stop or caught its thread: how fast he was going, in world units per second, and how
+      many seconds of this frame had already gone by since he touched */
+  impact?(velocity: THREE.Vector3, stop: number, late: number): void;
+  /** where his support has given way to, from its resting place, in world units. Asked every frame he is at the stop:
+      write it into `out`, which comes in as zero. His body and feet ride it */
+  support?(out: THREE.Vector3): void;
   /** where a web lands that he shoots while he clings to something here, and what that does */
   target?(ray: THREE.Ray): THREE.Vector3;
   dispose?(): void;
@@ -137,6 +147,9 @@ export interface Trip {
   rate: number;
   dir: number;
   /** seconds since he arrived */ since: number;
+  /** his velocity as he last touched down or caught a thread, in world units per second */ impact?: THREE.Vector3;
+  /** where that was, seen from the spot he comes to rest on */ short?: THREE.Vector3;
+  /** the stop has not been told of it yet */ struck?: boolean;
   /** crouching before the jump, 0 to 1 */ charge: number;
   station: number;
   /** seconds into the entrance, or null once it is over */ intro: number | null;
@@ -174,6 +187,8 @@ export interface Motion {
   introWeight: number;
   /** spider-sense, 0 to 1, and the seconds it still lasts */ sense: number;
   senseFor: number;
+  /** how far the landing holds his body below its resting height */ sink?: number;
+  /** how far his support has given way this frame */ support?: THREE.Vector3;
   target: Pose;
   held: Holds;
   rotation: THREE.Quaternion;

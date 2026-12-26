@@ -1,7 +1,7 @@
 /* moves on top of whatever he is doing: shooting a web where the visitor clicked, and a standing backflip */
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
-import {clamp, deg, smoothstep as ss} from '@/engine/lib/math';
+import {clamp, deg, smoothstep as ss, V} from '@/engine/lib/math';
 import {track} from './motion';
 import {MIRRORED, mix} from './poseBlend';
 import {POSES, type Pose} from './poses';
@@ -13,6 +13,11 @@ const FLIPPING = track([
   [0.86, POSES.drop],
   [1, POSES.touch],
 ]);
+
+/** flip seconds at which his legs start to drive him up, and the share of the flip at which he leaves the floor */
+const PUSH = 0.08,
+  OFF = 0.18,
+  LONG = 0.95;
 
 export function makeMoves({trip: s, motion: m, places, points}: Engine) {
   const blend = {} as Pose,
@@ -60,17 +65,29 @@ export function makeMoves({trip: s, motion: m, places, points}: Engine) {
       s.trick = 0;
       return;
     }
-    s.trick += s.dt / 0.95;
-    const q = clamp((s.trick - 0.18) / 0.82);
-    if (s.trick < 0.18) {
+    const high = places[s.at].flip ?? 7,
+      air = (1 - OFF) * LONG,
+      /* how far up the legs have him when he leaves: they reach the speed the arc starts with */
+      lift = ((high / air) * PUSH) / 2;
+    s.trick += s.dt / LONG;
+    const q = clamp((s.trick - OFF) / (1 - OFF)),
+      x = clamp(((s.trick - OFF) * LONG + PUSH) / PUSH);
+    if (s.trick < OFF) {
+      m.center.y += lift * x * x;
       mix(m.target, m.target, 0, blend);
       mix(blend, POSES.coil, ss(0, 0.16, s.trick), m.target);
     } else {
-      m.center.y += (places[s.at].flip ?? 7) * q * (1 - q);
+      m.center.y += lift * (1 - q) + high * q * (1 - q);
       m.pitch = -Math.PI * 2 * ss(0.06, 0.86, q);
       FLIPPING(q, m.target);
     }
-    if (s.trick >= 1) s.trick = s.since = 0;
+    if (s.trick >= 1) {
+      /* the landing is the same as any other, only small */
+      (s.impact ||= V()).set(0, -(high + lift) / air, 0);
+      s.short?.set(0, 0, 0);
+      s.struck = true;
+      s.trick = s.since = 0;
+    }
   }
   return () => {
     shoot();

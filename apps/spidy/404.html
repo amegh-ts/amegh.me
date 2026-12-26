@@ -8,20 +8,68 @@
     <meta name="theme-color" content="#0d0b1a" />
     <link rel="icon" type="image/svg+xml" href="/spider.svg" />
     <link rel="stylesheet" href="/src/pages/lost/lost.css" />
+    <script type="module" src="/src/pages/lost/main.ts"></script>
   </head>
   <body>
+    <div class="dots" aria-hidden="true"></div>
     <main>
-      <div class="hero" aria-hidden="true">
-        <img src="/src/assets/art/hero-cut.webp" alt="" />
-        <img src="/src/assets/art/hero-cut.webp" alt="" />
-        <img src="/src/assets/art/hero-cut.webp" alt="" />
+      <div class="stage" aria-hidden="true">
+        <div class="panel"><img src="/src/assets/art/city-night.webp" alt="" /></div>
+        <div class="web">
+          <svg viewBox="0 0 400 500" fill="none" focusable="false">
+            <path
+              d="M168 232L61 -80M168 232L235 -91M168 232L348 -44M168 232L267 188M168 232L498 236M168 232L443 415M168 232L357 502M168 232L190 561M168 232L56 542M168 232L-94 432M168 232L-155 300M168 232L-152 152M168 232L-60 -7"
+            />
+            <path
+              d="M156 196Q166 203 176 195M176 195Q179 204 189 200M189 200Q190 213 203 217M203 217Q197 226 206 233M206 233Q196 241 200 253M200 253Q189 253 190 263M190 263Q178 260 171 270M171 270Q164 261 155 268M155 268Q151 256 138 255M138 255Q141 244 131 240M131 240Q138 231 131 223M131 223Q143 217 142 205M142 205Q153 207 156 196M144 162Q164 175 183 160M183 160Q190 178 208 170M208 170Q211 195 236 202M236 202Q225 220 242 233M242 233Q222 249 230 273M230 273Q210 273 210 293M210 293Q187 286 173 306M173 306Q160 289 143 302M143 302Q134 278 109 277M109 277Q116 256 96 247M96 247Q110 231 96 214M96 214Q119 203 117 178M117 178Q138 183 144 162M130 122Q162 143 192 118M192 118Q203 148 231 135M284 234Q253 258 265 296M265 296Q233 296 235 327M235 327Q198 316 176 348M176 348Q155 322 129 341M129 341Q115 304 76 302M76 302Q86 270 55 256M55 256Q78 230 55 204M55 204Q91 187 88 148M88 148Q121 155 130 122M115 77Q160 106 201 71M332 234Q288 269 305 323M305 323Q260 322 262 366M262 366Q210 351 179 396M179 396Q150 359 112 386M112 386Q94 334 38 331M38 331Q52 285 8 266M8 266Q40 230 9 192M9 192Q59 169 55 113M55 113Q101 122 115 77M97 24Q157 63 213 17M213 17Q234 72 288 48M388 235Q329 282 351 354M351 354Q292 353 294 412M294 412Q224 392 183 451M183 451Q144 403 93 439M93 439Q68 368 -7 365M-7 365Q12 304 -47 278M-47 278Q-3 229 -45 179M-45 179Q22 147 16 73M16 73Q79 85 97 24M74 -42Q154 9 227 -52M227 -52Q255 21 326 -11M326 -11Q337 88 433 114M433 114Q390 186 458 236M458 236Q381 298 410 393M410 393Q331 391 334 470M334 470Q242 443 188 521M188 521Q137 457 70 505M70 505Q36 411 -63 408M-63 408Q-38 326 -116 292M-116 292Q-58 228 -113 162M-113 162Q-25 120 -32 22M-32 22Q50 38 74 -42"
+            />
+          </svg>
+          <svg class="thread" viewBox="0 0 40 90" fill="none" focusable="false">
+            <path d="M2 2Q30 30 16 58T24 88" />
+          </svg>
+          <svg class="thread two" viewBox="0 0 40 90" fill="none" focusable="false">
+            <path d="M2 2Q34 22 18 44T30 74" />
+          </svg>
+          <span class="node"><i></i></span>
+          <span class="pulse"></span>
+        </div>
+        <div class="figure">
+          <div class="swing">
+            <i class="ghost one"></i>
+            <i class="ghost two"></i>
+            <img class="me" src="/src/assets/art/hero-cut.webp" alt="" />
+            <i class="layer print"></i>
+            <i class="layer pencil"></i>
+            <i class="layer noir"></i>
+            <i class="layer coat"></i>
+          </div>
+        </div>
+        <b class="word">KRZZT</b>
+        <span class="tag">Not from around here</span>
       </div>
       <div class="note">
         <p class="cap">Error 404</p>
-        <h1>This is a canon event</h1>
-        <p>The page you asked for does not exist in this universe. Nothing you do can change that.</p>
-        <a href="/">Swing back to the city</a>
+        <h1 data-text="This is a canon event">This is a canon event</h1>
+        <p>
+          There is no page at this address in this universe. It was always going to go this way. You are allowed to
+          leave.
+        </p>
+        <dl class="where" hidden>
+          <dt>You asked for</dt>
+          <dd><code id="path" dir="ltr"></code></dd>
+          <dt>Filed under</dt>
+          <dd id="universe"></dd>
+        </dl>
+        <a class="home" href="/">Swing back to the city</a>
+        <nav aria-label="Other ways out">
+          <a href="/#oppam">Work</a>
+          <a href="/#skills">Skills</a>
+          <a href="/#experience">Experience</a>
+          <a href="/#contact">Contact</a>
+          <a href="/bugle">Résumé</a>
+        </nav>
       </div>
     </main>
+    <button class="hold" type="button" aria-pressed="false" hidden>Hold still</button>
   </body>
 </html>

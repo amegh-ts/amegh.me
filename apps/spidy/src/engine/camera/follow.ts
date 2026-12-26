@@ -3,11 +3,21 @@ import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
+import {AVE} from '@/engine/city/layout';
 import {HIP} from '@/engine/flight/leg';
 import {clamp, deg, lerpAngle, rad, smoothstep as ss, V} from '@/engine/lib/math';
 import {TALL} from './framing';
+import {makeKeep} from './keep';
+import {tilt} from './tilt';
 
 const angles = (v: THREE.Vector3) => [Math.atan2(v.x, v.z), Math.asin(clamp(v.y / v.length(), -1, 1)), v.length()];
+
+/** how far in from the building line the camera is held, and over what distance it eases into that */
+const CLEAR = 1.4,
+  SOFT = 1.5;
+/** `v`, bent smoothly so that it never passes `most` */
+const under = (v: number, most: number) =>
+  v <= most - SOFT ? v : v >= most + SOFT ? most : v - (v - most + SOFT) ** 2 / (4 * SOFT);
 
 export function makeFollow(e: Engine) {
   const {trip: s, motion: m, view, camera, places, legs} = e;
@@ -19,6 +29,7 @@ export function makeFollow(e: Engine) {
     close = V(),
     track = V(),
     aim = V();
+  const keep = makeKeep(e);
   let zoom = 8;
   const middle = (i: number) => places[i].middle ?? TALL * 0.5;
 
@@ -83,12 +94,17 @@ export function makeFollow(e: Engine) {
       if (l.wall) look.x += l.wall.side * 1.1 * hug * air;
     }
     if (s.snap) focus.copy(look);
-    else focus.lerp(look, 1 - Math.exp(-dt * (air > 0 ? 12 + 16 * hug : 9)));
+    else focus.lerp(look, 1 - Math.exp(-dt * (9 + (3 + 16 * hug) * Math.min(1, air * 4))));
     /* in a deep dive or a high throw he stays inside the frame */
     if (at === null && air > 0) {
       const room = distance * 0.3;
       focus.y += (clamp(focus.y, center.y - room, center.y + room) - focus.y) * air;
     }
+    /* a tilted phone peeks round him while he is at rest; flights have their own camera */
+    const lean = tilt(dt),
+      still = reduced ? 0 : (1 - air) * (1 - m.introWeight);
+    azimuth += lean.yaw * still;
+    elevation += lean.pitch * still;
     way.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
     camera.position.copy(focus).addScaledVector(way, distance);
     if (!reduced && !narrow && m.introWeight === 0) {
@@ -97,6 +113,13 @@ export function makeFollow(e: Engine) {
       camera.position.y += s.pointer.sy * 0.3;
     }
     camera.position.y = Math.max(camera.position.y, 2);
+    /* over the avenue the camera stays between its two rows of buildings */
+    const over = air * (1 - ss(AVE - 1.5, AVE + 0.5, Math.abs(center.x)));
+    if (over > 0) {
+      const x = camera.position.x,
+        held = Math.sign(x) * under(Math.abs(x), Math.max(AVE - CLEAR, Math.abs(center.x) + 0.2));
+      camera.position.x += (held - x) * over;
+    }
     camera.up.set(0, 1, 0);
     camera.lookAt(focus);
     const hit = (m.hit = !reduced && at !== null && !hangs(places[at]) && since < 0.6 ? Math.exp(-since * 9) : 0);
@@ -112,6 +135,7 @@ export function makeFollow(e: Engine) {
       y = between(shots[near].y, shots[far].y) * free;
     camera.setViewOffset(width, height, (-x * width) / 2, (y * height) / 2, width, height);
     camera.updateMatrixWorld();
+    keep();
   }
   return {update, focus};
 }

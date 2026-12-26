@@ -27,7 +27,8 @@ a {
   box-shadow: 0 0 0 6px var(--ink);
 }
 .skip {
-  position: absolute;
+  /* fixed: focusing it must not scroll the page to the top */
+  position: fixed;
   left: -999px;
   top: 0;
   z-index: 30;

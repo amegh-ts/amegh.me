@@ -6,6 +6,8 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.info.autoReset = false;
+  /* asking the card for each program's log stalls the first frame by a few hundred milliseconds */
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const scene = new THREE.Scene(),
     fog = new THREE.FogExp2(0x6fa3e8, 0.0046),
     camera = new THREE.PerspectiveCamera(40, 1, 0.3, 1500),

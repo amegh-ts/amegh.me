@@ -1,7 +1,11 @@
 import type {Leg} from '@/engine/flight/leg';
 import * as THREE from 'three';
+import {reduced} from '@/app/store';
+import {U} from '@/engine/sky/uniforms';
+import {hung, wind} from '@/engine/sky/wind';
 import {AVE, LOT, type Lot} from '@/engine/city/layout';
 import {toon} from '@/engine/lib/materials';
+import {still} from '@/engine/lib/merge';
 import {ink, mesh} from '@/engine/lib/shapes';
 
 /* a flagpole off a facade, or a dock crane where there is no wall, so every thread has an anchor */
@@ -22,10 +26,13 @@ export function anchorArm(scene: THREE.Scene, leg: Leg, n: number, lots: Lot[], 
   ink(mesh(new THREE.SphereGeometry(0.32, 12, 8), toon(0xffcf5a), a.x, a.y + 0.1, a.z, g), 1);
   ink(mesh(new THREE.BoxGeometry(0.5, 1.6, 1.6), toon(0x4a4050), X - s * 0.2, a.y, a.z, g), 1);
   const w = Math.min(3.2, len * 0.45),
-    f = ink(
-      mesh(new THREE.BoxGeometry(w, 4.6, 0.07), toon(n ? 0x1f6f6a : 0xc8452a), X - s * (w / 2 + 1), a.y - 2.5, a.z, g),
-      1,
-    );
+    /* measured from the pole it hangs on, so it swings from there */
+    cloth = new THREE.BoxGeometry(w, 4.6, 0.07).translate(0, -2.3, 0),
+    f = ink(mesh(cloth, toon(n ? 0x1f6f6a : 0xc8452a), X - s * (w / 2 + 1), a.y - 0.2, a.z, g), 1);
   f.name = 'flag';
+  f.userData.moves = true;
+  /* the wind holds it over and it swings as its drop says; only while it is drawn */
+  if (!reduced) f.onBeforeRender = () => (f.rotation.x = -hung(2.3, U.uTime.value, a.z, wind.z, 0.22, 0.09));
+  still(g);
   return g;
 }

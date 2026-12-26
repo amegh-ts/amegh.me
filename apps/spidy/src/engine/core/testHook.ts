@@ -19,6 +19,7 @@ export function installTestHook(engine: Engine, {frame, start, stop, renderer}: 
     stop,
     hero,
     camera,
+    pokes: engine.pokes,
     legs,
     /** into a flight: `part` 0 to 1 of the way, `dir` -1 flies back */
     leg(i: number, part = 0, dir = 1) {

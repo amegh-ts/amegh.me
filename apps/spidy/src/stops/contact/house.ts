@@ -3,6 +3,7 @@ import type {SceneFrame} from '@/engine/core/types';
 import {canvasTex, glow} from '@/engine/lib/canvas';
 import {flat, toon} from '@/engine/lib/materials';
 import {ink, mesh} from '@/engine/lib/shapes';
+import {hung, windIn} from '@/engine/sky/wind';
 
 /* Home at the end of the avenue: a small Kerala house with a tiled roof, on the last rooftop. */
 
@@ -171,6 +172,7 @@ export function house(stop: THREE.Object3D) {
 
   /* lamp by the door */
   const lamp = new THREE.Group();
+  lamp.name = 'door-lamp';
   lamp.position.set(2.05, WALL - 0.1, F + 0.32);
   home.add(lamp);
   mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.5, 4), flat(0x1b1820), 0, -0.25, 0, lamp);
@@ -180,7 +182,10 @@ export function house(stop: THREE.Object3D) {
 
   return ({time: t, calm}: SceneFrame) => {
     const s = calm ? 0 : 1;
-    lamp.rotation.z = s * Math.sin(t * 1.3) * 0.07;
+    /* 0.7 from the hook to the lantern */
+    const way = windIn(TURN);
+    lamp.rotation.z = s * hung(0.7, t, 0, way.x, 0.12, 0.1);
+    lamp.rotation.x = -s * hung(0.7, t, 1.7, way.z, 0.12, 0.04);
     shine.material.opacity = 0.55 + s * Math.sin(t * 7) * Math.sin(t * 2.3) * 0.06;
   };
 }

@@ -5,13 +5,30 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './styles/index.css';
 import {createRoot} from 'react-dom/client';
 import App from '@/app/App';
+import {smallHero} from '@/app/smallHero';
+import {preloadHero} from '@/engine/lib/heroFiles';
+import {wantsPlain} from '@/app/prefs';
 import {reduced} from '@/app/store';
 import {arrive} from '@/features/arrival';
 
-/* without WebGL the page is a plain, readable list of cards */
-const webgl = !!document.createElement('canvas').getContext('webgl2');
-document.documentElement.classList.toggle('gl', webgl);
-document.documentElement.classList.toggle('anim', webgl && !reduced);
+/* without WebGL, or when the visitor asked for it, the page is a plain, readable list of cards. Decided before
+   anything 3D is asked for */
+const plain = wantsPlain(),
+  webgl = !plain && !!document.createElement('canvas').getContext('webgl2'),
+  {classList} = document.documentElement;
+classList.toggle('gl', webgl);
+classList.toggle('anim', webgl && !reduced);
+classList.toggle('plain', plain);
+classList.toggle('calm', reduced);
+
+/* the city's code and the hero's files set off together, before the page is even drawn */
+if (webgl) {
+  preloadHero(smallHero());
+  import('@/app/startScene').catch(() => {});
+}
+
+/* development only: the build drops the whole feature */
+if (import.meta.env.DEV) void import('@/features/dev').then(m => m.mountDevTools());
 
 arrive();
 createRoot(document.getElementById('root')!).render(<App />);

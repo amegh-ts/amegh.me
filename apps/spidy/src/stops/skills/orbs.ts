@@ -1,13 +1,23 @@
 import * as THREE from 'three';
-import type {SceneFrame} from '@/engine/core/types';
+import type {Holds, Performer, SceneFrame} from '@/engine/core/types';
+import {toward} from '@/app/ease';
 import {store} from '@/app/store';
+import {inProjects, usedIn} from '@/content/usage';
 import {glow} from '@/engine/lib/canvas';
 import {flat, toon} from '@/engine/lib/materials';
-import {V} from '@/engine/lib/math';
-import {NARROW, label} from '@/engine/lib/props';
+import {deg, V} from '@/engine/lib/math';
+import {joined, place, still, type Part} from '@/engine/lib/merge';
+import {label} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
-import {im, ink, mesh} from '@/engine/lib/shapes';
-import {HUB, makeWeb, onWeb, TALL, WIDE} from './web';
+import {ink, mesh} from '@/engine/lib/shapes';
+import {skill} from './choice';
+import {HUB, makeWeb, onWeb, reach, TALL, WIDE} from './web';
+
+/** a part of the silk, turned, sized and put where it belongs, ready to be joined with the rest */
+function set(geo: THREE.BufferGeometry, at: THREE.Vector3, size = V(1, 1, 1), turn = new THREE.Quaternion()) {
+  return geo.clone().applyMatrix4(new THREE.Matrix4().compose(at, turn, size));
+}
+const turned = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 
 /** name, colour, and the spoke of the web it is stuck to, in degrees clockwise from the top */
 const LIST: [string, number, number][] = [
@@ -19,33 +29,42 @@ const LIST: [string, number, number][] = [
   ['PAYMENTS', 0xff5c52, 108],
   ['QUALITY', 0x8c1420, 145],
 ];
+/** on the narrowest phones these two would sit under the weather chip and the round buttons */
+const NARROWEST: Partial<Record<string, number>> = {MOBILE: -58, DATA: 13};
 const R = 0.34;
+
+/** a phone's layout, the same line the camera draws */
+const isNarrow = () => innerWidth <= 820;
+const nameWidth = () => (!isNarrow() ? 1.15 : Math.min(innerWidth, innerHeight * 0.6) < 350 ? 1.45 : 1.25);
 
 /** powers as charged orbs, caught in a great web: each one glued on with silk and wrapped in a few threads */
 export function orbs(g: THREE.Group) {
   const web = makeWeb(g),
     rnd = makeRandom(5),
-    silk = flat(0xfffaf2, {side: THREE.DoubleSide}),
     gob = new THREE.IcosahedronGeometry(1, 2),
     wrap = new THREE.TorusGeometry(R * 1.015, 0.011, 5, 40);
-  const items = LIST.map(([name, c, spoke]) => {
+  const ring = new THREE.TorusGeometry(R * 1.34, 0.035, 8, 56),
+    gold = flat(0xffd23e);
+  const items = LIST.map(([name, c, spoke], index) => {
+    /* its own silk, so that it can be turned down with the orb */
+    const silk = flat(0xfffaf2, {side: THREE.DoubleSide});
     const o = new THREE.Group(),
-      at = onWeb(spoke, 1);
+      /** its place on the web as spun, and where that is in the window as it is now */
+      home = onWeb(spoke, 1),
+      at = home.clone();
     g.add(o);
-    ink(
-      mesh(
-        new THREE.SphereGeometry(R, 24, 16),
-        toon(c, {emissive: c, emissiveIntensity: 0.3, rim: 0.9, rimColor: 0xffffff}),
-        0,
-        0,
-        0,
-        o,
-      ),
-      1.6,
-    );
-    glow(c, 1.5, 0.4, o);
+    const skin = toon(c, {emissive: c, emissiveIntensity: 0.3, rim: 0.9, rimColor: 0xffffff});
+    still(ink(mesh(new THREE.SphereGeometry(R, 24, 16), skin, 0, 0, 0, o), 1.6));
+    const halo = glow(c, 1.5, 0.4, o),
+      crown = mesh(ring, gold, 0, 0, 0.02, o),
+      tag = label(inProjects(usedIn[index].length).toUpperCase(), 0.9, '#ffd23e');
+    ink(crown, 1.2);
+    tag.rotation.z = 0.05;
+    crown.visible = tag.visible = false;
     /* splayed fingers of silk hold it to the web behind it */
-    const arms = 11;
+    const arms = 11,
+      /* none of the silk moves on its orb: it is joined into one shape */
+      spun: Part[] = [];
     for (let i = 0; i < arms; i++) {
       const a = (i / arms) * Math.PI * 2 + rnd(-0.12, 0.12),
         long = R + rnd(0.12, 0.25),
@@ -55,13 +74,18 @@ export function orbs(g: THREE.Group) {
       s.quadraticCurveTo(R * 1.12, -w * 0.3, long, -0.008);
       s.lineTo(long, 0.008);
       s.quadraticCurveTo(R * 1.12, w * 0.3, R * 0.72, w);
-      mesh(new THREE.ShapeGeometry(s, 5), silk, 0, 0, -0.13, o).rotation.z = a;
-      mesh(gob, silk, Math.cos(a) * long, Math.sin(a) * long, -0.13, o).scale.set(0.022, 0.022, 0.012);
+      spun.push(
+        {geo: set(new THREE.ShapeGeometry(s, 5), V(0, 0, -0.13), undefined, turned(0, 0, a))},
+        {geo: set(gob, V(Math.cos(a) * long, Math.sin(a) * long, -0.13), V(0.022, 0.022, 0.012))},
+      );
     }
     /* a few turns of thread across it, crossing off the middle */
-    for (let i = 0; i < 4; i++)
-      mesh(wrap, silk, 0, 0, 0, o).rotation.set(rnd(-0.5, 0.5), Math.PI / 2 + rnd(-0.75, 0.75), i * 0.8 + rnd(0.4));
-    const wide = NARROW ? (Math.min(innerWidth, innerHeight * 0.6) < 350 ? 1.45 : 1.25) : 1.15,
+    for (let i = 0; i < 4; i++) {
+      const turn = turned(rnd(-0.5, 0.5), Math.PI / 2 + rnd(-0.75, 0.75), i * 0.8 + rnd(0.4));
+      spun.push({geo: set(wrap, V(), undefined, turn)});
+    }
+    still(place(o, joined(spun), silk));
+    const wide = nameWidth(),
       plate = new THREE.Group(),
       l = label(name, wide);
     plate.position.set(0, -0.6, 0.12);
@@ -69,19 +93,113 @@ export function orbs(g: THREE.Group) {
     plate.add(l);
     o.add(plate);
     /* the name is stuck on too: a gob of web on each upper corner, with a thread up to the orb */
+    const stuck: Part[] = [];
     for (const s of [-1, 1]) {
       const x = s * (wide / 2 - 0.07),
         y = wide * 0.15 - 0.03;
-      im(gob, silk, x, y, 0.02, plate, 0.6).scale.set(0.062, 0.05, 0.03);
-      mesh(gob, silk, x + s * 0.05, y - 0.05, 0.02, plate).scale.set(0.03, 0.04, 0.02);
+      stuck.push(
+        {geo: set(gob, V(x, y, 0.02), V(0.062, 0.05, 0.03)), ink: 0.6},
+        {geo: set(gob, V(x + s * 0.05, y - 0.05, 0.02), V(0.03, 0.04, 0.02))},
+      );
       const from = V(x, y, 0.01),
         to = V(s * R * 0.75, 0.6 - R * 0.62, -0.1),
-        line = mesh(new THREE.CylinderGeometry(0.009, 0.014, from.distanceTo(to), 5), silk, 0, 0, 0, plate);
-      line.position.lerpVectors(from, to, 0.5);
-      line.quaternion.setFromUnitVectors(V(0, 1, 0), to.sub(from).normalize());
+        line = new THREE.CylinderGeometry(0.009, 0.014, from.distanceTo(to), 5),
+        middle = from.clone().lerp(to, 0.5),
+        along = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), to.sub(from).normalize());
+      stuck.push({geo: set(line, middle, undefined, along)});
     }
-    return {o, at, wide};
+    still(place(plate, joined(stuck), silk));
+    tag.position.set(0.08, -0.6 - wide * 0.15 - 0.11, 0.16);
+    o.add(tag);
+    return {
+      o,
+      home,
+      at,
+      wide,
+      /** the width its name was drawn for, and what holds the name */ built: wide,
+      board: plate,
+      skin,
+      silk,
+      halo,
+      crown,
+      tag,
+      plate: l.material as THREE.MeshBasicMaterial,
+      base: skin.color.clone(),
+      /** 0 to 1: how far it has come forward, and how far it is turned down */ up: 0,
+      dim: 0,
+    };
   });
+  const white = new THREE.Color(0xfffaf2),
+    reachFor = V(),
+    /** his two arms toward the chosen orb */ arm = {L: 0, R: 0},
+    look = {turn: 0, lift: 0, w: 0};
+  let held = 0,
+    free = false,
+    last = 0;
+  /* he points at the chosen orb and looks along his arm; his other hand keeps its grip */
+  const performer: Performer = {
+    get active() {
+      return arm.L > 0.01 || arm.R > 0.01 || look.w > 0.01;
+    },
+    step(dt, now) {
+      free = now;
+      const {chosen} = skill.get(),
+        side = chosen === null ? null : items[chosen].at.x > 0 ? 'L' : 'R',
+        ease = 1 - Math.exp(-dt * 7);
+      if (chosen !== null) {
+        const {x, y} = items[chosen].at;
+        items[chosen].o.getWorldPosition(reachFor);
+        look.turn = x > 0 ? 30 : -30;
+        look.lift = -deg(Math.atan2(y, Math.abs(x))) * 0.35;
+      }
+      for (const k of ['L', 'R'] as const) arm[k] += ((free && side === k ? 1 : 0) - arm[k]) * ease;
+      look.w += ((chosen !== null ? 1 : 0) - look.w) * ease;
+    },
+    ready: () => skill.get().chosen === null,
+    pose(out) {
+      out.hd[1] += look.turn * look.w;
+      out.hd[0] += look.lift * look.w;
+      out.ch[1] += look.turn * 0.35 * look.w;
+      return 0;
+    },
+    hold(hands: Holds) {
+      for (const k of ['L', 'R'] as const) {
+        if (arm[k] <= 0.01) continue;
+        const h = hands[k];
+        h.w = Math.max(h.w, arm[k]);
+        h.to = reachFor;
+        h.real = true;
+        h.sign = arm[k];
+        h.reach = 0.6;
+      }
+    },
+    squint: () => -0.45 * look.w,
+  };
+  /* the web was spun for the window the page opened in. When that changes (a narrowed window, a turned phone) it is
+     stretched to the new shape, and the orbs and their names go with it */
+  const stretch = {x: 1, y: 1};
+  let shape = '',
+    narrow = isNarrow();
+  function fit() {
+    const now = `${innerWidth}x${innerHeight}`;
+    if (now === shape) return;
+    shape = now;
+    narrow = isNarrow();
+    const to = reach(narrow);
+    stretch.x = to.x / WIDE;
+    /* on the narrowest phones a little lower too, clear of the weather chip and the round buttons */
+    stretch.y = (innerWidth <= 420 ? 2.05 : to.y) / TALL;
+    web.group.scale.set(stretch.x, stretch.y, 1);
+    const wide = nameWidth();
+    for (const [i, it] of items.entries()) {
+      it.home.copy(onWeb((innerWidth <= 360 && NARROWEST[LIST[i][0]]) || LIST[i][2], 1));
+      it.at.set(it.home.x * stretch.x, it.home.y * stretch.y, 0);
+      it.wide = wide;
+      it.board.scale.setScalar(wide / it.built);
+      it.tag.position.y = -0.6 - wide * 0.15 - 0.11;
+    }
+  }
+  fit();
   const spot = V(),
     /** his own web on its way to the big one: where it lands and when */ shot = {
       x: 0,
@@ -118,14 +236,25 @@ export function orbs(g: THREE.Group) {
       const from = g.worldToLocal(ray.origin.clone()).sub(HUB),
         way = ray.direction.clone().transformDirection(g.matrixWorld.clone().invert());
       from.addScaledVector(way, -from.z / way.z).setZ(0);
-      const out = Math.max(0.01, Math.hypot(from.x / WIDE, from.y / TALL));
+      const out = Math.max(0.01, Math.hypot(from.x / (WIDE * stretch.x), from.y / (TALL * stretch.y)));
       from.multiplyScalar(Math.min(1.5, Math.max(0.62, out)) / out);
-      Object.assign(shot, {x: from.x, y: from.y, fired: true});
+      Object.assign(shot, {x: from.x / stretch.x, y: from.y / stretch.y, fired: true});
       return g.localToWorld(from.add(HUB));
     },
     dispose: web.dispose,
+    performer,
+    /** 0 to 1: how far one orb has the floor */
+    calmed: () => held,
     update: ({time: t, calm, near}: SceneFrame) => {
-      const {power} = store.get();
+      const {chosen} = skill.get(),
+        power = chosen ?? store.get().power,
+        dt = Math.min(0.1, Math.max(0, t - last)),
+        ease = calm || !t ? 0.18 : toward(dt, 9),
+        grow = calm || !t ? 0.2 : toward(dt, 13.4);
+      last = t;
+      fit();
+      held += ((chosen === null ? 0 : 1) - held) * ease;
+      web.light(chosen === null ? null : items[chosen].home, held);
       /* the web shivers where he grabs it, and where the visitor points */
       if (near && !here) lands = t + 0.4;
       if (shot.fired) Object.assign(shot, {at: t + 0.32, fired: false});
@@ -136,17 +265,35 @@ export function orbs(g: THREE.Group) {
       if (near && t > lands) {
         web.pluck(0, 0);
         lands = Infinity;
-      } else if (power !== before && power !== null) web.pluck(items[power].at.x, items[power].at.y);
+      } else if (power !== before && power !== null) web.pluck(items[power].home.x, items[power].home.y);
       here = near;
       before = power;
       web.update(t, calm);
-      items.forEach(({o, at}, i) => {
-        const k = o.scale.x + ((power === i ? 1.2 : 1) - o.scale.x) * 0.2,
+      items.forEach((it, i) => {
+        const {o, at} = it,
+          pointed = store.get().power === i,
+          want = chosen === i ? (narrow ? 1.16 : 1.3) : pointed ? 1.18 : chosen === null ? 1 : 0.86,
+          k = o.scale.x + (want - o.scale.x) * grow,
           tilt = calm ? 0 : 0.03 * Math.sin(t * 0.9 + i * 1.7);
+        it.up += ((chosen === i ? 1 : 0) - it.up) * ease;
+        it.dim += ((chosen !== null && chosen !== i && !pointed ? 1 : 0) - it.dim) * ease;
         o.position.copy(HUB).add(at);
-        o.position.z += (calm ? 0 : web.sway(at.x, at.y)) + 0.16 + (k - 1) * 1.6;
+        /* a little inward as it grows, so the outermost ones stay on the screen */
+        o.position.x -= at.x * 0.1 * it.up;
+        o.position.z +=
+          (calm ? 0 : web.sway(it.home.x, it.home.y)) + 0.16 + Math.max(0, k - 1) * 0.6 + it.up * (narrow ? 0.2 : 0.45);
         o.rotation.set(tilt, tilt * 1.4, 0);
         o.scale.setScalar(k);
+        it.skin.color.copy(it.base).multiplyScalar(1 - 0.68 * it.dim);
+        it.skin.emissiveIntensity = 0.3 - 0.26 * it.dim + 0.25 * it.up;
+        it.silk.color.copy(white).multiplyScalar(1 - 0.62 * it.dim);
+        it.plate.color.setScalar(1 - 0.55 * it.dim);
+        it.halo.material.opacity = 0.4 * (1 - it.dim) + 0.55 * it.up;
+        it.halo.scale.setScalar(1.5 + (narrow ? 0.6 : 1.3) * it.up);
+        it.halo.material.color.set(LIST[i][1]).lerp(gold.color, it.up);
+        it.crown.visible = it.up > 0.02;
+        it.crown.scale.setScalar(1.35 - 0.35 * it.up);
+        it.tag.visible = it.up > 0.5;
       });
     },
   };

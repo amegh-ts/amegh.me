@@ -166,7 +166,19 @@ export function footing(scale: number) {
     D = Math.PI / 180,
     STEP = 0.2,
     STROLL = 0.32;
+  let landed = false;
   return {
+    /** he has just come down: hold the feet from the first frame */
+    touch() {
+      landed = true;
+    },
+    /** the floor under them has moved */
+    ride(by: THREE.Vector3) {
+      feet.forEach(f => {
+        f.pos.add(by);
+        f.from.add(by);
+      });
+    },
     release() {
       feet.forEach(f => {
         f.on = 0;
@@ -184,6 +196,7 @@ export function footing(scale: number) {
       dt: number,
       calm = 0,
       air?: (k: 'L' | 'R') => number,
+      /** no new steps: he is pushing off */ stay = false,
     ) {
       inv.copy(rot).invert();
       const names = [
@@ -204,6 +217,8 @@ export function footing(scale: number) {
         }
         return Math.hypot(want[n].x - f.pos.x, want[n].z - f.pos.z) / scale + Math.abs(turn(face - f.yaw)) * 0.3;
       });
+      if (landed) feet.forEach(f => (f.on = 1));
+      landed = false;
       feet.forEach((f, n) => {
         const other = feet[1 - n],
           [foot, toe] = names[n],
@@ -221,6 +236,7 @@ export function footing(scale: number) {
           f.t = 1;
         } else if (
           h === 0 &&
+          !stay &&
           f.t >= 1 &&
           miss[n] > 0.13 &&
           (miss[n] > 0.6 || other.t > 0.6) &&

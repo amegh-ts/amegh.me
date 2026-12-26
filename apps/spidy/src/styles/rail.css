@@ -1,7 +1,7 @@
 #rail {
   display: none;
 }
-.stepped #rail {
+.railed #rail {
   position: fixed;
   z-index: 9;
   right: 10px;
@@ -134,12 +134,12 @@
 .intro #rail {
   display: none;
 }
-dl div {
+.copy dl div {
   transition:
     background 0.15s,
     transform 0.2s;
 }
-dl div.hot {
+.copy dl div.hot {
   background: var(--red);
   color: var(--paper);
   transform: translateX(-6px);
@@ -147,6 +147,6 @@ dl div.hot {
     -6px 0 0 var(--red),
     6px 0 0 var(--red);
 }
-dl div.hot dt {
+.copy dl div.hot dt {
   color: var(--paper);
 }

@@ -2,10 +2,25 @@ import * as THREE from 'three';
 import {makeBolt} from '@/engine/lib/bolt';
 import {canvasTex, type Draw} from '@/engine/lib/canvas';
 import {toon} from '@/engine/lib/materials';
+import {FINE} from '@/engine/lib/merge';
 import {ink, mesh} from '@/engine/lib/shapes';
 
 /* shorthand for set pieces: boxes, cylinders, threads, signs */
 export const NARROW = matchMedia('(max-width:820px)').matches;
+/* parts of one size share one shape; nobody reshapes a box or a cylinder once it is made */
+const shapes = new Map<string, THREE.BufferGeometry>();
+function shared(key: string, make: () => THREE.BufferGeometry) {
+  let g = shapes.get(key);
+  if (!g) shapes.set(key, (g = make()));
+  return g;
+}
+/** under this size a weak machine leaves the outline out */
+const SMALL = 0.6;
+function outlined(m: THREE.Mesh, size: number, width: number) {
+  ink(m, width);
+  if (size < SMALL) m.children[m.children.length - 1].layers.set(FINE);
+  return m;
+}
 export const box = (
   w: number,
   h: number,
@@ -16,7 +31,19 @@ export const box = (
   z: number,
   p: THREE.Object3D,
   width = 1.4,
-) => ink(mesh(new THREE.BoxGeometry(w, h, d), typeof c === 'number' ? toon(c) : c, x, y, z, p), width);
+) =>
+  outlined(
+    mesh(
+      shared(`b ${w} ${h} ${d}`, () => new THREE.BoxGeometry(w, h, d)),
+      typeof c === 'number' ? toon(c) : c,
+      x,
+      y,
+      z,
+      p,
+    ),
+    Math.max(w, h, d),
+    width,
+  );
 export const cyl = (
   r0: number,
   r1: number,
@@ -27,7 +54,19 @@ export const cyl = (
   z: number,
   p: THREE.Object3D,
   n = 16,
-) => ink(mesh(new THREE.CylinderGeometry(r0, r1, h, n), typeof c === 'number' ? toon(c) : c, x, y, z, p), 1.4);
+) =>
+  outlined(
+    mesh(
+      shared(`c ${r0} ${r1} ${h} ${n}`, () => new THREE.CylinderGeometry(r0, r1, h, n)),
+      typeof c === 'number' ? toon(c) : c,
+      x,
+      y,
+      z,
+      p,
+    ),
+    Math.max(r0 * 2, r1 * 2, h),
+    1.4,
+  );
 /* taut thread between two points, with a light natural sag */
 export const strand = (g: THREE.Object3D, c = 0xfff5e1, n = 18, w = 0.03) => {
   const m = makeBolt(g, c, n, w),

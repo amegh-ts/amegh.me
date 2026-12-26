@@ -1,12 +1,14 @@
-/* the threads that carry him, and the bangles on his wrists */
+/* the threads that carry him, and the bangles on his wrists. A thread let go of falls as rope (loose.ts) */
 import * as THREE from 'three';
-import {reduced} from '@/app/store';
+import {reduced, store} from '@/app/store';
 import type {Engine} from '@/engine/core/engine';
 import type {Side} from '@/engine/core/types';
 import {makeBangle} from '@/engine/hero/bangle';
 import {SCALE} from '@/engine/hero/body';
 import {makeLine} from '@/engine/lib/line';
-import {smoothstep as ss, V} from '@/engine/lib/math';
+import {V} from '@/engine/lib/math';
+import {ROPE_GRAVITY} from '@/engine/lib/rope';
+import {looseOf} from './loose';
 import {makeSpool} from './spool';
 
 export interface Use {
@@ -22,47 +24,71 @@ export function makeThreads(scene: THREE.Scene) {
   const bangles = {L: makeBangle(scene, SCALE), R: makeBangle(scene, SCALE)},
     spool = makeSpool(scene, bangles.R),
     lines = [makeLine(scene), makeLine(scene)];
+  const loose = looseOf(scene);
   const wanted: (Use | null)[] = [null, null],
     ends = [V(), V()],
-    letGo = [V(), V()],
-    axis = {L: V(0, 1, 0), R: V(0, 1, 0)};
+    /* what each thread was when a hand last held it, so that it can be dropped from there */
+    held = [0, 1].map(() => ({on: false, hand: V(), end: V(), velocity: V()}));
+  const axis = {L: V(0, 1, 0), R: V(0, 1, 0)};
   const hand = V(),
     a = V(),
     b = V(),
+    moved = V(),
     turn = new THREE.Quaternion();
 
-  /** a thread let go: its lower end sinks and swings */
-  function falling(n: number, use: Use, eye: THREE.Vector3) {
-    hand.copy(letGo[n]);
-    const f = use.fall!,
-      length = use.end.distanceTo(hand);
-    hand.lerp(b.set(use.end.x, use.end.y - length * 0.92, use.end.z), ss(0, 1.15, f));
-    lines[n].set(hand, use.end, eye, {
-      sag: -length * 0.1 * Math.sin(f * Math.PI),
-      wave: 0.35 * f,
-      phase: f * 14,
-      width: 0.05 * (1 - f * 0.8),
+  /** fastest a dropped end starts, units a second: a pose may snap the hand further in one frame than any arm moves */
+  const FASTEST = 45;
+
+  /** a hand let go of it, or it was caught somewhere else: what was there falls */
+  function drop(e: Engine, n: number) {
+    const was = held[n],
+      use = wanted[n];
+    if (!was.on) return;
+    if (use && use.fall === undefined && use.end.distanceTo(was.end) < 1) return;
+    was.on = false;
+    /* the other hand took over the same line, as when a flight turns back */
+    if (wanted.some(o => o && o.fall === undefined && o.end.distanceTo(was.end) < 1)) return;
+    loose.spawn({
+      pin: was.end,
+      end: was.hand,
+      velocity: was.velocity.clampLength(0, FASTEST),
+      /* about the time a line that long takes to swing down */
+      life: Math.max(0.8, Math.min(1.6, 1.5 * Math.sqrt(was.end.distanceTo(was.hand) / ROPE_GRAVITY))),
+      points: e.mobile || store.get().graphics === 'low' ? 10 : 14,
     });
   }
 
-  function draw({trip: s, points, camera}: Engine) {
-    const eye = camera.position;
+  function draw(e: Engine) {
+    const {trip: s, points, camera} = e,
+      eye = camera.position;
+    /* he was put somewhere else at once: nothing is left hanging */
+    if (s.snap) {
+      loose.clear();
+      held.forEach(h => (h.on = false));
+    }
 
     lines.forEach((line, n) => {
+      drop(e, n);
       const use = wanted[n];
-      if (!use) return line.hide();
-      if (use.fall !== undefined) return falling(n, use, eye);
+      /* a dropped line is drawn by the loose ones */
+      if (!use || use.fall !== undefined) return line.hide();
       hand.copy(use.hand === 'L' ? points.handL : points.handR);
-      letGo[n].copy(hand);
       b.copy(use.end);
       b.lerpVectors(hand, b, use.f);
       const slack = use.slack || 0,
         short = Math.min(1, hand.distanceTo(b) / 9);
-      line.set(hand, b, eye, {
-        sag: slack * 1.1 * short,
-        wave: slack * 0.3 * short,
-        phase: s.time * 30,
-      });
+      /* fired, it goes straight from hand to hold; what slack is left once it has arrived hangs, and is taken up */
+      line.set(hand, b, eye, {sag: use.f < 1 ? 0 : slack * 0.5 * short});
+      /* only a line that has reached its end can be dropped. The hand's speed, lightly averaged */
+      const was = held[n];
+      if (use.f < 1) was.on = false;
+      else {
+        if (!was.on) was.velocity.set(0, 0, 0);
+        else if (s.dt > 0) was.velocity.lerp(moved.subVectors(hand, was.hand).divideScalar(s.dt), 0.6);
+        was.on = true;
+        was.hand.copy(hand);
+        was.end.copy(use.end);
+      }
     });
   }
 
