@@ -1,4 +1,5 @@
 /* four steel arms come up behind the beam and grab the booking schedule. He pulls it back, and webs the doctor's goggles */
+import {hung, swayRate, wind, windIn} from '@/engine/sky/wind';
 import * as THREE from 'three';
 import type {StopScene} from '@/engine/core/types';
 import {V, smoothstep as ss} from '@/engine/lib/math';
@@ -23,6 +24,9 @@ const ROOTS = [
   [-0.26, 0.3, -0.7, 1],
   [0.26, 0.3, 0.7, 1],
 ];
+
+/** from where its two threads are tied to the middle of the schedule */
+const HANG = 11;
 
 export function docOck(group: THREE.Group, yaw: number): StopScene {
   const stage = new THREE.Group();
@@ -61,20 +65,24 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
         grip = ss(CUE.grab - 0.08, CUE.grab, s) * (1 - ss(CUE.tear, CUE.tear + 0.05, s)),
         pull = ss(CUE.grab, CUE.shoot, s) * (1 - ss(CUE.hit, CUE.tear, s) * 0.45) * grip,
         after = Math.max(0, s - CUE.tear),
-        swing = s > CUE.tear ? Math.exp(-after * 1.1) * Math.sin(after * 5.2) : 0,
+        /* torn free it is a pendulum 11 units long: it goes out from where it was dragged and dies away */
+        swing = s > CUE.tear ? Math.exp(-after * 0.45) * Math.cos(after * swayRate(HANG)) : 0,
+        /* how far the sheet itself is off its rest, toward the doctor's side */
+        drag = s > CUE.tear ? 0.55 * swing : pull,
         fight = ss(CUE.hit, CUE.hit + 0.15, s) * grip,
         shock = ss(CUE.tear, CUE.tear + 0.1, s);
 
       /* the schedule: dragged off to the right, shaking while both pull, swinging once it is free */
       shift.set(
-        0.75 * pull + 0.045 * fight * Math.sin(t * 47) - 0.55 * swing,
-        -0.42 * pull + 0.03 * fight * Math.sin(t * 39 + 1) + 0.06 * Math.abs(swing),
-        -0.2 * pull,
+        0.75 * drag + 0.045 * fight * Math.sin(t * 47),
+        /* the web drags it down as well; let go, it springs back up */
+        -0.42 * (s > CUE.tear ? 0.55 * Math.exp(-after * 9) : pull) + 0.03 * fight * Math.sin(t * 39 + 1),
+        -0.2 * drag,
       );
       schedule.update(
         shift,
-        -0.24 * pull + 0.03 * fight * Math.sin(t * 43) + 0.2 * swing + 0.014 * Math.sin(t * 0.9),
-        0.25 * pull - 0.16 * swing + 0.03 * Math.sin(t * 0.7),
+        -0.24 * drag + 0.03 * fight * Math.sin(t * 43) + hung(HANG, t, 0, windIn(group.rotation.y).x, 0.03, 0.03),
+        0.25 * drag + 0.04 * wind.strength * Math.sin(t * 0.7),
       );
 
       lair.visible = up > 0.001;
@@ -93,15 +101,18 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
         doctor.face(shock, blind);
         doctor.gesture(t, pull * (1 - shock), blind * (1 - ss(5.2, 5.8, s)));
 
-        arms.forEach((arm, i) => {
-          const [x, y, dx, dy] = ROOTS[i],
+        for (let i = 0; i < arms.length; i++) {
+          const arm = arms[i],
+            root = ROOTS[i],
+            x = root[0],
+            y = root[1],
             side = Math.sign(x);
           base
             .set(x, y - 0.6, -0.4)
             .multiplyScalar(BULK)
             .applyEuler(doctor.root.rotation)
             .add(doctor.root.position);
-          out.set(dx, dy, -0.35).normalize();
+          out.set(root[2], root[3], -0.35).normalize();
           /* the lower pair carries him on the beam */
           if (i < 2) {
             const on = ss(0.7, CUE.up, s) * (1 - ss(CUE.down - 0.1, CUE.down + 0.25, s));
@@ -110,7 +121,7 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
             tip.lerpVectors(idle, hold, on);
             into.set(-side * 0.25, -1, 0.35).normalize();
             arm.set(base, out, tip, into, 1 - 0.55 * on);
-            return;
+            continue;
           }
           /* the upper pair sways, strikes at the schedule, and is thrown off it */
           const phase = t * 1.7 + i * 2,
@@ -130,7 +141,7 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
           else into.lerp(end.set(-1, 0.1, 0.1), strike);
           into.normalize();
           arm.set(base, out, tip, into, strike > 0.9 ? 1 - grip : 0.55 + 0.45 * ss(CUE.up, CUE.up + 0.3, s));
-        });
+        }
       }
 
       /* his two webs */

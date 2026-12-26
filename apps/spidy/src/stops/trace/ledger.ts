@@ -5,6 +5,7 @@ import {V} from '@/engine/lib/math';
 import {NARROW, box, cyl, label} from '@/engine/lib/props';
 import {rnd} from '@/engine/lib/random';
 import {ink, mesh} from '@/engine/lib/shapes';
+import {hung, windIn} from '@/engine/sky/wind';
 
 /* messages drop into the ledger and become rows, clear of the hero */
 export type Ledger = ReturnType<typeof ledger>;
@@ -13,7 +14,21 @@ export function ledger(g: THREE.Group) {
   wall.position.set(NARROW ? -2.5 : -3.9, NARROW ? 0.95 : 1.45, -4.4);
   wall.rotation.y = 0.24;
   wall.scale.setScalar(0.84);
+  wall.name = 'ledgerWall';
   g.add(wall);
+  /* nothing joins it to him or to his thread, so only the wind moves it: a small swing on its two long cables */
+  const home = wall.position.clone(),
+    /** from the middle of the board up to where the cables are tied */ drop = 42.4 * 0.84,
+    tied = V(),
+    sway = (time: number, calm: boolean) => {
+      const wind = windIn(g.rotation.y + wall.rotation.y);
+      wall.rotation.x = calm ? 0 : -hung(drop, time, 1.7, wind.z, 0.004, 0.003);
+      wall.rotation.z = calm ? 0 : hung(drop, time, 0, wind.x, 0.004, 0.003);
+      /* turned about the ties at the top, not about its own middle */
+      tied.set(0, drop, 0).applyQuaternion(wall.quaternion).negate();
+      wall.position.copy(home).add(tied);
+      wall.position.y += drop;
+    };
   box(4.6, 5, 0.2, 0xfff5e1, 0, 0, -0.14, wall, 2);
   box(4.6, 0.7, 0.24, 0xc8202c, 0, 2.15, -0.12, wall);
   for (const x of [-2, 2]) cyl(0.05, 0.05, 40, 0x0d0b1a, x, 22.4, -0.14, wall, 6);
@@ -78,6 +93,7 @@ export function ledger(g: THREE.Group) {
     wall.add(it.b);
   });
   const update = ({time: t, calm, near}: SceneFrame) => {
+    sway(t, calm);
     items.forEach((it, i) => {
       const q = calm ? (i < 5 ? 0.9 : 0) : (t * 0.12 + i / 7) % 1,
         p = slot(i),

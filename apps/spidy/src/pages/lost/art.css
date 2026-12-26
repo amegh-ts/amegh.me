@@ -1,0 +1,233 @@
+/* the picture: halftone, a panel of the city, a torn web and the visitor's host, drawn from one cut-out */
+.dots {
+  position: fixed;
+  inset: -40px;
+  pointer-events: none;
+  background: radial-gradient(rgba(255, 92, 82, 0.26) 1.4px, transparent 1.8px) 0 0 / 10px 10px;
+  translate: calc(var(--px, 0) * -6px) calc(var(--py, 0) * -6px);
+}
+.stage {
+  --w: min(470px, 40vw, (100vh - 90px) * 0.8);
+  position: relative;
+  width: var(--w);
+  aspect-ratio: 4 / 5;
+  cursor: crosshair;
+}
+.stage > * {
+  position: absolute;
+}
+.panel {
+  inset: 9% 8% 7% 7%;
+  overflow: hidden;
+  border: 4px solid var(--paper);
+  outline: 4px solid var(--ink);
+  box-shadow: 12px 12px 0 4px #000;
+  rotate: -4deg;
+  translate: calc(var(--px, 0) * 7px) calc(var(--py, 0) * 7px);
+}
+.panel img {
+  width: 136%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  opacity: 0.66;
+}
+.panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(rgba(13, 11, 26, 0.55) 1.3px, transparent 1.7px) 0 0 / 7px 7px;
+}
+.web {
+  inset: 0;
+  translate: calc(var(--px, 0) * -10px) calc(var(--py, 0) * -10px);
+  pointer-events: none;
+}
+.web > * {
+  position: absolute;
+}
+.web svg {
+  overflow: visible;
+  stroke: rgba(247, 249, 255, 0.42);
+  stroke-width: 1.3;
+}
+.web > svg:first-child {
+  width: 100%;
+  height: 100%;
+}
+/* the two loose ends where the web gave way */
+.web .thread {
+  left: 66.2%;
+  top: 37.2%;
+  width: 11%;
+  transform-origin: 0 0;
+  stroke: rgba(247, 249, 255, 0.7);
+  stroke-width: 2;
+}
+.web .thread.two {
+  left: 63.9%;
+  top: 18.6%;
+}
+.node {
+  left: 80.7%;
+  top: 32.6%;
+  width: 11%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.node i {
+  position: absolute;
+  inset: 0;
+  border: 3px dashed var(--sense);
+  border-radius: 50%;
+}
+.node::before,
+.node::after {
+  content: '';
+  position: absolute;
+  left: 27%;
+  top: calc(50% - 1.5px);
+  width: 46%;
+  height: 3px;
+  background: var(--sense);
+  rotate: 45deg;
+}
+.node::after {
+  rotate: -45deg;
+}
+.pulse {
+  left: 42%;
+  top: 46.4%;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--sense);
+  opacity: 0;
+}
+.figure {
+  inset: 0;
+  translate: calc(var(--px, 0) * 16px) calc(var(--py, 0) * 12px);
+}
+.swing {
+  position: relative;
+  height: 100%;
+  transform-origin: 0 0;
+}
+.swing > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* the other versions are made from the one picture the page has already loaded: main.ts hands it over as --him */
+.ghost,
+.print,
+.pencil {
+  mask: var(--him) center / 100% 100% no-repeat;
+}
+.noir,
+.coat {
+  background: var(--him) center / 100% 100% no-repeat;
+}
+.ghost,
+.layer {
+  opacity: 0;
+}
+.ghost.one {
+  background: var(--sense);
+  translate: -10px 0;
+}
+.ghost.two {
+  background: #c9378f;
+  translate: 10px 0;
+}
+/* other versions of him: the same cut-out, printed or drawn another way */
+.print {
+  background:
+    radial-gradient(rgba(13, 11, 26, 0.6) 1.5px, transparent 2px) 0 0 / 5px 5px,
+    var(--him) center / 100% 100%,
+    var(--hot);
+  background-blend-mode: multiply, luminosity, normal;
+  filter: brightness(1.25) saturate(1.2);
+}
+.pencil {
+  background:
+    repeating-linear-gradient(52deg, transparent 0 3px, rgba(60, 58, 84, 0.55) 3px 4px),
+    var(--him) center / 100% 100%,
+    #c3b9a6;
+  background-blend-mode: multiply, luminosity, normal;
+  filter: brightness(1.45) contrast(0.95);
+}
+/* between glitches one version at a time may hold the stage */
+:root:not(.glitching)[data-version] .me {
+  opacity: 0;
+}
+:root:not(.glitching)[data-version='print'] .print,
+:root:not(.glitching)[data-version='pencil'] .pencil,
+:root:not(.glitching)[data-version='noir'] .noir,
+:root:not(.glitching)[data-version='coat'] .coat {
+  opacity: 1;
+}
+.noir {
+  filter: grayscale(1) contrast(1.45) brightness(1.1);
+}
+.coat {
+  filter: hue-rotate(215deg) saturate(0.85) brightness(1.15);
+}
+.word {
+  right: 0;
+  top: 66%;
+  font: 400 calc(var(--w) * 0.13) var(--fx);
+  letter-spacing: 0.04em;
+  color: var(--paper);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  rotate: -9deg;
+  opacity: 0;
+}
+.tag {
+  left: 8%;
+  bottom: 2%;
+  padding: 2px 10px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 #000;
+  font: 700 clamp(13px, var(--w) * 0.04, 18px) var(--head);
+  rotate: -2deg;
+  white-space: nowrap;
+}
+
+@media (min-width: 1600px) and (min-height: 900px) {
+  .stage {
+    --w: min(600px, 36vw, (100vh - 120px) * 0.8);
+  }
+}
+@media (max-width: 760px), (max-width: 1000px) and (orientation: portrait) {
+  .stage {
+    --w: min(400px, 74vw, 35svh);
+  }
+}
+/* a finger's height on every link takes some from the picture */
+@media (pointer: coarse) and (orientation: portrait) and (min-height: 701px) and (max-width: 760px) {
+  .stage {
+    --w: min(400px, 74vw, 30svh);
+  }
+}
+/* a short upright phone: the picture gives way so the way out stays on screen */
+@media (orientation: portrait) and (max-height: 700px) {
+  .stage {
+    --w: min(300px, 62vw, 25svh);
+  }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .stage {
+    /* the card takes what it needs; he gets what is left */
+    --w: clamp(17svh, (100svh - 370px) * 0.8, 46vw);
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .stage {
+    --w: min(270px, 32vw, (100vh - 50px) * 0.8);
+  }
+}

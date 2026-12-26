@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import {store} from '@/app/store';
 import {zip} from '@/engine/audio/sound';
 import type {Solid} from '@/engine/core/types';
 import {makeLine} from '@/engine/lib/line';
+import {looseOf} from './loose';
 import {V} from '@/engine/lib/math';
 import {makeSplats} from './splats';
 import {makeTargets, type ShotStance} from './targets';
@@ -16,6 +18,7 @@ interface Shot {
   axis: THREE.Vector3;
   ends: End[];
   /** a single web, no bangle */ plain: boolean;
+  landed?(): void;
   arm: 'L' | 'R';
   /* body turn away from the resting stance, in radians: where it starts and where it must get to */
   from: number;
@@ -43,7 +46,7 @@ export interface Spool {
   at: THREE.Vector3;
   out: number;
 }
-/* seconds: web held tight, arm coming down, let-go web drifting away */
+/* seconds: web held tight, arm coming down, let-go web falling */
 const HOLD = 0.6,
   FADE = 0.2,
   LOOSE = 2.2;
@@ -60,14 +63,12 @@ export type Shots = ReturnType<typeof makeShots>;
 export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
   const line = makeLine(scene),
     beyond = [makeLine(scene), makeLine(scene), makeLine(scene)],
-    loose = Array.from({length: 8}, () => ({l: makeLine(scene), from: V(), to: V(), t: LOOSE})),
+    loose = looseOf(scene),
     splats = makeSplats(scene),
     {corner, others, find} = makeTargets(boxes);
-  const tmp = V(),
-    end = V(),
+  const end = V(),
     eye = V();
-  let nextLoose = 0,
-    shot: Shot | null = null,
+  let shot: Shot | null = null,
     queued: (() => void) | null = null;
   const turnTime = (s: Shot) => 0.16 + 0.1 * Math.abs(s.turn - s.from),
     backTime = (s: Shot) => 0.3 + 0.08 * Math.abs(s.from);
@@ -84,23 +85,41 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
         ? 1 - ease((s.t - 0.1) / (backTime(s) - 0.1))
         : 1;
 
-  const hold = V();
+  /* the end of the web he holds, and how fast it moves */
+  const hold = V(),
+    drift = V(),
+    moved = V(),
+    pin = V();
+  let gripped = false;
+  const grip = (p: THREE.Vector3, dt: number) => {
+    if (!gripped) drift.set(0, 0, 0);
+    else if (dt > 0) drift.lerp(moved.subVectors(p, hold).divideScalar(dt), 0.5);
+    hold.copy(p);
+    gripped = true;
+  };
+  /** every strand falls from where it is stuck */
   const release = (s: Shot) => {
-    if (s.phase !== 'fly' || s.plain)
-      for (const e of s.ends) {
-        const f = loose[nextLoose++ % loose.length];
-        f.from.copy(hold);
-        f.to.copy(e.point);
-        f.t = 0;
-      }
+    if (!gripped || (s.phase === 'fly' && !s.plain)) return;
+    gripped = false;
+    for (const e of s.ends)
+      loose.spawn({
+        pin: pin.copy(e.point).addScaledVector(e.normal, 0.1),
+        end: hold,
+        velocity: drift.clampLength(0, 45),
+        life: LOOSE,
+        points: matchMedia('(pointer:coarse)').matches || store.get().graphics === 'low' ? 10 : 14,
+        /* a thing he tapped is no wall */
+        wall: s.landed ? null : e.normal,
+      });
   };
 
   return {
     shoot(ray: THREE.Ray, stance: ShotStance, long = false) {
-      const {fixed} = stance,
-        split = long && !fixed,
-        goal = fixed
-          ? {point: fixed, normal: ray.direction.clone().negate(), distance: ray.origin.distanceTo(fixed)}
+      const {fixed, mark} = stance,
+        split = long && !fixed && !mark,
+        given = fixed ?? mark?.at,
+        goal = given
+          ? {point: given, normal: ray.direction.clone().negate(), distance: ray.origin.distanceTo(given)}
           : find(ray);
       if (!goal) return;
       /* anything in the way stops a plain web. With the bangle it may go round a corner */
@@ -108,7 +127,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
         bent = split ? corner(stance.from, goal.point, ray, stance) : null;
       if (!bent) {
         const block = trace(new THREE.Ray(stance.from.clone(), goal.point.clone().sub(stance.from).normalize()), boxes);
-        if (!fixed && block && block.distance < goal.point.distanceTo(stance.from) - 0.4) hit = block;
+        if (!given && block && block.distance < goal.point.distanceTo(stance.from) - 0.4) hit = block;
         bent = !split
           ? {p: hit.point, axis: V(0, 1, 0)}
           : corner(stance.from, hit.point, ray, stance) || {
@@ -141,6 +160,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           axis,
           ends,
           plain: !split,
+          landed: mark?.hit,
           arm,
           from: now,
           turn: now + turn,
@@ -151,6 +171,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           bend: Math.min(0.26, 0.09 + hit.point.distanceTo(point) * 0.0018),
         };
         queued = null;
+        gripped = false;
       };
       if (shot) queued = begin;
       else begin();
@@ -208,6 +229,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
       aligned: boolean,
       camera: THREE.Camera,
       spool: Spool | null,
+      chest: THREE.Vector3 | null = null,
     ) {
       eye.copy(camera.position);
       if (at === null) {
@@ -226,7 +248,8 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
         } else if (s.phase === 'fly' && s.t >= s.fly && s.plain) {
           s.phase = 'hold';
           s.t = 0;
-          splats.add(s.to, s.ends[0].normal, s.to.distanceTo(eye));
+          if (s.landed) s.landed();
+          else splats.add(s.to, s.ends[0].normal, s.to.distanceTo(eye));
         } else if (s.phase === 'fly' && s.t >= s.fly) {
           s.phase = 'bend';
           s.t = 0;
@@ -246,7 +269,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           const f = s.phase === 'fly' ? clamp(s.t / s.fly) : 1;
           if (s.phase === 'fly' || s.phase === 'hold') {
             line.set(hand, end.lerpVectors(hand, s.to, f), eye, {wave: (1 - f) * 0.35, phase: s.t * 40, sag: 0});
-            hold.copy(hand);
+            grip(hand, dt);
           }
         } else {
           /* hand to bangle, on the way out and again while it runs back to his wrist */
@@ -261,7 +284,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           /* and on from its waist, one thread or several */
           if (busy_) {
             const f = s.phase === 'bend' ? clamp(s.t / s.bend) : 1;
-            hold.copy(at_);
+            grip(at_, dt);
             s.ends.forEach((e, i) =>
               beyond[i].set(at_, end.lerpVectors(at_, e.point, f), eye, {
                 wave: (1 - f) * 0.35,
@@ -276,26 +299,8 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           else if (s.t > backTime(s)) shot = null;
         }
       }
-      /* let go: the free end sinks and drifts to the wall while the thread thins out */
-      loose.forEach(f => {
-        f.t += dt;
-        if (f.t >= LOOSE) {
-          f.l.hide();
-          return;
-        }
-        const q = f.t / LOOSE,
-          len = f.to.distanceTo(f.from),
-          thin = 1 - clamp((q - 0.35) / 0.65);
-        tmp.copy(f.from).lerp(f.to, q * 0.5);
-        tmp.y -= Math.min(len, 16) * 0.8 * q * q;
-        f.l.set(tmp, f.to, eye, {
-          wave: 0.3 * q,
-          phase: f.t * 5,
-          sag: Math.min(len, 20) * 0.1 * q,
-          width: 0.05 * thin,
-          fade: thin,
-        });
-      });
+      /* what was let go of, by a shot or by a flight */
+      loose.update(dt, eye, chest);
 
       splats.update(dt);
     },

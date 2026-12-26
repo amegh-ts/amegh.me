@@ -1,0 +1,115 @@
+/* where the three corner controls stand: the camera button, Options and the weather caption. Fixed places, one per
+   layout. Nothing moves them; cards are kept clear of them here, balloons and captions go round them */
+
+/* desktop and tablets on their side: a dock at the bottom left */
+html .snap {
+  left: 12px;
+  right: auto;
+  top: auto;
+  bottom: 14px;
+}
+html .options-btn {
+  bottom: 72px;
+}
+html .wx {
+  left: 74px;
+  bottom: 20px;
+}
+@media (min-width: 821px) and (min-height: 501px) {
+  /* cards on the left start past the buttons and end above the weather caption */
+  .gl .stop:not(.right) .pin {
+    padding-bottom: 66px;
+  }
+  /* the narrator speaks above the dock */
+  html #panel p {
+    bottom: 136px;
+  }
+}
+@media (min-width: 821px) and (max-width: 1799px) and (min-height: 501px) {
+  .gl .stop:not(.right) .pin {
+    padding-left: max(76px, 5vw);
+  }
+}
+
+/* phones held upright: the cards have the bottom, so the controls share the line under the menu and the rail */
+@media (max-width: 820px) and (min-height: 501px) {
+  html .snap {
+    left: auto;
+    right: 8px;
+    top: 74px;
+    bottom: auto;
+    width: 44px;
+    height: 44px;
+  }
+  html .options-btn {
+    right: 60px;
+  }
+  html .snap span {
+    left: auto;
+    right: calc(100% + 10px);
+  }
+  html .snap:hover span {
+    opacity: 0;
+  }
+  html .wx {
+    left: 8px;
+    top: 76px;
+    bottom: auto;
+  }
+  /* a long report takes a second line and stops short of the buttons */
+  html .wx-chip {
+    max-width: calc(100vw - 124px);
+    white-space: normal;
+    text-align: left;
+  }
+}
+
+/* the narrowest of them: the buttons a little smaller and nearer the edge, clear of his head */
+@media (max-width: 360px) and (min-height: 501px) {
+  html .snap {
+    right: 6px;
+    width: 40px;
+    height: 40px;
+  }
+  html .options-btn {
+    right: 52px;
+  }
+}
+
+/* a phone on its side: a narrow column in the left margin, which the left cards leave free. No room for the
+   weather caption; its switch is in Options */
+@media (max-height: 500px) and (orientation: landscape) {
+  html .snap {
+    left: max(6px, env(safe-area-inset-left));
+    bottom: 6px;
+    width: 40px;
+    height: 40px;
+  }
+  html .snap svg {
+    width: 23px;
+    height: 23px;
+  }
+  html .options-btn {
+    bottom: 54px;
+  }
+  .gl .stop:not(.right) .pin {
+    padding-left: max(56px, calc(env(safe-area-inset-left) + 50px));
+  }
+  html .wx {
+    display: none !important;
+  }
+  html #panel p {
+    left: 60px;
+  }
+}
+
+/* the page without the city: only Options, in the corner */
+html:not(.gl) .options-btn {
+  top: auto;
+  bottom: 14px;
+}
+@media (max-width: 820px) and (min-height: 501px) {
+  html:not(.gl) .options-btn {
+    right: 12px;
+  }
+}

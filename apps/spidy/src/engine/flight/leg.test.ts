@@ -1,12 +1,44 @@
 import {describe, expect, it} from 'vitest';
 import {V} from '@/engine/lib/math';
 import {stops} from '@/stops/scenes';
-import {HIP, makeLeg} from './leg';
+import {arrival, HIP, makeLeg, PERIOD, type Leg} from './leg';
+import {G} from './pendulum';
+import {SOLVED} from './solved';
 
 const places = stops.map(s => s.place),
-  legs = places
-    .slice(0, -1)
-    .map((p, i) => makeLeg(p.position, places[i + 1].position, i, p.wallRun, p.stance === 'cling'));
+  legs = places.slice(0, -1).map((p, i) => {
+    const next = places[i + 1];
+    return makeLeg(p.position, next.position, i, p.wallRun, p.stance === 'cling', [arrival(p), arrival(next)]);
+  });
+
+/** velocity of the path at `t`, taken from one side of it: -1 just before, 1 just after */
+function velocity(leg: Leg, t: number, side: number) {
+  const h = 1e-4,
+    [a, b] = [V(), V()];
+  leg.at(t, a);
+  leg.at(t + side * h, b);
+  return b.sub(a).divideScalar(side * h);
+}
+/** a run along a wall replaces the first swing and what joins it */
+const free = (leg: Leg, t: number) => !leg.wall || t > 3;
+
+describe('the stored numbers', () => {
+  it('are used as they stand, so that nothing is solved at start', () => {
+    expect(SOLVED).toHaveLength(legs.length);
+    legs.forEach((leg, i) => expect(leg.found).toBe(SOLVED[i]));
+  });
+
+  it('are still what the solver finds', () => {
+    const fresh = places.slice(0, -1).map((p, i) => {
+      const next = places[i + 1];
+      return makeLeg(p.position, next.position, i, p.wallRun, p.stance === 'cling', [arrival(p), arrival(next)], null);
+    });
+    const off = fresh.some((leg, i) => leg.found.some((v, j) => !(Math.abs(v - SOLVED[i]?.[j]) < 1e-4)));
+    /* paste into solved.ts */
+    if (off) console.log(JSON.stringify(fresh.map(leg => leg.found.map(v => Number(v.toFixed(8))))));
+    expect(off).toBe(false);
+  });
+});
 
 describe('a stop on a web', () => {
   legs.forEach((leg, i) => {
@@ -45,6 +77,63 @@ describe('every flight', () => {
         most = Math.max(most, a.distanceTo(b) / step);
       }
       expect(most).toBeLessThan(80);
+    });
+  });
+});
+
+describe('the physics of a flight', () => {
+  legs.forEach((leg, i) => {
+    const name = `${stops[i].id} to ${stops[i + 1].id}`,
+      [t0, t1, t2, t3] = leg.ends,
+      swings = [
+        [t0, t1],
+        [t2, t3],
+      ];
+
+    it(`${name} swings on lines of constant length`, () => {
+      const p = V();
+      swings.forEach(([from, to], n) => {
+        for (let t = from; t <= to; t += 0.02) {
+          if (!free(leg, t)) continue;
+          leg.at(t, p);
+          expect(Math.abs(p.distanceTo(leg.anchors[n]) / leg.lines[n] - 1)).toBeLessThan(0.01);
+        }
+      });
+    });
+
+    it(`${name} keeps speed and direction through every catch and release`, () => {
+      for (const t of [t0, t1, t2, t3]) {
+        if (!free(leg, t)) continue;
+        expect(velocity(leg, t, -1).distanceTo(velocity(leg, t, 1))).toBeLessThan(0.3);
+      }
+    });
+
+    it(`${name} neither gains nor loses energy between the first catch and the last release`, () => {
+      const p = V(),
+        energy = (t: number) => velocity(leg, t, 1).lengthSq() / 2 + G * (leg.at(t, p), p.y);
+      const from = leg.wall ? 3.01 : t0,
+        first = energy(from);
+      for (let t = from; t < t3 - 0.01; t += 0.02) expect(Math.abs(energy(t) / first - 1)).toBeLessThan(0.01);
+    });
+
+    it(`${name} flies on at one speed over the ground between the swings`, () => {
+      const flat = (t: number) => Math.hypot(velocity(leg, t, 1).x, velocity(leg, t, 1).z);
+      for (let t = Math.max(t1, leg.wall ? 3 : 0) + 0.01; t < t2 - 0.01; t += 0.05)
+        expect(flat(t)).toBeCloseTo(flat(t2 - 0.01), 1);
+    });
+
+    it(`${name} touches down at a speed a body can take, and is run out onto the stop`, () => {
+      for (const back of [false, true]) {
+        const end = back ? 0 : leg.T,
+          inward = back ? 0.001 : -0.001,
+          [a, b] = [V(), V()];
+        leg.flown(end, back, a);
+        leg.flown(end + inward, back, b);
+        expect((a.distanceTo(b) / 0.001) * PERIOD).toBeLessThan(45);
+        const [x, y, z] = places[back ? i : i + 1].position;
+        /* short of the spot by no more than a few steps */
+        expect(a.distanceTo(V(x, y + HIP, z))).toBeLessThan(2.5);
+      }
     });
   });
 });

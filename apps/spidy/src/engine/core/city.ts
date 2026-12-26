@@ -16,7 +16,7 @@ import {makeTingle} from '@/engine/effects/tingle';
 import {makeWords} from '@/engine/effects/words';
 import {makeAirborne} from '@/engine/flight/airborne';
 import {makeClock, type Page} from '@/engine/flight/clock';
-import {makeLeg} from '@/engine/flight/leg';
+import {arrival, makeLeg} from '@/engine/flight/leg';
 import {makeBody, SCALE} from '@/engine/hero/body';
 import {makeGrounded} from '@/engine/hero/grounded';
 import {makeMoves} from '@/engine/hero/moves';
@@ -27,26 +27,46 @@ import type {Kit} from '@/engine/hero/suit';
 import {listen} from '@/engine/input/pointer';
 import {lens} from '@/engine/lib/line';
 import {inkK} from '@/engine/lib/materials';
+import {FINE, restWhileHidden} from '@/engine/lib/merge';
 import {shaded} from '@/engine/lib/shapes';
 import {clamp, rad, smoothstep as ss, V} from '@/engine/lib/math';
+import {recheckDay} from '@/engine/sky/day';
 import {setLight} from '@/engine/sky/light';
+import {recheckSeason} from '@/engine/sky/season';
 import {makeRain} from '@/engine/sky/rain';
 import {makeSea} from '@/engine/sky/sea';
 import {makeSky} from '@/engine/sky/sky';
+import {makeWeather} from '@/engine/sky/weather';
 import {U} from '@/engine/sky/uniforms';
 import {makeShots} from '@/engine/webs/shots';
 import {makeThreads} from '@/engine/webs/threads';
+import {openPort, warp} from './devPort';
 import type {CityExtra, Engine, Extras} from './engine';
+import {makeFar} from './far';
 import {endIntro, startIntro, wantsIntro} from './intro';
+import {makePokes} from './pokes';
 import {makePost} from './post';
-import {makeQuality} from './quality';
+import {LEVEL, makeQuality, modest} from './quality';
+import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
+import {admit, compiled, compiledShown, onShow, warmed, warmUp} from './warm';
 import {makeMotion, makeTrip, resetMotion} from './state';
 import {installTestHook} from './testHook';
+import {show, watched} from './watch';
 import type {HeroPoints, StopDef, ToScreen} from './types';
 
-/** returns a cleanup */
-export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stops: StopDef[], extras: Extras) {
+/** how long the first picture waits, beyond the city itself, for what is put out in it and for the weather */
+const PATIENCE = 1200;
+
+/** `ready` resolves once the first picture is drawn. `settled`: the sky has been told what it will be */
+export function createCity(
+  canvas: HTMLCanvasElement,
+  page: Page,
+  kit: Kit,
+  stops: StopDef[],
+  extras: Extras,
+  settled: Promise<unknown> = Promise.resolve(),
+) {
   const life = new AbortController(),
     {signal} = life,
     root = document.documentElement,
@@ -55,9 +75,13 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
   const places = stops.map(s => s.place),
     lights = stops.map(s => s.light),
     last = stops.length - 1,
-    legs = places
-      .slice(0, -1)
-      .map((p, i) => makeLeg(p.position, places[i + 1].position, i, p.wallRun, p.stance === 'cling'));
+    legs = places.slice(0, -1).map((p, i) => {
+      const next = places[i + 1];
+      return makeLeg(p.position, next.position, i, p.wallRun, p.stance === 'cling', [arrival(p), arrival(next)]);
+    });
+
+  /* the scene itself never moves, so what never moves in it is not worked out again each frame */
+  scene.matrixAutoUpdate = false;
 
   /* the city. One seeded row of random numbers runs through all of it, so the order matters */
   makeSky(scene);
@@ -73,6 +97,7 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     const g = new THREE.Group();
     g.position.fromArray(p.position);
     g.rotation.y = rad(p.azimuth);
+    g.userData.far = true;
     scene.add(g);
     return g;
   });
@@ -95,6 +120,7 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
       ],
     });
     shaded(groups[i]);
+    restWhileHidden(groups[i]);
     return made ?? {};
   });
 
@@ -109,8 +135,25 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     words = makeWords(scene),
     tingle = makeTingle(scene),
     shade = makeShade(scene),
-    rain = makeRain(scene, mobile);
+    rain = makeRain(scene, mobile),
+    /* what that just added: its drops can be thinned */
+    drops = scene.children[scene.children.length - 1] as THREE.LineSegments;
   const cranes = legs.map(l => [0, 1].map(n => anchorArm(scene, l, n, lots, () => crane(scene, l, n))));
+  cranes.flat().forEach(g => (g.userData.far = true));
+  /* a stop takes up the pose it rests in, so that its copy for far off matches it */
+  const pose = (i: number) => scenes[i]?.update?.({time: trip.time, hero: points, calm: reduced, near: false});
+  /* filled in once the picture is measured */
+  const seeing = {height: 0, fov: 40};
+  const far = makeFar(scene, camera, mobile, root => pose(groups.indexOf(root as THREE.Group)), {
+    all: mobile,
+    stops: places.map(p => p.position),
+    view: seeing,
+    home: root => {
+      const i = groups.indexOf(root as THREE.Group);
+      /* as `surroundings` has it: a stop within one of him, a crane within its reach */
+      return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, 1] : [i, 0.985, 0.985];
+    },
+  });
   const webs = makeShots(scene, [...city.boxes, ...scenes.flatMap(s => s.solids ?? [])]);
 
   /* what the systems share */
@@ -148,10 +191,52 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     signal,
   } as Engine;
   engine.idle = makeIdle(engine);
+  engine.pokes = makePokes(engine, city.boxes);
 
-  const quality = makeQuality(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75), layout);
+  const quality = makeQuality(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75), relayout, {
+    mode: store.get().graphics,
+    weak: modest(navigator),
+  });
+  let beat = 0,
+    programs = 0;
+  function thin() {
+    drops.geometry.setDrawRange(0, quality.level >= LEVEL.sparse ? drops.geometry.attributes.position.count / 2 : 1e6);
+    if (quality.level >= LEVEL.sparse) camera.layers.disable(FINE);
+    else camera.layers.enable(FINE);
+    casters();
+  }
+  /* he keeps his shadow at every level: on a weak machine nothing else is drawn a second time to throw one */
+  const stilled = new Set<THREE.Object3D>();
+  function casters() {
+    if (quality.level < LEVEL.flat) {
+      stilled.forEach(o => (o.castShadow = true));
+      stilled.clear();
+      return;
+    }
+    const his: THREE.Object3D[] = [hero.root, threads.bangles.L.root, threads.bangles.R.root];
+    const walk = (o: THREE.Object3D) => {
+      if (his.includes(o)) return;
+      if (o.castShadow && 'isMesh' in o) {
+        o.castShadow = false;
+        stilled.add(o);
+      }
+      o.children.forEach(walk);
+    };
+    walk(scene);
+  }
+  /** how far, in legs, a crane may be and still be drawn */
+  const reach = () => (quality.level >= LEVEL.lazy ? 1 : 1.6);
+  /* a new level, while running or resting behind a window */
+  function relayout() {
+    layout();
+    thin();
+    trip.snap = true;
+    /* a held city is not drawing by itself */
+    if (import.meta.env.DEV && warp.speed === 0) draw();
+  }
   function layout() {
     measure(view, canvas);
+    Object.assign(seeing, {height: view.height, fov: view.fov});
     renderer.setPixelRatio(quality.ratio);
     renderer.setSize(view.width, view.height, false);
     post.resize(view.width, view.height, quality.ratio);
@@ -160,6 +245,7 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     frameStops(view, places);
   }
   layout();
+  thin();
 
   const tick = makeClock(engine, page),
     grounded = makeGrounded(engine),
@@ -171,6 +257,40 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     cues = makeCues(engine, {dust, shade, words});
   listen(engine);
   const living: CityExtra[] = [];
+  /* development: what each extra added, so that it can be taken out and put back */
+  const added: THREE.Object3D[] = [];
+  function putOutOne(make: (e: Engine) => CityExtra) {
+    const had = new Set<THREE.Object3D>();
+    if (import.meta.env.DEV) scene.traverse(o => had.add(o));
+    const extra = make(engine);
+    living.push(extra);
+    if (import.meta.env.DEV)
+      scene.traverse(o => {
+        if (!had.has(o) && had.has(o.parent!)) added.push(o);
+      });
+    return extra;
+  }
+  async function refresh(rebuild: boolean) {
+    recheckDay();
+    recheckSeason();
+    if (!rebuild) return;
+    const makes = await Promise.all(extras.map(load => load()));
+    living.splice(0).forEach(x => x.dispose?.());
+    added.splice(0).forEach(o => o.removeFromParent());
+    for (const make of makes) await warmed(() => putOutOne(make), true);
+    casters();
+  }
+
+  /** tells the stop how hard he came down, and lets its support give under him */
+  function give(i: number) {
+    const stop = scenes[i];
+    if (trip.struck && trip.impact) stop.impact?.(trip.impact, i, trip.since);
+    trip.struck = false;
+    if (!stop.support) return;
+    const under = (motion.support ||= V()).set(0, 0, 0);
+    stop.support(under);
+    motion.center.addScaledVector(under, 1 - trip.charge);
+  }
 
   /** which pose he takes, and where */
   function act() {
@@ -182,8 +302,10 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     motion.aim = trip.trick === 0 ? webs.aim() : null;
     const free = !motion.aim && trip.since > 1.5 && trip.trick === 0 && trip.charge === 0 && trip.act === 0;
     scenes.forEach((s, i) => s.performer?.step(dt, at === i && free && !reduced));
-    if (at !== null) grounded(at);
-    else airborne();
+    if (at !== null) {
+      grounded(at);
+      give(at);
+    } else airborne();
     moves();
   }
 
@@ -210,9 +332,12 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
       motion.aligned,
       camera,
       out && {at: out.root.position, out: out.out},
+      /* at a stop his own shots hang from his hand */
+      trip.at === null || trip.since < 1.5 ? motion.center : null,
     );
   }
 
+  const live = makeWeather(() => reduced);
   function weather() {
     const {time} = trip,
       {shown} = motion,
@@ -224,14 +349,19 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     U.uHero.value.copy(motion.center).sub(camera.position).normalize();
     U.uTime.value = time;
     setLight(lights, shown, soft, key, fog);
+    const gale = live(trip.dt, soft, key, fog);
     /* in a dark sky the light follows him a little */
     const lift = motion.air * U.uNight.value;
     soft.intensity *= 1 + 0.75 * lift;
     key.intensity *= 1 + 0.25 * lift;
     U.uRimUp.value *= 1 + 1.6 * lift;
-    rain(U.uRain.value * (reduced ? 0 : 1), time, camera, motion.velocity);
+    rain(U.uRain.value, time, camera, motion.velocity, gale, reduced);
     sound.setRain(U.uRain.value);
-    scenes.forEach((s, i) => s.always?.(Math.abs(shown - i), still));
+    const lazy = quality.level >= LEVEL.lazy && beat % 4 !== 0;
+    scenes.forEach((s, i) => {
+      const away = Math.abs(shown - i);
+      if (!lazy || away < 1.5) s.always?.(away, still);
+    });
   }
 
   /** only what is near him is drawn */
@@ -239,11 +369,12 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     const {at, since, time} = trip,
       {shown} = motion;
     groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
-    cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < 1.6)));
+    cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
     scenes.forEach((s, i) => {
       if (groups[i].visible) s.update?.({time, hero: points, calm: reduced, near: at === i && since > 0.15});
     });
-    if (!reduced) city.traffic(time);
+    far.sync(trip.snap, motion.shown, quality.level >= LEVEL.lazy);
+    if (!reduced && (quality.level < LEVEL.lazy || beat % 2 === 0)) city.traffic(time);
   }
 
   /** the card shows once he is about to land */
@@ -270,21 +401,42 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
       : (motion.hit ? 9 * Math.exp(-since * 6) : 0) + motion.sense * (motion.senseFor > 0 ? 1.6 : 0);
     u.uSpeed.value = reduced ? 0 : motion.air * clamp((motion.speed - 20) / 14) * 0.5;
     u.uFocus.value.set(x / view.width, 1 - y / view.height);
-    if (quality.level < 2 || wipe > 0 || pull > 0) post.draw(scene, camera);
+    if (quality.level < LEVEL.flat || wipe > 0 || pull > 0) post.draw(scene, camera);
     else renderer.render(scene, camera);
   }
 
-  let before = performance.now();
+  const mouth = V(),
+    crown = V();
+  /** tells the page where his head is, only while somebody there wants to know */
+  function report() {
+    const head = toScreen(points.head),
+      [, top] = toScreen(crown.set(0, 0.3, 0).applyQuaternion(camera.quaternion).add(points.head));
+    show({
+      head,
+      mouth: toScreen(hero.head.localToWorld(mouth.set(0, 0.055, 0.11))),
+      radius: Math.abs(head[1] - top),
+      at: engine.settled() || (trip.intro === null && trip.at === trip.goal) ? trip.at : null,
+      flipping: trip.trick > 0,
+    });
+  }
+
+  let before = performance.now(),
+    /* nothing is drawn until the shaders are ready */
+    primed = false;
   /** `forced`: a fixed step in seconds, for tests */
   function frame(now: number, forced?: number) {
+    if (!primed) return;
     const raw = now - before;
     before = now;
+    beat++;
+    const began = performance.now();
     tick(raw, forced);
     act();
     entrance();
     sense();
     body();
     follow.update();
+    engine.pokes.update();
     living.forEach(x => x.update());
     cues.ground();
     cues.speak();
@@ -296,21 +448,32 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     if (motion.landed && trip.since > 1.95) endIntro(engine);
     weather();
     surroundings();
+    if (admit(trip.snap)) far.soon(trip.snap);
+    /* a stop may bring in something new that throws a shadow */
+    if (quality.level >= LEVEL.flat && beat % 90 === 0) casters();
     card();
     draw();
-    if (!forced && !trip.snap && !trip.pull && raw < 120) quality.measure(raw);
+    if (watched()) report();
+    /* a frame that had to compile a shader says nothing about the machine */
+    const compiled = renderer.info.programs?.length ?? 0;
+    if (compiled !== programs) quality.pause(500);
+    programs = compiled;
+    if (!forced && !trip.snap && !trip.pull && raw < 500) quality.measure(raw, performance.now() - began);
     trip.snap = false;
   }
 
   let raf = 0,
     running = false;
   const loop = (now: number) => {
-    frame(now);
+    /* held by the developer panel: no time passes, and none is owed afterwards */
+    if (import.meta.env.DEV && warp.speed === 0) before = now;
+    else frame(now);
     raf = requestAnimationFrame(loop);
   };
   const start = () => {
-    if (running) return;
+    if (running || !primed) return;
     running = true;
+    quality.pause();
     before = performance.now();
     raf = requestAnimationFrame(loop);
   };
@@ -318,9 +481,21 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     running = false;
     cancelAnimationFrame(raf);
   };
-  /* the city rests while the tab is hidden or somebody is busy at the cover desk */
-  const rest = () => (document.hidden || store.get().cover ? stop() : start()),
-    quiet = store.subscribe(rest);
+  const forget = installSnapshot(engine);
+  /* the city rests while the tab is hidden or a window lies over it: the cover desk, the photo desk, the credits,
+     a comic issue */
+  const busy = () => {
+      const s = store.get();
+      return s.cover || s.photo || s.credits || s.options || !!s.issue;
+    },
+    rest = () => (document.hidden || busy() ? stop() : start()),
+    quiet = store.subscribe(() => {
+      rest();
+      const before = quality.level;
+      quality.set(store.get().graphics);
+      /* resting behind the Options window: draw once, so the new picture shows */
+      if (!running && quality.level !== before) frame(performance.now(), 1 / 60);
+    });
   document.addEventListener('visibilitychange', rest, {signal});
   canvas.addEventListener(
     'webglcontextlost',
@@ -338,33 +513,86 @@ export function createCity(canvas: HTMLCanvasElement, page: Page, kit: Kit, stop
     () => {
       if (!view.narrow && canvas.clientWidth === view.width && canvas.clientHeight === view.height) return;
       layout();
+      /* what is worth drawing from afar depends on the size of the picture */
+      far.renew();
       trip.snap = true;
       if (!running) frame(performance.now());
+      else if (import.meta.env.DEV && warp.speed === 0) draw();
     },
     {signal},
   );
 
   if (location.hash === '#test') installTestHook(engine, {frame, start, stop, renderer});
+  const closePort = import.meta.env.DEV
+    ? openPort({engine, renderer, quality, step: () => frame(performance.now(), 1 / 60), refresh})
+    : null;
   if (wantsIntro()) startIntro(engine);
   if (!reduced) trip.wipe = 1;
-  frame(performance.now(), 1 / 60);
-  start();
-  const wake = window.setTimeout(() => {
-    for (const load of extras)
-      load().then(
-        make => !signal.aborted && living.push(make(engine)),
+  const unwarm = warmUp({renderer, scene, camera});
+  /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
+  async function furnish(loads: ReturnType<Extras[number]>[]) {
+    const putOut: Promise<unknown>[] = [];
+    for (const load of loads)
+      await load.then(
+        make => {
+          if (signal.aborted) return;
+          /* made in their order at once, so that one still compiling does not hold up the next */
+          putOut.push(warmed(() => putOutOne(make)).then(casters));
+        },
         () => console.warn('An extra did not load; the city works without it.'),
       );
-  }, 1200);
-  return () => {
-    clearTimeout(wake);
+    const nearest = scenes.map((_, i) => i).sort((a, b) => Math.abs(a - trip.station) - Math.abs(b - trip.station));
+    await Promise.all([...putOut, ...nearest.map(i => scenes[i].prepare?.())]);
+  }
+  /* his pictures go to the card one at a time, the programs compile off the frame, and only then the first picture */
+  async function prime() {
+    for (const texture of [kit.skin, kit.cloth, kit.mask]) {
+      renderer.initTexture(texture);
+      await new Promise(done => setTimeout(done));
+      if (signal.aborted) return;
+    }
+    /* only the stop he starts at is waited for */
+    groups.forEach((g, i) => (g.visible = Math.abs(i - trip.station) < 0.985));
+    cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
+    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
+    const loads = extras.map(load => load());
+    await Promise.all([compiledShown(renderer, scene, camera), post.warm()]);
+    if (signal.aborted) return;
+    let timer = 0;
+    await Promise.race([
+      Promise.all([furnish(loads), settled]),
+      new Promise(done => (timer = window.setTimeout(done, PATIENCE))),
+    ]);
+    clearTimeout(timer);
+    if (signal.aborted) return;
+    casters();
+    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
+    await compiledShown(renderer, scene, camera);
+    if (signal.aborted) return;
+    primed = true;
+    frame(performance.now(), 1 / 60);
+    /* the season is laid with the first picture: what it puts out in a stop is copied only now */
+    far.renew();
+    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
+    /* the rest of the city follows, ahead of the first flight */
+    void compiled(renderer, scene, camera);
+    /* an address may have opened a window before the city was built */
+    rest();
+    onShow();
+  }
+  const dispose = () => {
+    unwarm();
+    closePort?.();
     living.forEach(x => x.dispose?.());
     stop();
     quiet();
+    forget();
     life.abort();
     document.body.style.cursor = '';
     scenes.forEach(s => s.dispose?.());
+    far.dispose();
     post.dispose();
     renderer.dispose();
   };
+  return {ready: prime(), dispose};
 }

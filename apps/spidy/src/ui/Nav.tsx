@@ -74,6 +74,7 @@ export function Nav() {
           {text}
         </a>
       ))}
+      <a href="/bugle">Résumé</a>
       <button
         id="snd"
         type="button"

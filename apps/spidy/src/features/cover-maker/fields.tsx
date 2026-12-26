@@ -16,6 +16,11 @@ export const Words = ({label, id, value, set, most, hint, on, turn}: WordsProps)
   <div>
     <div className="label">
       <label htmlFor={id}>{label}</label>
+      {on && value.length >= most - 6 && (
+        <span className="count" id={`${id}-count`}>
+          {value.length}/{most}
+        </span>
+      )}
       <label className="show">
         <input
           type="checkbox"
@@ -31,6 +36,7 @@ export const Words = ({label, id, value, set, most, hint, on, turn}: WordsProps)
       type="text"
       value={value}
       maxLength={most}
+      aria-describedby={on && value.length >= most - 6 ? `${id}-count` : undefined}
       disabled={!on}
       autoComplete="off"
       enterKeyHint="done"

@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`takes the same numbers from the row on a desktop 1`] = `
+[
+  0.7993682485999244,
+  27023.429429425298,
+]
+`;
+
+exports[`takes the same numbers from the row on a phone 1`] = `
+[
+  0.10654101251302381,
+  19564.90406383747,
+]
+`;

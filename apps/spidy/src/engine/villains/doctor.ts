@@ -3,6 +3,7 @@ import {splat} from '@/engine/lib/webbing';
 import {canvasTex, glow} from '@/engine/lib/canvas';
 import {flat, toon} from '@/engine/lib/materials';
 import {im, loft, mesh} from '@/engine/lib/shapes';
+import {weld} from './weld';
 
 const DOUBLE = {side: THREE.DoubleSide};
 
@@ -56,6 +57,8 @@ function makeArm(parent: THREE.Object3D, s: number, coat: THREE.Material, glove:
   }
   const thumb = im(new THREE.CapsuleGeometry(0.027, 0.08, 3, 8), glove, -s * 0.105, -0.63, 0.045, lower, 0.6);
   thumb.rotation.set(-0.5, 0, -s * 0.7);
+  weld(lower);
+  weld(upper, [lower]);
   return {upper, lower};
 }
 
@@ -230,11 +233,14 @@ export function makeDoctor(parent: THREE.Object3D) {
     head,
     0.6,
   );
-  const brows = [-1, 1].map(s => {
-    const b = im(new THREE.CapsuleGeometry(0.03, 0.15, 3, 8), hair, s * 0.125, 0.142, 0.345, head, 0.5);
+  const brows = new THREE.Group();
+  head.add(brows);
+  for (const s of [-1, 1]) {
+    const y = s > 0 ? 0.154 : 0.142,
+      b = im(new THREE.CapsuleGeometry(0.03, 0.15, 3, 8), hair, s * 0.125, y, 0.345, brows, 0.5);
     b.rotation.set(0, s * 0.25, Math.PI / 2 + s * 0.38);
-    return b;
-  });
+  }
+  weld(brows);
   /* bowl cut: full round the back and sides, a heavy fringe in locks over the forehead */
   im(
     loft(
@@ -310,6 +316,10 @@ export function makeDoctor(parent: THREE.Object3D) {
   gag.position.set(0, 0.035, 0.4);
   spun.position.z = -0.4;
   gag.add(spun);
+  /* each piece that moves as one is drawn as one */
+  weld(mouth);
+  weld(head, [brows, mouth, cry, gag]);
+  weld(root, [head, arms.L.upper, arms.R.upper]);
   return {
     root,
     head,
@@ -318,18 +328,16 @@ export function makeDoctor(parent: THREE.Object3D) {
       mouth.visible = shock < 0.5;
       cry.visible = !mouth.visible;
       cry.scale.set(0.8, 1.15 * Math.max(0.3, shock), 1);
-      brows.forEach((b, i) => (b.position.y = 0.142 + 0.045 * shock + (i ? 0.012 : 0)));
+      brows.position.y = 0.045 * shock;
       gag.visible = web > 0.01;
       gag.scale.setScalar(Math.max(0.01, web));
     },
     /** `reach`: he sends his steel arms forward. `blind`: both hands go to his glasses */
     gesture(time: number, reach: number, blind: number) {
       const sway = 0.06 * Math.sin(time * 1.8);
-      for (const [arm, s] of [
-        [arms.L, 1],
-        [arms.R, -1],
-      ] as const) {
-        const lead = s < 0 ? reach : reach * 0.35;
+      for (const s of [1, -1]) {
+        const arm = s > 0 ? arms.L : arms.R,
+          lead = s < 0 ? reach : reach * 0.35;
         arm.upper.rotation.set(-0.35 - 0.75 * lead - 1.45 * blind + sway, 0, s * (0.42 + 0.22 * lead - 0.25 * blind));
         arm.lower.rotation.set(-1.15 + 0.75 * lead - 0.1 * blind - sway, 0, -s * (0.25 + 0.45 * blind));
       }

@@ -1,8 +1,14 @@
 import {useSyncExternalStore} from 'react';
+import {type Graphics, graphics, wantsCalm} from './prefs';
 
-export const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+/** less motion: chosen in Options, or asked by the system. Read once: a change loads the page again, except in
+ * development, where the panel changes it in place */
+export let reduced = wantsCalm();
+export const rethinkCalm = () => (reduced = wantsCalm());
 
 export interface State {
+  /** the comic issue being read */
+  issue: import('@/content/issues/types').IssueId | null;
   /** stop the visitor asked for */
   current: number;
   /** stop whose card is on screen, or null while the hero is in the air */
@@ -16,9 +22,29 @@ export interface State {
   sound: boolean;
   /** the comic cover window is open */
   cover: boolean;
+  /** the end credits are running */
+  credits: boolean;
+  /** the photo desk is open: the city holds still */
+  photo: boolean;
+  /** the Options window is open */
+  options: boolean;
+  graphics: Graphics;
 }
 
-let state: State = {current: 0, shown: null, flight: null, section: 'top', power: null, sound: false, cover: false};
+let state: State = {
+  issue: null,
+  current: 0,
+  shown: null,
+  flight: null,
+  section: 'top',
+  power: null,
+  sound: false,
+  cover: false,
+  credits: false,
+  photo: false,
+  options: false,
+  graphics: graphics(),
+};
 const listeners = new Set<() => void>();
 
 export const store = {

@@ -1,0 +1,670 @@
+/* electric: deep teal, acid yellow, mint */
+.iss-trace {
+  --table: #0d7a6c;
+  --page: #06312f;
+  --cap: #fff5e1;
+  --title: #ffe14d;
+  --title2: #000;
+}
+.iss-trace .folio {
+  color: #fff5e1;
+}
+.iss-trace .pn {
+  background: #000;
+}
+.iss-trace .front-cover .pg {
+  gap: 0;
+  padding: 0;
+  background:
+    radial-gradient(rgba(255, 225, 77, 0.16) 1.6px, transparent 2.2px) 0 0/11px 11px,
+    linear-gradient(160deg, #0b4b46, #031a1a 75%);
+}
+.iss-trace .strip-top {
+  background: #ffe14d;
+  color: var(--ink);
+}
+.iss-trace .mast {
+  position: relative;
+  z-index: 2;
+  padding: 1.4cqh 4cqw 0;
+}
+.iss-trace .mast h2 {
+  font-size: 38cqw;
+  line-height: 0.82;
+  color: #ffe14d;
+  -webkit-text-stroke: 6px #000;
+  paint-order: stroke fill;
+  text-shadow:
+    5px 5px 0 #17b890,
+    10px 10px 0 #000;
+  transform: skewY(-4deg);
+  text-align: center;
+}
+.iss-trace .mast p {
+  /* the slanted name rises at its right end: room for that */
+  margin-bottom: 2.6cqw;
+  margin-top: 2cqh;
+  text-align: center;
+  color: #fff5e1;
+}
+.iss-trace .front-cover .art {
+  position: absolute;
+  inset: 0;
+}
+:where(#issue) .bolt {
+  position: absolute;
+  fill: #ffe14d;
+  stroke: #000;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.iss-trace .front-cover .bolt {
+  left: 45cqw;
+  top: 22cqh;
+  width: 56cqw;
+  height: 72cqh;
+  opacity: 0.95;
+}
+.iss-trace .front-cover .bolt.small {
+  left: -5cqw;
+  top: 34cqh;
+  width: 24cqw;
+  height: 34cqh;
+  fill: #17b890;
+}
+:where(#issue) .handset {
+  position: absolute;
+  left: 7cqw;
+  bottom: 14cqh;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6cqh;
+  width: 52cqw;
+  height: 49cqh;
+  padding: 3.4cqh 3cqw;
+  border: 5px solid #000;
+  border-radius: 28px;
+  background: #eafaf4;
+  box-shadow:
+    0 0 0 4px #17b890,
+    10px 12px 0 4px #000;
+  rotate: -7deg;
+  font: 700 clamp(16px, 4cqw, 20px) var(--head);
+  color: var(--ink);
+}
+:where(#issue) .sms {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  width: 80%;
+  padding: 7px 10px 7px 34px;
+  border: 3px solid #000;
+  border-radius: 14px 14px 14px 2px;
+  background: #fff;
+  font: 700 16px var(--head);
+  white-space: nowrap;
+  color: var(--ink);
+}
+:where(#issue) .sms::before {
+  content: '₹';
+  position: absolute;
+  left: 8px;
+  font-size: 20px;
+}
+:where(#issue) .sms i {
+  width: 100%;
+  height: 5px;
+  background: #b9cfc8;
+}
+:where(#issue) .sms i + i {
+  width: 60%;
+}
+:where(#issue) .sms.in {
+  align-self: flex-end;
+  border-radius: 14px 14px 2px 14px;
+  background: #9df0d2;
+}
+:where(#issue) .handset .sms {
+  font-size: 0;
+}
+:where(#issue) .handset .sms::before {
+  font-size: 20px;
+}
+:where(#issue) .logged {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 4px;
+  border: 3px solid #000;
+  background: #ffe14d;
+}
+:where(#issue) .logged .ico {
+  --f: #17b890;
+  width: 26px;
+  height: 26px;
+}
+.iss-trace .flyer {
+  right: -3cqw;
+  top: 33cqh;
+  width: 62cqw;
+  height: 50cqh;
+}
+.iss-trace .price {
+  position: absolute;
+  z-index: 3;
+  right: 4cqw;
+  bottom: 14cqh;
+  padding: 7px 12px;
+  background: var(--hot);
+  border: 3px solid #000;
+  color: var(--ink);
+  rotate: 5deg;
+}
+.iss-trace .tagline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  min-height: 8.5cqh;
+  padding: 6px 12px;
+  background: #000;
+  color: #fff5e1;
+  text-align: center;
+}
+.iss-trace .blurb {
+  right: 1cqw;
+  top: 31cqh;
+  /* narrow enough inside the star that the words take two rows */
+  padding: 6cqw;
+  background: #17b890;
+}
+
+.iss-trace .night {
+  --bg:
+    radial-gradient(circle at 82% 16%, #fff5c2 0 5%, #17444a 5.5% 8%, transparent 8.5%),
+    linear-gradient(#10303f, #0a1c28);
+}
+:where(#issue) .receipts {
+  position: absolute;
+  left: 3%;
+  bottom: calc(6% + var(--s));
+  display: flex;
+  align-items: flex-end;
+  gap: 4%;
+  width: 72%;
+  height: 56%;
+}
+:where(#issue) .receipts li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  height: 100%;
+  padding: 6px 2px;
+  border: 3px solid #000;
+  background: #fff5e1;
+  font: 700 1em / 1 var(--head);
+  text-align: center;
+  clip-path: polygon(0 0, 100% 0, 100% 94%, 83% 100%, 66% 94%, 50% 100%, 33% 94%, 16% 100%, 0 94%);
+}
+:where(#issue) .receipts li:nth-child(odd) {
+  rotate: -2.5deg;
+  height: 88%;
+}
+:where(#issue) .receipts li:nth-child(even) {
+  rotate: 2deg;
+}
+:where(#issue) .receipts .ico {
+  width: min(100%, 38px);
+  height: auto;
+}
+:where(#issue) .receipts i {
+  width: 70%;
+  height: 4px;
+  background: #b7b0a0;
+}
+:where(#issue) .night .hero {
+  right: -1%;
+  bottom: 6%;
+  width: 27%;
+  height: 60%;
+}
+:where(#issue) .night .say {
+  right: 4%;
+  top: 8%;
+  max-width: 56%;
+}
+:where(#issue) .night .say.think {
+  border-radius: 50%;
+  padding: 0.7em 1.1em;
+}
+:where(#issue) .night .tail.bl {
+  left: 62%;
+}
+:where(#issue) .night .noise {
+  left: 5%;
+  top: 10%;
+  --noise: #9db7ff;
+}
+
+.iss-trace .incoming {
+  --bg: repeating-linear-gradient(115deg, #17b890 0 18px, #14a582 18px 36px);
+}
+:where(#issue) .incoming > .in {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3%;
+  padding: 12px 3% 0;
+}
+/* the messages along the top, the sound word under them */
+.iss-trace .incoming {
+  min-height: 9em;
+}
+:where(#issue) .incoming .sms {
+  width: 34%;
+  rotate: -5deg;
+}
+:where(#issue) .incoming .sms.in {
+  width: 22%;
+  align-self: flex-start;
+  rotate: 6deg;
+}
+:where(#issue) .incoming .noise {
+  right: 5%;
+  bottom: calc(var(--s) + 6px);
+}
+.iss-trace .inside {
+  --bg: #0b4b46;
+}
+:where(#issue) .vault {
+  position: absolute;
+  inset: calc(var(--s) + 4px) 4% auto;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  height: 52%;
+  padding: 3% 2%;
+  border: 4px dashed #ffe14d;
+  border-radius: 26px;
+}
+:where(#issue) .vault .step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  border: 3px solid #000;
+  background: #fff;
+  text-align: center;
+  font: 700 1em / 1 var(--head);
+}
+:where(#issue) .vault .lens {
+  background: #ffe14d;
+  --f: #17b890;
+}
+:where(#issue) .vault .ico {
+  width: min(70%, 52px);
+  height: auto;
+}
+:where(#issue) .arrow {
+  align-self: center;
+  width: 13px;
+  height: 20px;
+  background: #ffe14d;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+:where(#issue) .inside .say {
+  left: 8%;
+  right: 8%;
+  max-width: none;
+  bottom: 9%;
+}
+
+.iss-trace .yes {
+  --bg: #17b890;
+}
+:where(#issue) .txn {
+  position: absolute;
+  left: 6%;
+  top: 24%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 62%;
+  padding: 9px 12px;
+  border: 3px solid #000;
+  background: #fff;
+  rotate: -3deg;
+}
+:where(#issue) .txn span {
+  flex: 1;
+  height: 16px;
+  background: repeating-linear-gradient(#b9cfc8 0 5px, transparent 5px 11px);
+}
+:where(#issue) .txn b {
+  font: 700 26px var(--head);
+}
+:where(#issue) .rubber {
+  position: absolute;
+  right: 5%;
+  top: 62%;
+  padding: 0 14px 3px;
+  border: 5px double #c4142a;
+  border-radius: 8px;
+  background: rgba(255, 245, 225, 0.92);
+  color: #c4142a;
+  font: 400 clamp(26px, 7cqw, 38px) var(--fx);
+  letter-spacing: 0.05em;
+  rotate: -13deg;
+}
+:where(#issue) .yes .noise {
+  right: 5%;
+  top: 7%;
+}
+.iss-trace .yes {
+  min-height: 10em;
+}
+.iss-trace .maybe {
+  --bg: radial-gradient(rgba(13, 11, 26, 0.22) 1.6px, transparent 2px) 0 0/10px 10px, #ffb13d;
+}
+:where(#issue) .tray {
+  position: absolute;
+  left: 5%;
+  bottom: 7%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 45%;
+  padding: 6px 8px 8px;
+  border: 4px solid #000;
+  border-radius: 6px 6px 16px 16px;
+  background: #06312f;
+  color: #fff;
+  font: 700 1.1em var(--head);
+}
+:where(#issue) .slip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border: 2px solid #000;
+  background: #fff;
+  color: var(--ink);
+}
+:where(#issue) .slip .ico {
+  width: 26px;
+  height: 26px;
+}
+:where(#issue) .slip i {
+  flex: 1;
+  height: 6px;
+  background: #cbc3b0;
+}
+:where(#issue) .slip em {
+  font: 400 24px var(--fx);
+  color: #c4142a;
+}
+:where(#issue) .maybe .say {
+  right: 3%;
+  top: calc(var(--s) * 2);
+  max-width: 46%;
+}
+:where(#issue) .maybe .tail.bl {
+  left: 58%;
+}
+:where(#issue) .maybe .hero {
+  right: 1%;
+  bottom: -3%;
+  width: 34%;
+  height: 46%;
+}
+
+:where(#issue) .twins {
+  position: relative;
+}
+.iss-trace .one {
+  --bg: #3f7df0;
+}
+.iss-trace .two {
+  --bg: #9b5cf0;
+}
+:where(#issue) .twins .pn > .in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 6%;
+  color: #fff;
+  font: 700 1.3em var(--head);
+}
+:where(#issue) .twins .ico {
+  width: auto;
+  height: min(36%, 76px);
+  aspect-ratio: 1;
+}
+:where(#issue) .twins .say {
+  top: 8%;
+  font-size: 0.85em;
+  white-space: nowrap;
+  max-width: 94%;
+}
+:where(#issue) .twins .one .say {
+  left: 7%;
+}
+:where(#issue) .twins .two .say {
+  right: 7%;
+}
+:where(#issue) .equals {
+  position: absolute;
+  left: calc(50% - 26px);
+  top: 48%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: none !important;
+  border: 4px solid #000;
+  border-radius: 50%;
+  background: #ffe14d;
+  font: 400 40px var(--fx);
+}
+.iss-trace .gold {
+  --bg: #241a05;
+}
+:where(#issue) .cases {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+}
+:where(#issue) .cases i {
+  border-radius: 3px;
+  background: linear-gradient(135deg, #ffe894, #e8a81c);
+  opacity: 0.9;
+}
+:where(#issue) .cases i:nth-child(3n) {
+  opacity: 0.65;
+}
+:where(#issue) .cases i:nth-child(7n) {
+  opacity: 0.45;
+}
+:where(#issue) .gold strong {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: max-content;
+  max-width: 90%;
+  padding: 2px 14px 6px;
+  border: 4px solid #000;
+  background: #fff5e1;
+  text-align: center;
+  font: 400 clamp(26px, 8cqw, 42px) / 1 var(--fx);
+  letter-spacing: 0.03em;
+  rotate: -3deg;
+}
+:where(#issue) .gold .noise {
+  right: 3%;
+  bottom: 6%;
+  --noise: var(--hot);
+}
+
+.iss-trace .splash {
+  --bg: #f3f2ee;
+}
+.iss-trace .splash .screen img {
+  object-fit: contain;
+  object-position: 50% 50%;
+  background: #f3f2ee;
+}
+:where(#issue) .accounts {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+:where(#issue) .accounts li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 2px 4px;
+  border: 3px solid #000;
+  border-radius: 12px;
+  background: #eafaf4;
+  font: 700 16px / 1.05 var(--head);
+  text-align: center;
+}
+:where(#issue) .accounts li:nth-child(even) {
+  background: #ffe14d;
+  --f: #17b890;
+}
+:where(#issue) .accounts .ico {
+  width: clamp(24px, 5cqh, 40px);
+  height: auto;
+}
+:where(#issue) .chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:where(#issue) .chips span {
+  flex: 1 1 auto;
+  padding: 2px 8px 4px;
+  border: 3px solid #000;
+  background: #17b890;
+  font: 700 16px var(--head);
+  text-align: center;
+}
+
+.iss-trace .board {
+  --bg:
+    linear-gradient(90deg, transparent 0 18px, rgba(23, 184, 144, 0.22) 18px 20px, transparent 20px) 0 0/34px 34px,
+    linear-gradient(transparent 0 18px, rgba(23, 184, 144, 0.22) 18px 20px, transparent 20px) 0 0/34px 34px, #04211f;
+}
+.iss-trace .board > .in {
+  position: static;
+  margin: 3.5px;
+  padding: 7px;
+}
+:where(#issue) .board ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+:where(#issue) .board li {
+  padding: 2px 9px 4px;
+  border: 3px solid #000;
+  border-left: 10px solid #ffe14d;
+  background: #fff5e1;
+  font-size: 16px;
+  line-height: 1.16;
+}
+:where(#issue) .board b {
+  margin-right: 6px;
+  font: 700 17px var(--head);
+  color: #0a6a5c;
+}
+.iss-trace .bye {
+  --bg: #0b4b46;
+}
+.iss-trace .bye .bolt {
+  left: 6%;
+  top: -5%;
+  width: 24%;
+  height: 112%;
+}
+.iss-trace .bye .hero {
+  left: 8%;
+  bottom: 2%;
+  width: 36%;
+  height: 94%;
+}
+.iss-trace .bye .say {
+  left: 52%;
+  top: 24%;
+  max-width: 44%;
+}
+.iss-trace .aside .say {
+  flex: 1;
+}
+@container (max-height: 580px) {
+  :where(#issue) .board li {
+    padding-block: 0 2px;
+    line-height: 1.08;
+  }
+}
+
+/* narrow pages: the three steps share every pixel, and the balloon stays off the second question mark */
+@container (max-width: 320px) {
+  :where(#issue) .twins .say {
+    max-width: calc(90% - var(--s));
+    white-space: normal;
+  }
+  :where(#issue) .incoming .sms {
+    width: 37%;
+    padding: 7px 3px 7px 22px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  :where(#issue) .incoming .sms::before {
+    left: 6px;
+  }
+  :where(#issue) .incoming .sms.in {
+    width: 18%;
+  }
+  :where(#issue) .vault {
+    inset-inline: 2%;
+    padding-inline: 1%;
+  }
+  :where(#issue) .vault .step {
+    font-size: 14px;
+  }
+  :where(#issue) .arrow {
+    width: 9px;
+  }
+}
+@container (max-width: 350px) and (max-height: 580px) {
+  :where(#issue) .tray {
+    bottom: 4%;
+    gap: 3px;
+    width: 45%;
+  }
+}

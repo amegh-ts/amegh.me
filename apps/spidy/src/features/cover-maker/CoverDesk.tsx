@@ -300,7 +300,7 @@ export default function CoverDesk({close}: {close(): void}) {
             id="cover-name"
             value={name}
             set={setName}
-            most={28}
+            most={24}
             hint={choices.called === 'You' ? 'Your name' : choices.called}
             on={titled}
             turn={setTitled}
@@ -310,7 +310,7 @@ export default function CoverDesk({close}: {close(): void}) {
             id="cover-line"
             value={line}
             set={setLine}
-            most={48}
+            most={40}
             hint={lineFor(choices.voice, flat ? 0 : rival, act)}
             on={spoken}
             turn={setSpoken}

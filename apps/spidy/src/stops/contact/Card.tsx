@@ -1,5 +1,6 @@
 import {store} from '@/app/store';
 import {email, socials} from '@/content/contact';
+import {tribute} from '@/content/credits';
 import {Buttons} from '@/ui/Buttons';
 import {Card, type CardPlace} from '@/ui/Card';
 
@@ -11,16 +12,17 @@ export default (place: CardPlace) => (
       <a className="btn main" href={`mailto:${email}`}>
         {email}
       </a>
-      <button className="btn" type="button" onClick={() => store.set({cover: true})}>
+      <button className="btn cover-open" type="button" onClick={() => store.set({cover: true})}>
         Make your comic cover
+      </button>
+      <button className="btn" type="button" onClick={() => store.set({credits: true})}>
+        Roll the credits
       </button>
     </div>
     <Buttons
       actions={[...socials, {label: 'Résumé', href: '/bugle'}, {label: 'amegh.me', href: 'https://amegh.me/'}]}
       plain
     />
-    <footer>
-      © 2026 Amegh T S, Kozhikode, Kerala, India. An unofficial fan tribute, not connected to Marvel or Sony.
-    </footer>
+    <footer>{tribute}</footer>
   </Card>
 );

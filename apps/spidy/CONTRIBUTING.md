@@ -4,23 +4,53 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 
 ## Where things go
 
-| You want to                                      | Go to                                                                                     |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| change words                                     | `src/content/`                                                                            |
-| change what stands at a stop                     | `src/stops/<id>/`                                                                         |
-| change how he moves                              | `src/engine/hero/`, `src/engine/flight/`                                                  |
-| add something he does while he waits             | `src/engine/hero/idle/`, then name it in `place.acts` of one stop                         |
-| add a scene that plays at a stop                 | a new folder in `src/stops/<id>/`, joined with `withExtra` in `scene.ts` so it loads late |
-| add something that lives in the whole city       | a new folder in `src/features/`, listed in `src/features/extras.ts`                       |
-| add a separate page                              | an HTML file in the app root, its code in `src/pages/`, listed in `vite.config.ts`        |
-| add something else that is not tied to one stop  | a new folder in `src/features/`                                                           |
-| add a villain to the cover maker                 | `src/features/cover-maker/rivals/`, listed in its `index.ts`                              |
-| add a ready cover to the cover maker             | `src/features/cover-maker/stories.ts`                                                     |
-| change where hero and villain stand on a cover   | `src/features/cover-maker/arrange.ts`                                                     |
-| add a sticker or a sound word to the cover maker | `src/features/cover-maker/stickers/`                                                      |
-| change colours or spacing of the page            | `src/styles/` (`tokens.css` holds the shared values)                                      |
+| You want to                                      | Go to                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| change words                                     | `src/content/`                                                                             |
+| add or change a comic issue                      | words in `src/content/issues/`, drawings in `src/features/issues/art/`                     |
+| change what he says in his balloons              | `src/content/quips.ts`; when and where in `src/features/balloons/`                         |
+| change the photo and its front page              | `src/content/frontpage.ts`, `src/features/photo/`                                          |
+| change the end credits                           | `src/content/credits.ts`, `src/features/credits/`                                          |
+| change the live weather tint and its chip        | `src/features/weather/`, the sky in `src/engine/sky/weather.ts`                            |
+| change a season's dates                          | `src/content/seasons.ts`                                                                   |
+| change how a season looks                        | `src/engine/sky/looks.ts`                                                                  |
+| change what a season puts out                    | `src/features/seasons/`                                                                    |
+| change dawn, dusk and night                      | `src/engine/sky/day.ts` (when), `night.ts` (how it looks)                                  |
+| change a festival dressing or its dates          | `src/features/festivals/`, dates and lines in `src/content/festivals.ts`                   |
+| add something that answers a touch               | a new file in `src/features/`, registered with `engine.pokes.add` (`engine/core/pokes.ts`) |
+| change the Options window                        | `src/features/options/`, what it keeps in `src/app/prefs.ts`                               |
+| change where a skill was used                    | `src/content/usage.ts`                                                                     |
+| change the story of a job                        | `src/content/stories.ts`                                                                   |
+| change what shows of recent GitHub work          | `src/content/github.ts`, the wording in `src/content/headlines.ts`                         |
+| move the corner controls                         | `src/features/options/dock.css`                                                            |
+| change what stands at a stop                     | `src/stops/<id>/`                                                                          |
+| change how he moves                              | `src/engine/hero/`, `src/engine/flight/`                                                   |
+| add something he does while he waits             | `src/engine/hero/idle/`, then name it in `place.acts` of one stop                          |
+| add a scene that plays at a stop                 | a new folder in `src/stops/<id>/`, joined with `withExtra` in `scene.ts` so it loads late  |
+| add something that lives in the whole city       | a new folder in `src/features/`, listed in `src/features/extras.ts`                        |
+| add a separate page                              | an HTML file in the app root, its code in `src/pages/`, listed in `vite.config.ts`         |
+| add something else that is not tied to one stop  | a new folder in `src/features/`                                                            |
+| add a villain to the cover maker                 | `src/features/cover-maker/rivals/`, listed in its `index.ts`                               |
+| add a ready cover to the cover maker             | `src/features/cover-maker/stories.ts`                                                      |
+| change where hero and villain stand on a cover   | `src/features/cover-maker/arrange.ts`                                                      |
+| add a sticker or a sound word to the cover maker | `src/features/cover-maker/stickers/`                                                       |
+| change colours or spacing of the page            | `src/styles/` (`tokens.css` holds the shared values)                                       |
 
 `src/engine/core/types.ts` holds the contracts between the engine and the stops. Read it first.
+
+## Loading
+
+- The hero's files are asked for once, in `engine/lib/heroFiles.ts`, and `main.tsx` starts them before the city's code has arrived. The build ships `hero.bin` gzipped (`?gz`, in `vite.config.ts`).
+- Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. After changing `hero.webp`, `wrap.webp` or `mask.webp`, make the copies again and update the sums in `heroFiles.test.ts`: `cwebp -q 86 -m 6 -sharp_yuv -resize 1024 1024 hero.webp -o hero-1k.webp` (the same for `wrap`; `-resize 1024 512` for `mask`).
+- Nothing is drawn before its program is ready. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do.
+
+## The page for wrong addresses
+
+`404.html` and `src/pages/lost/`. It must read and link out with scripts off, shows the failed address with `textContent` only, stays under three flashes a second and holds still for reduced motion. In `pnpm dev` any unknown address shows it with status 404 (`lostPage` in `vite.config.ts`), as Cloudflare does in production.
+
+## Seasons
+
+A season's light, sky, leaves and walls are numbers in `src/engine/sky/looks.ts`, laid on by `engine/sky/season.ts` from the first picture. `src/features/seasons/` only puts things out, and they fade in when they arrive. The order each frame is: `setLight` (the stop's own day), season, live weather, then the clock (`night.ts`). `darkness()` from `engine/sky/day.ts` (0 day, 1 night) is what anything that lights a lamp should read. Green parts of a material turn with the season when it is wrapped in `foliage()`. Things on roofs and pavements are placed from the stop cameras, so they are seen; they are instanced, one drawing call for each kind. Look at a change with `?season=`, at several hours and weathers, before and after.
 
 ## Rules the linter checks
 
@@ -43,6 +73,14 @@ A scene returns only the parts it needs: `update`, `performer` (he does somethin
 - Every extra respects `calm` (visitor prefers no motion: draw a still) and is lighter on phones.
 - Heavy extras load when he comes near, never at start-up.
 - All art is drawn by us in code. No film stills, logos, ripped models or audio.
+- `src/engine/core/watch.ts` tells a feature where he is after every frame (`watchHero`) and what the visitor did (`watchDeeds`). `snapshot.ts` takes one picture of the present frame without moving the clock.
+- The corner controls (camera, Options, weather chip) stand at fixed places set in `src/features/options/dock.css` and never move. Cards are kept clear of them; balloons and captions yield to them.
+- A balloon never lies on his face or body. When there is no room beside his head it gets narrower, and only then stays silent (`src/features/balloons/place.ts`).
+- Things that answer a touch are balls in the world, not meshes: give `engine.pokes.add` a place, a size, a light and one or more moves. Lines for them go in `pokes` in `src/content/quips.ts`, by the same id.
+- Festival dates are written by hand. Once a year, update them from the Kerala government holiday list.
+- A window over the page is a field in `src/app/store.ts`. Add it to the city's rest check in `engine/core/city.ts` and to `behind()` in `features/balloons/run.ts`.
+- Weather comes from Open-Meteo through `src/content/weather.ts`, for the city, the news screens and the résumé. Without an answer, or with the visitor's switch off, they show none.
+- The city's live look: `src/features/weather/mood.ts` turns a reading into plain numbers, `src/engine/sky/weather.ts` lays them over each stop's light. Add `?weather=rain` (clear, cloud, overcast, mist, drizzle, heavy, storm) and `&hour=21` to the address to see any of them.
 - Open the page with `#test` to get `window.__test`: jump to a stop or into a flight and step frame by frame.
 
 ## Before you push
@@ -52,3 +90,13 @@ pnpm format && pnpm typecheck && pnpm test && pnpm build
 ```
 
 Bump `version` in `package.json`; CI asks for it on the way to `main`.
+
+## Developer panel
+
+In `pnpm dev` there is a round `</>` button tagged DEV, dressed like the camera and Options buttons: bottom right on a wide window, under the camera button on a phone held upright, above the Options button on a phone on its side. The backquote key opens and closes it, Escape closes it, and `?dev=0` leaves it out for clean screenshots.
+
+It offers: jumping between stops and replaying the last flight; opening the issues, credits, photo desk, cover maker, Options, the plain version and the other pages; forcing weather, hour, festival, GitHub headlines, graphics and less motion; pausing, single-stepping and slowing the city clock; a live read-out; making him talk, flip, shoot a web or set off a prop; debug overlays; an event log; and copying an address for the present state.
+
+Closing the panel puts the clock and the overlays back. Collapse it to keep them.
+
+It lives in `src/features/dev/` and never ships: `main.tsx` imports it only when `import.meta.env.DEV` is true, and the few hooks it needs in the engine (`engine/core/devPort.ts`) are behind the same test.

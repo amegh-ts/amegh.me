@@ -14,6 +14,7 @@ function makeLamp(scene: THREE.Scene, x: number, y: number, z: number, way: THRE
     steel = toon(0x4a4660, {rim: 0.6, rimColor: 0xffb0a0}),
     dark = toon(0x2a2438);
   g.position.set(x, y, z);
+  g.userData.far = true;
   scene.add(g);
   im(new THREE.CylinderGeometry(1.9, 2.3, 0.7, 20), dark, 0, 0.35, 0, g, 1);
   for (const s of [-1, 1]) im(new THREE.BoxGeometry(0.35, 3.4, 1), steel, s * 2.25, 2.1, 0, g, 1);

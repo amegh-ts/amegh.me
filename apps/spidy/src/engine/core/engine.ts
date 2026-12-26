@@ -6,6 +6,7 @@ import type {makeRunner} from '@/engine/hero/skeleton';
 import type {Kit} from '@/engine/hero/suit';
 import type {Threads} from '@/engine/webs/threads';
 import type {Shots} from '@/engine/webs/shots';
+import type {Pokes} from './pokes';
 import type {Post} from './post';
 import type {HeroPoints, Legs, Motion, StopDef, StopPlace, StopScene, ToScreen, Trip} from './types';
 
@@ -37,6 +38,7 @@ export interface Engine {
   trip: Trip;
   motion: Motion;
   toScreen: ToScreen;
+  /** the things in the city that answer a touch */ pokes: Pokes;
   /** the way he faces at a stop, in radians */ stopYaw(i: number): number;
   /** at rest at a stop, free to react to the visitor */ settled(): boolean;
   signal: AbortSignal;

@@ -1,0 +1,452 @@
+#experience .jobs {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#experience .jobs li {
+  display: flex;
+  padding: 0;
+  border: 3px solid var(--ink);
+  background: #fff;
+  transition:
+    transform 0.18s,
+    box-shadow 0.18s,
+    background 0.18s;
+}
+#experience .jobs button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 10px 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px/1.35 var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+#experience .jobs img {
+  margin-bottom: 6px;
+}
+#experience .jobs .when {
+  font: 700 14px var(--head);
+  color: var(--redD);
+}
+#experience .jobs .place {
+  font: 700 21px/1.15 var(--head);
+}
+#experience .jobs .short {
+  display: none;
+}
+#experience .jobs li.hot,
+#experience .jobs li:hover {
+  transform: translate(-1px, -2px) rotate(-0.6deg);
+  box-shadow: 5px 6px 0 var(--ink);
+  background: #fff3c4;
+}
+/* one story open: the panels shrink to a strip of tabs above it */
+#experience h2.small {
+  font-size: 30px;
+  margin-bottom: 8px;
+}
+#experience .jobs.open {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+#experience .jobs.open button {
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+#experience .jobs.open :is(img, .when, .place, .brief) {
+  display: none;
+}
+#experience .jobs.open .short {
+  display: block;
+  font: 700 18px var(--head);
+}
+#experience .jobs.open li.on {
+  transform: translateY(-2px);
+  background: var(--ink);
+  box-shadow: 0 5px 0 var(--red);
+}
+#experience .jobs.open li.on button {
+  color: var(--paper);
+  text-decoration: underline 3px var(--hot);
+  text-underline-offset: 4px;
+}
+
+#experience .story {
+  margin-top: 14px;
+  border: 4px solid var(--ink);
+  background: #fff;
+  padding: 0 16px 14px;
+  box-shadow: 6px 6px 0 rgba(13, 11, 26, 0.25);
+}
+#experience .story figure {
+  position: relative;
+  margin: 0 -16px 8px;
+  border-bottom: 4px solid var(--ink);
+}
+#experience .story img {
+  display: block;
+  width: 100%;
+  height: clamp(84px, 24vh, 210px);
+  margin: 0;
+  border: 0;
+  object-fit: cover;
+  /* a wide, low cut: aim at him, not at the sky above */
+  object-position: 50% 28% !important;
+}
+#experience .story figcaption {
+  position: absolute;
+  left: -4px;
+  bottom: -4px;
+  padding: 1px 12px 2px;
+  border: 3px solid var(--ink);
+  background: #ffd23e;
+  font: 700 17px var(--head);
+}
+#experience .shut {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 28px/1 var(--head);
+  cursor: pointer;
+}
+#experience .shut:hover {
+  background: var(--hot);
+}
+#experience .story h3 {
+  font-size: 30px;
+  line-height: 1.05;
+}
+#experience .story .role {
+  font: 700 17px var(--head);
+  color: var(--redD);
+}
+#experience .story ul {
+  list-style: none;
+  margin-top: 6px;
+}
+#experience .story ul li {
+  position: relative;
+  padding: 3px 0 3px 17px;
+  border: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+#experience .story ul li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.68em;
+  width: 7px;
+  height: 7px;
+  background: var(--red);
+  border: 2px solid var(--ink);
+  box-sizing: content-box;
+  transform: rotate(45deg);
+}
+#experience .story .last {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 10px 4px;
+  border: 2px solid var(--ink);
+  background: #fff0b3;
+  font: 600 italic 15px/1.3 var(--body);
+  transform: rotate(-0.6deg);
+}
+#experience .story .btn {
+  display: flex;
+  margin-top: 12px;
+}
+
+.anim #experience .story {
+  animation: story-in 0.34s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes story-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9) rotate(-2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #experience .jobs li {
+    transition: none;
+  }
+  #experience .jobs li:hover,
+  #experience .jobs li.hot,
+  #experience .jobs.open li.on {
+    transform: none;
+  }
+  #experience .story {
+    animation: story-fade 0.3s;
+  }
+  @keyframes story-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* low laptop windows */
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 690px) {
+  #experience .story img {
+    height: 112px;
+  }
+  #experience .story ul li {
+    font-size: 14px;
+    padding-block: 1px;
+  }
+  #experience .story h3 {
+    font-size: 23px;
+  }
+  #experience .story .btn {
+    margin-top: 7px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 820px), (max-height: 500px) {
+  #experience .jobs {
+    gap: 6px;
+  }
+  #experience .jobs button {
+    padding: 0 6px 5px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  #experience .jobs img {
+    margin-bottom: 3px;
+  }
+  #experience .jobs .when {
+    font-size: 12px;
+  }
+  #experience .jobs .place {
+    font-size: 14.5px;
+  }
+  /* the cap already says what this is */
+  #experience h2.small {
+    display: none;
+  }
+  #experience .jobs.open {
+    gap: 5px;
+  }
+  #experience .jobs.open button {
+    min-height: 38px;
+    padding: 0 2px;
+  }
+  #experience .jobs.open .short {
+    font-size: 16px;
+  }
+  #experience .story {
+    margin-top: 10px;
+    border-width: 3px;
+    padding: 0 10px 10px;
+  }
+  #experience .story figure {
+    margin: 0 -10px 6px;
+    border-width: 3px;
+  }
+  #experience .story img {
+    height: clamp(64px, 11vh, 100px);
+  }
+  #experience .story figcaption {
+    font-size: 15px;
+    border-width: 2px;
+  }
+  #experience .shut {
+    width: 40px;
+    height: 40px;
+    top: 4px;
+    right: 4px;
+  }
+  #experience .story h3 {
+    font-size: 21px;
+  }
+  #experience .story .role {
+    font-size: 15px;
+  }
+  #experience .story ul {
+    margin-top: 3px;
+  }
+  #experience .story ul li {
+    font-size: 14px;
+    line-height: 1.3;
+    padding: 2px 0 2px 15px;
+  }
+  #experience .story .last {
+    margin-top: 5px;
+    font-size: 14px;
+  }
+  #experience .story .btn {
+    margin-top: 8px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 820px) and (max-height: 700px) {
+  #experience .jobs img {
+    display: none;
+  }
+  #experience .story img {
+    height: 60px;
+  }
+  #experience .shut {
+    width: 36px;
+    height: 36px;
+  }
+  #experience .story figure {
+    margin-bottom: 4px;
+  }
+  #experience .jobs button {
+    padding-top: 3px;
+  }
+}
+/* phone on its side: the picture makes way for the words */
+@media (min-width: 560px) and (max-height: 500px) {
+  #experience .jobs img,
+  #experience .story img,
+  #experience .story figcaption,
+  #experience .story .role {
+    display: none;
+  }
+  #experience .jobs.open button {
+    min-height: 32px;
+  }
+  #experience .story {
+    position: relative;
+    margin-top: 7px;
+    padding: 4px 9px 7px;
+  }
+  #experience .story figure {
+    position: static;
+    margin: 0;
+    border: 0;
+  }
+  #experience .shut {
+    top: 3px;
+    right: 3px;
+    width: 30px;
+    height: 30px;
+    font-size: 20px;
+  }
+  #experience .story h3 {
+    font-size: 18px;
+  }
+  #experience .story ul {
+    margin: 0;
+  }
+  #experience .story ul li {
+    padding-block: 1px;
+    font-size: 13px;
+    line-height: 1.22;
+  }
+  /* clear of the close button, which sits beside the first line here */
+  #experience .story ul li:first-child {
+    padding-right: 30px;
+  }
+  #experience .story .last {
+    margin-top: 3px;
+    padding-block: 1px;
+    font-size: 13px;
+  }
+  #experience .story .btn {
+    margin-top: 5px;
+    min-height: 36px;
+  }
+}
+
+/* an open story in a window about 600px high: a shorter picture, no second heading */
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 640px) {
+  #experience h2.small {
+    display: none;
+  }
+  #experience .story {
+    margin-top: 8px;
+    padding-bottom: 10px;
+  }
+  #experience .story img {
+    height: 64px;
+  }
+  #experience .story figure {
+    margin-bottom: 4px;
+  }
+}
+/* the smallest phones: the whole story has to fit below the corner controls, so the picture makes way for the words */
+@media (max-width: 360px) and (min-height: 501px) and (max-height: 600px) {
+  #experience .story {
+    position: relative;
+    margin-top: 6px;
+    padding: 4px 9px 7px;
+  }
+  #experience .story figure {
+    position: static;
+    margin: 0;
+    border: 0;
+  }
+  #experience .story img,
+  #experience .story figcaption {
+    display: none;
+  }
+  #experience .shut {
+    top: 3px;
+    right: 3px;
+    width: 34px;
+    height: 34px;
+    font-size: 22px;
+  }
+  #experience .story h3,
+  #experience .story .role {
+    padding-right: 36px;
+    font-size: 18px;
+  }
+  #experience .story .role {
+    font-size: 15px;
+  }
+  #experience .story ul li {
+    font-size: 13px;
+    line-height: 1.22;
+    padding-block: 1px;
+  }
+  #experience .story .last {
+    margin-top: 3px;
+    font-size: 13px;
+  }
+  #experience .story .btn {
+    margin-top: 6px;
+    min-height: 40px;
+  }
+}
+/* the lowest phones on their side: every line counts */
+@media (min-width: 560px) and (max-height: 400px) {
+  #experience .copy {
+    padding-top: 11px;
+    padding-bottom: 4px;
+  }
+  #experience .story {
+    margin-top: 4px;
+    padding-bottom: 4px;
+  }
+  #experience .story ul li {
+    font-size: 12.5px;
+    line-height: 1.16;
+    padding-block: 0;
+  }
+  /* level, and a little apart: turned, its corner lay on the last bullet */
+  #experience .story .last {
+    margin-top: 3px;
+    transform: none;
+  }
+  #experience .story .btn {
+    margin-top: 3px;
+  }
+}

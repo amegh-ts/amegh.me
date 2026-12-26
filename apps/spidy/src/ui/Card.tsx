@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import {type ReactNode, useEffect, useRef} from 'react';
 import {reduced, useStore} from '@/app/store';
+import {gate} from './cardGate';
 
 export interface CardPlace {
   /** which stop on the trip */ index: number;
@@ -18,7 +19,10 @@ interface Props extends CardPlace {
 /** One stop on the page: a card that lands with the hero and leans toward the pointer. */
 export function Card({index, id, section = id, label, cap, right = false, extra = '', children}: Props) {
   const shown = useStore(s => s.shown === index),
-    copy = useRef<HTMLDivElement>(null);
+    copy = useRef<HTMLDivElement>(null),
+    panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => gate(panel.current!, index), [index]);
 
   useEffect(() => {
     const el = copy.current;
@@ -45,7 +49,7 @@ export function Card({index, id, section = id, label, cap, right = false, extra 
       aria-label={label}
     >
       <div className="pin">
-        <div className="panel">
+        <div className="panel" ref={panel}>
           <div className="copy" ref={copy}>
             <p className="cap">{cap}</p>
             {children}

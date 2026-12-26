@@ -11,5 +11,6 @@ export const unitide: Mission = {
   actions: [
     {label: 'Try the demo', href: 'https://teamsync-one.vercel.app'},
     {label: 'View code', href: 'https://github.com/TVRCloud/unitide'},
+    {label: 'Read the issue', href: 'https://amegh.me/work/unitide', issue: 'unitide'},
   ],
 };

@@ -47,6 +47,7 @@ const page = () =>
 /** the booking schedule, hung over the beam on two threads. `home` is its middle */
 export function makeSchedule(parent: THREE.Object3D, home: THREE.Vector3, size: number) {
   const sheet = new THREE.Group();
+  sheet.name = 'schedule';
   parent.add(sheet);
   sheet.scale.setScalar(size);
   im(new THREE.BoxGeometry(WIDE + 0.12, TALL + 0.12, 0.08), toon(0x2b2438), 0, 0, 0, sheet, 1.2);

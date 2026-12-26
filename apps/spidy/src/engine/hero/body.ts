@@ -32,7 +32,9 @@ export function makeBody(e: Engine) {
     tmp2 = V(),
     shoulder = V(),
     arm = V();
+  const under = V();
   let wasPlanted = true,
+    /** turned to look back over his shoulder, 0 to 1 */ regret = 0,
     mood = 0,
     /** 0 waiting, 1 at work. Work is quicker, and he changes pace gradually */ pace = 0;
   const ease = (k: number) => 1 - Math.exp(-s.dt * k);
@@ -124,11 +126,16 @@ export function makeBody(e: Engine) {
     tmp2.set(x, y + (hangs(places[to]) ? 1 : -0.6), z).sub(m.center);
     if (tmp2.lengthSq() > 1) tmp.lerp(tmp2.normalize(), ss(1.1, 0.4, left) * (1 - ss(0.3, 0.05, left)));
     tmp.normalize().applyQuaternion(inverse);
+    /* wanted back the way he came: he cannot turn round in the air, but he looks there at once */
+    regret += (((s.goal - to) * s.dir < 0 ? 1 : 0) - regret) * ease(8);
+    target.sp[1] += 12 * regret;
+    target.ch[1] += 22 * regret;
     const see = ss(-0.1, 0.55, tmp.z) * 0.7 * (1 - 0.7 * m.sprint),
       side = deg(Math.atan2(tmp.x, tmp.z)) - target.hr[1] - target.sp[1] - target.ch[1],
       up = deg(-Math.asin(clamp(tmp.y, -1, 1))) - target.hr[0] - target.sp[0] - target.ch[0];
     target.hd[1] += (clamp(side, -60, 60) - target.hd[1]) * see;
     target.hd[0] += (clamp(up, -58, 40) - target.hd[0]) * see;
+    target.hd[1] += (55 - target.hd[1]) * regret;
   }
 
   /** every joint is on its own spring, so parts start, overshoot and settle at different times */
@@ -139,13 +146,8 @@ export function makeBody(e: Engine) {
       joints.reset(target);
       return;
     }
-    if (planted && !wasPlanted && s.since < 0.1) {
-      joints.kick('hips', 1, -3.4);
-      joints.kick('ch', 0, 190);
-      joints.kick('hd', 0, 150);
-      joints.kick('lh', 1, -2.4);
-      joints.kick('rh', 1, -3);
-    }
+    /* coming down: the feet are planted where they touch, not eased on to the floor */
+    if (planted && !wasPlanted && s.since < 0.1) soles.touch();
     wasPlanted = planted;
     const quick =
       m.sprint > 0.2
@@ -160,10 +162,20 @@ export function makeBody(e: Engine) {
     const {root, arms} = hero;
     root.quaternion.copy(rotation);
     root.position.set(0, -HIP, 0).applyQuaternion(rotation).add(m.center);
-    if (m.planted && !stiff) soles.update(m.target, pose, root.position, rotation, facing, s.dt, s.act, e.idle.air);
+    /* a support that gives way takes his feet with it */
+    const give = m.support ?? tmp.set(0, 0, 0);
+    soles.ride(tmp2.subVectors(give, under));
+    under.copy(give);
+    m.support?.set(0, 0, 0);
+    if (m.planted && !stiff)
+      soles.update(m.target, pose, root.position, rotation, facing, s.dt, s.act, e.idle.air, s.charge > 0.55);
     else soles.release();
     if (s.at !== null && places[s.at].stance === 'stand')
       for (const k of ['lh', 'rh'] as const) pose[k][1] = Math.max(0.1, pose[k][1]);
+    /* the body is held low or high by a landing or a push: hands and soles stay where the pose puts them in the world */
+    if (m.sink) for (const k of ['lh', 'rh', 'lf', 'rf'] as const) pose[k][1] += m.sink / SCALE;
+    /* spring() writes a fresh pose every frame, so this is never added twice */
+    m.sink = 0;
     inverse.copy(rotation).invert();
     for (const [k, side] of [
       ['L', 1],

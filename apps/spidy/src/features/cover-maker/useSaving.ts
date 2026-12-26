@@ -1,16 +1,12 @@
 import {useState} from 'react';
+import {fileName} from './filename';
 
 export const touch = matchMedia('(pointer:coarse)').matches;
 
 const toFile = async (picture: HTMLCanvasElement, title: string) => {
   const b = await new Promise<Blob | null>(done => picture.toBlob(done, 'image/png'));
   if (!b) throw new Error('no picture');
-  const slug =
-    title
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, '-')
-      .replace(/^-|-$/g, '') || 'my';
-  return new File([b], `${slug}-comic-cover.png`, {type: 'image/png'});
+  return new File([b], fileName(title), {type: 'image/png'});
 };
 
 /** saving and sharing the finished picture, one job at a time */

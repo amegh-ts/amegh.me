@@ -8,5 +8,5 @@ export const oppam: Mission = {
   title: 'An online counselling platform',
   text: 'I work across the web app and backend: session booking, country pricing, invoices, support tickets, and the staff side, from onboarding to leave and payroll.',
   stack: ['Next.js', 'Node.js', 'PostgreSQL', 'Socket.IO', 'AWS', 'Playwright'],
-  actions: [{label: 'Read the case study', href: 'https://amegh.me/work/oppam'}],
+  actions: [{label: 'Read the case study', href: 'https://amegh.me/work/oppam', issue: 'oppam'}],
 };

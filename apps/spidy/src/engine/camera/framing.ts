@@ -10,6 +10,7 @@ export interface Shot {
   /** from the hero to the camera */ offset: THREE.Vector3;
   /** shift of the picture, -1 to 1 */ x: number;
   y: number;
+  /** pixels from the bottom of the picture that the card under him covers, or 0 */ floor: number;
 }
 export interface View {
   width: number;
@@ -36,8 +37,12 @@ export function frameStops(view: View, places: StopPlace[]) {
     const panel = pins[i].querySelector<HTMLElement>('.panel')!;
     let share = s.share,
       room = 0,
-      x = s.side * (s.beside ?? 0.46) * Math.min(1, 2 / aspect);
-    if (narrow) {
+      x = s.side * (s.beside ?? 0.46) * Math.min(1, 2 / aspect),
+      floor = 0,
+      drop = s.drop ?? -0.03;
+    /* a phone on its side lays the card beside him, as a desktop does */
+    const under = narrow && !(height <= 500 && width >= 560);
+    if (under) {
       /* phones: the scene gets exactly the space left between the menu and this stop's card */
       const top = document.querySelector('nav')!.offsetHeight,
         bottom = Math.min(pins[i].offsetHeight, innerHeight) - panel.offsetHeight - 34,
@@ -49,8 +54,15 @@ export function frameStops(view: View, places: StopPlace[]) {
       );
       share = TALL / seen;
       room = 1 - (top * 2 + free) / height + (2 * (s.lift || 0)) / seen;
+      floor = panel.offsetHeight + 20;
     } else {
       share *= aspect < 1.3 ? 0.8 : 1;
+      if (narrow) {
+        /* on its side: all of him between the menu with its thread and the bottom of the screen */
+        const top = document.querySelector('nav')!.offsetHeight + 16;
+        share = Math.min(share, (0.78 * (height - top)) / height);
+        drop = -top / height;
+      }
       /* beside a card: everything he works with has to fit between the card and the edge of the screen */
       const [l, r] = s.reach || [1.6, 1.6],
         edge = height < 500 ? 16 : 62,
@@ -66,8 +78,9 @@ export function frameStops(view: View, places: StopPlace[]) {
       e = rad(s.elevation);
     return {
       offset: V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(distance),
-      x: narrow ? s.phoneShift || 0 : x,
-      y: narrow ? room : (s.drop ?? -0.03),
+      x: under ? s.phoneShift || 0 : x,
+      y: under ? room : drop,
+      floor,
     };
   });
 }

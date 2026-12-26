@@ -1,63 +1,47 @@
+/* the page for wrong addresses: layout and the card. The picture is in art.css, movement in motion.css */
 @import '@fontsource/bangers/latin-400.css';
 @import '@fontsource/barlow/latin-400.css';
 @import '@fontsource/barlow-condensed/latin-700.css';
 @import '../../styles/tokens.css';
+@import './art.css';
+@import './motion.css';
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   min-height: 100vh;
   min-height: 100svh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 24px;
+  padding: 24px 24px 56px;
   overflow-x: hidden;
   color: var(--ink);
   font: 400 18px/1.45 var(--body);
-  background:
-    radial-gradient(rgba(255, 92, 82, 0.28) 1.4px, transparent 1.8px) 0 0/10px 10px,
-    linear-gradient(115deg, transparent 58%, #4a0a26 58% 74%, #7d0d1e 74%),
-    var(--ink);
+  background: linear-gradient(115deg, transparent 60%, #3a0a24 60% 76%, #5c0a1a 76%) fixed var(--ink);
 }
 main {
-  display: flex;
-  align-items: center;
-  gap: 40px;
-  max-width: 980px;
-}
-.hero {
   position: relative;
-  flex: 0 0 min(400px, 38vw);
-}
-.hero img {
-  display: block;
+  display: grid;
+  grid-template-columns: auto minmax(0, 520px);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 5vw, 80px);
   width: 100%;
-}
-.hero img + img {
-  position: absolute;
-  inset: 0;
-  mix-blend-mode: screen;
-  opacity: 0.75;
-}
-.hero img:nth-child(2) {
-  filter: brightness(1.2) sepia(1) saturate(9) hue-rotate(140deg);
-  transform: translateX(-9px);
-  clip-path: inset(18% 0 58% 0);
-}
-.hero img:nth-child(3) {
-  filter: brightness(1.2) sepia(1) saturate(9) hue-rotate(290deg);
-  transform: translateX(11px);
-  clip-path: inset(56% 0 20% 0);
 }
 .note {
   position: relative;
-  padding: 34px 30px 30px;
+  padding: 34px 30px 26px;
   background: var(--paper);
   border: 4px solid var(--ink);
   box-shadow: 9px 9px 0 #000;
-  transform: rotate(-0.8deg);
+  rotate: -0.8deg;
 }
 .cap {
   position: absolute;
@@ -69,12 +53,41 @@ main {
   font: 700 18px var(--head);
 }
 h1 {
+  position: relative;
   margin-bottom: 12px;
-  font: 400 clamp(42px, 6vw, 70px)/0.98 var(--fx);
+  font: 400 clamp(36px, 5.4vw, 70px) / 0.98 var(--fx);
   color: var(--red);
   text-transform: uppercase;
+  text-wrap: balance;
 }
-a {
+.where {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin-top: 14px;
+  padding: 8px 12px;
+  border: 3px dashed var(--ink);
+  font-size: 16px;
+}
+.where dt {
+  font: 700 16px/1.45 var(--head);
+}
+.where dd {
+  overflow-wrap: anywhere;
+}
+/* a very long address keeps to two lines, so the way out stays in view */
+code {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font:
+    400 15px/1.45 ui-monospace,
+    Menlo,
+    monospace;
+}
+.home {
   display: inline-block;
   margin-top: 18px;
   padding: 10px 18px;
@@ -84,52 +97,211 @@ a {
   color: var(--paper);
   font: 700 20px var(--head);
   text-decoration: none;
+  transition:
+    translate 0.15s ease,
+    box-shadow 0.15s ease;
 }
-a:hover {
-  background: var(--blue);
+.home:hover {
+  translate: -2px -2px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 12px;
+}
+nav a {
+  padding: 4px 0;
+  color: var(--ink);
+  font: 700 18px var(--head);
+  text-underline-offset: 3px;
+}
+nav a:hover {
+  color: var(--redD);
+}
+.hold {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 6px 14px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 0 0 0 2px var(--paper);
+  color: var(--ink);
+  font: 700 15px var(--head);
+  cursor: pointer;
+}
+.hold[aria-pressed='true'] {
+  background: var(--hot);
 }
 :focus-visible {
   outline: 3px solid #0a7f9c;
   outline-offset: 3px;
 }
-@media (max-width: 720px) {
+.hold:focus-visible {
+  outline-color: var(--sense);
+}
+
+/* upright screens: the picture over the card */
+@media (max-width: 760px), (max-width: 1000px) and (orientation: portrait) {
+  body {
+    padding: 14px 14px 58px;
+  }
   main {
-    flex-direction: column;
-    gap: 14px;
+    grid-template-columns: minmax(0, 520px);
+    justify-items: center;
+    gap: 22px;
   }
-  .hero {
-    flex-basis: auto;
-    width: min(230px, 60vw);
+  .note {
+    width: 100%;
+    padding: 28px 18px 18px;
+  }
+  .cap {
+    left: 8px;
+  }
+  body {
+    align-content: center;
+    font-size: 16px;
+    padding-bottom: 14px;
+  }
+  /* under the card, where it can cover nothing */
+  .hold {
+    position: static;
+    justify-self: end;
+    margin-top: 14px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .hero img:nth-child(2) {
-    animation: slip 2.6s steps(1) infinite;
+@media (orientation: portrait) and (max-height: 700px) {
+  body {
+    font-size: 15px;
   }
-  .hero img:nth-child(3) {
-    animation: slip 3.4s steps(1) -1.2s infinite reverse;
+  main {
+    gap: 16px;
+  }
+  .note {
+    padding: 22px 14px 12px;
+  }
+  h1 {
+    margin-bottom: 6px;
+    font-size: 32px;
+  }
+  .where {
+    margin-top: 8px;
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+  .where dt,
+  .where code {
+    font-size: 14px;
+  }
+  .home {
+    margin-top: 10px;
+    padding: 7px 14px;
+    font-size: 18px;
+  }
+  /* into the empty corner beside the picture, so it costs no height */
+  .hold {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    margin: 0;
+    padding: 3px 10px;
+    font-size: 13px;
   }
 }
-/* small slices jump a few times, then it is quiet for a while */
-@keyframes slip {
-  0% {
-    transform: translateX(-9px);
-    clip-path: inset(18% 0 58% 0);
+/* the smallest phones */
+@media (orientation: portrait) and (max-height: 600px) {
+  body {
+    padding: 10px 10px 8px;
+    font-size: 14px;
   }
-  8% {
-    transform: translateX(16px);
-    clip-path: inset(62% 0 22% 0);
+  main {
+    gap: 12px;
   }
-  16% {
-    transform: translateX(-20px);
-    clip-path: inset(35% 0 52% 0);
+  .note {
+    padding: 18px 12px 8px;
   }
-  24% {
-    transform: translateX(7px);
-    clip-path: inset(8% 0 80% 0);
+  .cap {
+    top: -15px;
+    font-size: 15px;
   }
-  34% {
-    transform: translateX(-5px);
-    clip-path: inset(70% 0 12% 0);
+  h1 {
+    font-size: 28px;
+  }
+  nav {
+    gap: 0 14px;
+  }
+  nav a {
+    font-size: 16px;
+  }
+}
+/* a phone held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  body {
+    padding: 22px 16px 12px;
+    font-size: 14px;
+  }
+  main {
+    grid-template-columns: auto minmax(0, 480px);
+    gap: 28px;
+  }
+  .note {
+    padding: 20px 18px 12px;
+  }
+  .cap {
+    top: -16px;
+    font-size: 15px;
+  }
+  h1 {
+    margin-bottom: 6px;
+    font-size: 34px;
+  }
+  .where {
+    margin-top: 8px;
+    padding: 4px 10px;
+    font-size: 14px;
+  }
+  .where dt,
+  nav a {
+    font-size: 15px;
+  }
+  .home {
+    margin-top: 10px;
+    padding: 6px 14px;
+    font-size: 17px;
+  }
+  nav {
+    margin-top: 4px;
+  }
+  .hold {
+    top: 8px;
+    bottom: auto;
+  }
+}
+/* a finger gets 40px at least; the picture gives up the height on the smallest phones (art.css) */
+@media (pointer: coarse) {
+  nav a,
+  .home,
+  .hold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+  }
+  nav {
+    /* closer words, so all five keep to one line even on the smallest phone */
+    column-gap: 7px;
+  }
+  nav a {
+    min-width: 40px;
+  }
+}
+@media (pointer: coarse) and (max-width: 340px) {
+  nav a {
+    font-size: 15px;
   }
 }

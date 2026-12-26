@@ -15,11 +15,16 @@ Opens http://localhost:8766/, also on the same Wi-Fi at http://<mac-ip>:8766/. `
 
 ```
 index.html            head tags; the address comes from VITE_SITE_URL in .env
-src/content/          all text: one file per project, plus skills, experience, contact
+src/content/          all text: one file per project, plus skills, experience, contact, and for the extras
+                      issues/, quips.ts, frontpage.ts, credits.ts, weather.ts, festivals.ts, github.ts,
+                      usage.ts (where each skill was used), stories.ts (a short story for each job)
 src/stops/<id>/       one folder per stop: Card.tsx (text), scene.ts (3D), light.ts, its props,
                       and the scene that plays there (doc-ock, electro, ferry, goblin, symbiote, train)
-src/features/         things that stand on their own: arrival (through the portal on amegh.me), cover-maker, captions, city-life, kozhikode
-src/pages/            pages next to the city: bugle (the résumé at /bugle), lost (404)
+src/features/         things that stand on their own: arrival (through the portal on amegh.me), cover-maker, captions, city-life, kozhikode,
+                      issues (case studies as comics), balloons (what he says), photo (a picture for a front page),
+                      credits (end credits), weather (live Kozhikode weather), festivals (dressings by date),
+                      pokes (small things that answer a touch), options (the Options window)
+src/pages/            pages next to the city: bugle (the résumé at /bugle), lost (404.html, shown for any wrong address)
 src/engine/           the 3D city; knows no stop by name. `villains/` holds the models a stop or the cover may use
   core/               contracts (types.ts), assembly and frame order (city.ts), picture, quality
   hero/               body, suit, poses, springs, resting, landing
@@ -30,11 +35,44 @@ src/engine/           the 3D city; knows no stop by name. `villains/` holds the 
   effects/  audio/    dust, words, shade, spider-sense; sound
   lib/                small helpers everybody may use
 src/ui/  src/styles/  menu, rail, card; css by part
-src/app/              start-up, store, one gesture one stop
+src/app/              start-up, store, one gesture one stop, the visitor's choices (prefs.ts)
 worker/index.ts       Cloudflare Worker: http to https redirect
 public/               copied as-is: _headers, link preview picture, icon
 hero-source/          files the hero was made from; ignored by git
 ```
+
+A comic issue opens at `#issue-<id>` and the end credits at `#credits`. The city rests while either is open, and while the cover desk or photo desk is.
+
+## What the visitor can choose
+
+Options (bottom left on a desktop, under the menu on a phone) holds the plain version (no 3D, just the pages), less motion, tilt to look on a phone, sound, live weather and the graphics level. `src/app/prefs.ts` keeps the choices. These words in the address help when checking:
+
+| Address                            | Shows                                            |
+| ---------------------------------- | ------------------------------------------------ |
+| `?plain=1`, `?plain=0`             | the plain version on or off (the choice is kept) |
+| `?quality=low`, `high`, `auto`     | that graphics level, for this page only          |
+| `?weather=rain`, with `&hour=21`   | a made-up weather at that hour, asking nobody    |
+| `?festival=onam`, `?festival=none` | a festival's dressing, or an ordinary day        |
+| `?github=demo`, `?github=off`      | made-up recent activity, or none                 |
+
+## Seasons
+
+The city follows Kozhikode's year, by the date in India: dry season (December to February), summer (March to May), the southwest monsoon (June to September) and Thulavarsham (October and November). A season sets the light, sky, leaves, walls, sea and what is put out on roofs and pavements; the live weather still decides whether it is raining. Two seasons blend over the five days either side of a boundary. Dates are in `src/content/seasons.ts`; `?season=winter`, `summer`, `monsoon`, `thulavarsham`, `off` or `auto` forces one.
+
+## Day and night
+
+Each stop's own light is its look by day. Dawn, golden hour, dusk and night are laid over it by the clock in Kozhikode, with today's sunrise and sunset from the weather reading, or typical ones for the season. `?hour=18.5` forces a time.
+
+## Outside services
+
+The visitor's browser asks two services, and the page works without either:
+
+- [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) for the weather in Kozhikode. The city follows it, and the news screens and the résumé show it.
+- The GitHub API (`api.github.com`) for recent public activity on the account's own repositories, shown on the news screens and the résumé. Only the repository name, what was done and when are read.
+
+## Once a year
+
+Update the festival dates in `src/content/festivals.ts` from the Kerala government holiday list. Dates that follow the moon may move by a day.
 
 Adding or changing something? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 

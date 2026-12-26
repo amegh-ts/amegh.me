@@ -1,4 +1,7 @@
+import {existsSync, readFileSync, statSync} from 'node:fs';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {gzipSync} from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type {Plugin} from 'vite';
 import {defineConfig} from 'vitest/config';
@@ -24,8 +27,60 @@ const addressTags = (): Plugin => {
   };
 };
 
+/** `file?gz` is the address of a gzip copy. Servers do not compress unknown kinds of file (hero.bin) themselves, so the
+    build does, and the browser unpacks it. Development serves the file as it is */
+const gzipFile = (): Plugin => {
+  let build = false;
+  return {
+    name: 'gzip-file',
+    enforce: 'pre',
+    configResolved(config) {
+      build = config.command === 'build';
+    },
+    load(id) {
+      if (!id.endsWith('?gz')) return;
+      const file = id.slice(0, -3);
+      if (!build) return `export {default} from ${JSON.stringify(file + '?url')};`;
+      this.addWatchFile(file);
+      /* not named .gz: some servers would then decode it for us, and others not */
+      const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.(\w+)$/, '.$1z'),
+        ref = this.emitFile({type: 'asset', name, source: gzipSync(readFileSync(file), {level: 9})});
+      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+    },
+  };
+};
+
+/** In development a wrong address gets 404.html with status 404, as Cloudflare does in production. */
+const lostPage = (): Plugin => ({
+  name: 'lost-page',
+  apply: 'serve',
+  configureServer(server) {
+    const {root, publicDir} = server.config;
+    const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
+    server.middlewares.use((req, res, next) => {
+      const path = (req.url ?? '/').split(/[?#]/)[0]!;
+      /* pages, and what Vite serves under names of its own */
+      if (req.method !== 'GET' || /^\/($|bugle$|@|__|node_modules\/)/.test(path)) return next();
+      let name = path;
+      try {
+        name = decodeURIComponent(path);
+      } catch {
+        /* not a real escape: no file has such a name */
+      }
+      if (!name.includes('\0') && [root, publicDir].some(dir => isFile(join(dir, name)))) return next();
+      server
+        .transformIndexHtml('/404.html', readFileSync(join(root, '404.html'), 'utf8'))
+        .then(html => {
+          res.writeHead(404, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache'});
+          res.end(html);
+        })
+        .catch(next);
+    });
+  },
+});
+
 export default defineConfig({
-  plugins: [addressTags(), react()],
+  plugins: [addressTags(), gzipFile(), lostPage(), react()],
   resolve: {alias: {'@': fileURLToPath(new URL('./src', import.meta.url))}},
   server: {port: 8766, host: true},
   preview: {port: 8766, host: true},

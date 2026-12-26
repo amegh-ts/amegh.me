@@ -5,6 +5,8 @@ export type StopId = (typeof STOP_IDS)[number];
 export interface Action {
   label: string;
   href: string;
+  /** opens this comic issue in place; the href is what happens without it */
+  issue?: 'oppam' | 'trace' | 'travalet' | 'unitide';
 }
 export interface Mission {
   id: StopId;

@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import bin from '@/assets/hero.bin?url';
-import skin from '@/assets/hero.webp?url';
-import face from '@/assets/mask.webp?url';
-import cloth from '@/assets/wrap.webp?url';
+import {heroData, heroPicture, onFullHero, PICTURES, wantsFullHero} from '@/engine/lib/heroFiles';
 import {inkMat, toon} from '@/engine/lib/materials';
 import {smoothstep} from '@/engine/lib/math';
+import {U} from '@/engine/sky/uniforms';
 
 /* The hero's body: Quaternius "Superhero Male" (CC0) painted with our own suit and fitted to the skeleton in skeleton.ts.
    hero.bin holds every part with its bone weights; the scripts that make it are in hero-source/ */
@@ -21,22 +19,28 @@ export type Kit = {
   mask: THREE.Texture;
 };
 
-export async function loadKit(): Promise<Kit> {
-  const image = async (url: string) => {
-    const t = await new THREE.TextureLoader().loadAsync(url);
+/** `small`: half-size pictures, swapped for the full ones when a large picture of him is wanted */
+export async function loadKit(small = false): Promise<Kit> {
+  small &&= !wantsFullHero();
+  const picture = async (url: string) => {
+    const t = new THREE.Texture(await heroPicture(url));
     t.flipY = false;
     t.anisotropy = 8;
+    t.needsUpdate = true;
     return t;
   };
-  const [data, a, b, c] = await Promise.all([
-    fetch(bin).then(r => {
-      if (!r.ok) throw new Error('hero.bin ' + r.status);
-      return r.arrayBuffer();
-    }),
-    image(skin),
-    image(cloth),
-    image(face),
-  ]);
+  const [data, a, b, c] = await Promise.all([heroData(), ...PICTURES[small ? 'small' : 'full'].map(picture)] as const);
+  if (small) {
+    onFullHero(async () => {
+      const full = await Promise.all(PICTURES.full.map(heroPicture));
+      [a, b, c].forEach((t, i) => {
+        /* a new size needs new room on the card */
+        t.dispose();
+        t.image = full[i];
+        t.needsUpdate = true;
+      });
+    });
+  }
   const size = new Uint32Array(data, 0, 1)[0];
   return {
     ...JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size))),
@@ -108,6 +112,29 @@ function spreadArm(kit: Kit, pos: Int16Array, index: Uint8Array, weight: Uint8Ar
   }
 }
 
+/* After dark he is lit as a film lights a night scene: warm light thrown up off the street on the side we see, and a
+   soft cool edge from the sky. Both go by the clock and are nothing by day */
+function nightLit<M extends THREE.MeshToonMaterial>(m: M) {
+  const before = m.onBeforeCompile.bind(m),
+    key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, renderer) => {
+    before(s, renderer);
+    s.uniforms.uNightFill = U.uDarkness;
+    s.fragmentShader =
+      'uniform float uNightFill;\n' +
+      s.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `if(uNightFill>0.){vec3 eyeward=normalize(vViewPosition);float edge=1.-clamp(abs(dot(normal,eyeward)),0.,1.);
+          float under=smoothstep(.7,-.6,normal.y);
+          outgoingLight+=(diffuseColor.rgb*vec3(1.,.83,.68)*(.74+.3*under)+vec3(.058,.038,.032))*uNightFill;
+          outgoingLight+=vec3(.34,.48,.8)*smoothstep(.42,.92,edge)*(.55+.45*smoothstep(-.5,.5,normal.x+normal.y))*.46*uNightFill;}
+        #include <opaque_fragment>`,
+      );
+  };
+  m.customProgramCacheKey = () => 'night-' + key;
+  return m;
+}
+
 export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THREE.Object3D) {
   const list = kit.names.map(n => bones[n]);
   const skeleton = new THREE.Skeleton(
@@ -141,11 +168,11 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
   };
   mask.customProgramCacheKey = () => 'mask';
   const mats = {
-    mask,
-    body: suit,
-    cloth: toon(0xffffff, {map: kit.cloth, side: THREE.DoubleSide}),
-    gold: toon(0xe6a93a, {rim: 0.5, rimColor: 0xfff0c0}),
-    hair: toon(0x2b2027, {rim: 0.45, rimColor: 0x6d4a5c, side: THREE.DoubleSide}),
+    mask: nightLit(mask),
+    body: nightLit(suit),
+    cloth: nightLit(toon(0xffffff, {map: kit.cloth, side: THREE.DoubleSide})),
+    gold: nightLit(toon(0xe6a93a, {rim: 0.5, rimColor: 0xfff0c0})),
+    hair: nightLit(toon(0x2b2027, {rim: 0.45, rimColor: 0x6d4a5c, side: THREE.DoubleSide})),
   };
   const widths = {mask: 0.75, body: 0.75, cloth: 0.75, gold: 0.4, hair: 0.45};
   for (const k of Object.keys(kit.parts) as (keyof typeof mats)[]) {

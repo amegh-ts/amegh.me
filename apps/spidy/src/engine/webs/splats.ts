@@ -84,7 +84,8 @@ export function makeSplats(scene: THREE.Scene) {
         s.m.visible = s.age < STAY;
         if (!s.m.visible) return;
         const p = Math.min(1, s.age / 0.16);
-        s.m.scale.setScalar(s.size * (1 - (1 - p) ** 3) * (1 + 0.18 * Math.sin(p * Math.PI)));
+        /* it spreads out and stops where it is */
+        s.m.scale.setScalar(s.size * (1 - (1 - p) ** 3));
         s.m.material.opacity = Math.min(1, (STAY - s.age) / DISSOLVE);
       });
     },

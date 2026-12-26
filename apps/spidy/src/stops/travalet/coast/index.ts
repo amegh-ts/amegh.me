@@ -1,9 +1,13 @@
 /* the coast behind the jetty at golden hour: a wooded headland, hills in the haze, a spit with palms, boats and gulls */
 import * as THREE from 'three';
 import type {StopScene} from '@/engine/core/types';
-import {inkMat} from '@/engine/lib/materials';
+import {foliage, inkMat} from '@/engine/lib/materials';
 import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
+import {SEASON} from '@/engine/sky/season';
+import {afloat} from '@/engine/sky/waves';
+import {wind, windIn} from '@/engine/sky/wind';
+import {hauled, moored} from './boats';
 import {gulls} from './gulls';
 import {houseboat} from './houseboat';
 import {land, waterline, type Shape} from './land';
@@ -26,11 +30,12 @@ const HEADLAND: Shape & {x: number; z: number} = {x: -17, z: -86, long: 44, deep
     sand: 0.5,
   };
 
-export function coast(group: THREE.Group, height: number): StopScene {
+/** `yield` marks where the work can wait for the next quiet moment: all at once it stalls a weak phone for a second */
+export function* coast(group: THREE.Group, height: number): Generator<void, StopScene> {
   const sea = -height,
     rnd = makeRandom(57),
-    ground = new THREE.MeshLambertMaterial({vertexColors: true}),
-    leaves = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide}),
+    ground = foliage(new THREE.MeshLambertMaterial({vertexColors: true})),
+    leaves = foliage(new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})),
     turn = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     at = new THREE.Vector3(),
@@ -45,6 +50,7 @@ export function coast(group: THREE.Group, height: number): StopScene {
     return {o, h};
   };
 
+  yield;
   /* headland: palms along the beach, round crowns on the slope */
   const {o: head, h} = shore(HEADLAND, NARROW ? 90 : 150, 9),
     beach: THREE.Matrix4[] = [],
@@ -71,6 +77,7 @@ export function coast(group: THREE.Group, height: number): StopScene {
     head.add(m);
     return m;
   };
+  yield;
   forest(palm(6, 1.3, false, 3), leaves, beach);
   const crown = new THREE.IcosahedronGeometry(1.15, 1),
     bumps = crown.attributes.position;
@@ -80,20 +87,23 @@ export function coast(group: THREE.Group, height: number): StopScene {
     bumps.setXYZ(i, at.x, at.y * 0.85, at.z);
   }
   crown.computeVertexNormals();
-  const trees = forest(crown, new THREE.MeshLambertMaterial(), wood),
+  const trees = forest(crown, foliage(new THREE.MeshLambertMaterial()), wood),
     shades = [0x2f5f30, 0x3f7434, 0x567f36, 0x2a5438].map(c => new THREE.Color(c));
   wood.forEach((_, i) => trees.setColorAt(i, shades[i % 4]));
 
+  yield;
   /* two ridges far out, only shapes in the haze */
   for (const s of HILLS) shore(s, 60, 0);
 
   /* a spit of sand close by; its palms lean into the picture */
+  yield;
   const {o: spit, h: sand} = shore(SPIT, 44, 3.4);
   for (const [x, z, high, lean, spin, seed] of [
     [1.6, 0.4, 6.6, 2.5, -0.15, 5],
     [-0.6, -0.9, 7.8, 1.5, 0.5, 6],
     [2.7, -1.1, 4.7, 1.9, 0.9, 7],
   ]) {
+    yield;
     const geo = palm(high, lean, true, seed),
       m = new THREE.Mesh(geo, leaves);
     m.position.set(x, sand(x, z) - 0.15, z);
@@ -101,19 +111,78 @@ export function coast(group: THREE.Group, height: number): StopScene {
     m.add(new THREE.Mesh(geo, inkMat(0.35)));
     spit.add(m);
     m.userData.sway = seed;
+    m.name = 'palm';
+    /* turned first, then tipped by the wind */
+    m.rotation.order = 'ZXY';
   }
   const near = spit.children.filter(c => c.userData.sway);
+  /* in the monsoon the fishing boats are hauled up: on the near spit, and along the beach of the headland */
+  const ashore = [hauled(spit, sand, NARROW ? 2 : 3, 2.4, 3), hauled(head, h, NARROW ? 3 : 6, 9, 11)];
 
+  yield;
   const boat = houseboat(group);
   boat.scale.setScalar(1.15);
+  boat.name = 'houseboat';
+  boat.rotation.order = 'YXZ';
+  /* and two lie tied up under their sheets, one each side of the jetty */
+  const tied = moored(
+    group,
+    NARROW
+      ? [
+          [3.9, -0.6, 1.35],
+          [-4.2, -4, 1.9],
+        ]
+      : [
+          /* far enough back that its bow does not poke up from the foot of the picture */
+          [9.6, -7.5, 1.25],
+          [-6.4, 1.6, 1.8],
+        ],
+  );
   const fly = gulls(group, NARROW ? 5 : 9);
   return {
     update({time, calm}) {
       const t = calm ? 0 : time;
-      boat.position.set(13 + 5 * Math.sin(t * 0.045), sea + 0.35 + 0.05 * Math.sin(t * 0.9), -45);
-      boat.rotation.set(0.012 * Math.sin(t * 0.8), 2.95 + 0.06 * Math.sin(t * 0.1), 0.008 * Math.sin(t));
-      near.forEach(p => (p.rotation.z = 0.014 * Math.sin(t * 0.8 + p.userData.sway)));
+      /* a slow round on the bay, always bow first */
+      const round = t * 0.045,
+        x = 13 - 8 * Math.sin(round),
+        z = -50 + 5 * Math.cos(round),
+        heading = Math.atan2(5 * Math.sin(round), -8 * Math.cos(round)),
+        way = windIn(group.rotation.y),
+        cos = Math.cos(group.rotation.y),
+        sin = Math.sin(group.rotation.y),
+        water = afloat(
+          group.position.x + x * cos + z * sin,
+          group.position.z - x * sin + z * cos,
+          group.rotation.y + heading,
+          13,
+          3,
+          t,
+        ),
+        /* a wind on the beam heels it a little */
+        heel = 0.03 * wind.strength * (way.x * Math.sin(heading) + way.z * Math.cos(heading));
+      boat.position.set(x, water.y + sea + 0.35, z);
+      boat.rotation.set(water.roll + heel, heading, water.pitch);
+      /* the palms give to the wind and spring back */
+      for (const p of near) {
+        const give = wind.strength * (0.016 + 0.014 * Math.sin(t * 1.3 + p.userData.sway));
+        p.rotation.set(way.z * give * 3, p.rotation.y, -way.x * give * 3);
+      }
       fly(t);
+      for (const fleet of ashore) fleet.visible = SEASON.boats;
+      for (const {boat: tiedUp, x: bx, z: bz, heading: h} of tied) {
+        tiedUp.visible = SEASON.boats;
+        if (!SEASON.boats) continue;
+        const under = afloat(
+          group.position.x + bx * cos + bz * sin,
+          group.position.z - bx * sin + bz * cos,
+          group.rotation.y + h,
+          6,
+          2,
+          t,
+        );
+        tiedUp.position.y = under.y + sea + 0.1;
+        tiedUp.rotation.set(under.roll, h, under.pitch);
+      }
     },
   };
 }

@@ -10,6 +10,6 @@ export const trace: Mission = {
   stack: ['Hono', 'Cloudflare Workers', 'D1', 'React', 'Flutter', 'Kotlin'],
   actions: [
     {label: 'Open Trace', href: 'https://app.trace-money.workers.dev'},
-    {label: "How it's built", href: 'https://amegh.me/work/trace'},
+    {label: "How it's built", href: 'https://amegh.me/work/trace', issue: 'trace'},
   ],
 };

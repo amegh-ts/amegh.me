@@ -13,7 +13,8 @@ const STAY = 5.5,
   STRINGS = 2,
   LINKS = 24;
 
-export function symbiote(group: THREE.Group, orbs: THREE.Object3D[]): StopScene {
+/** `held` is 0 to 1: how far it keeps off while somebody looks at one orb */
+export function symbiote(group: THREE.Group, orbs: THREE.Object3D[], held: () => number): StopScene {
   const rnd = makeRandom(41),
     drop = new THREE.IcosahedronGeometry(1, 2),
     black = toon(0x15121c, {rim: 1, rimColor: 0xb9c4ff}),
@@ -40,8 +41,9 @@ export function symbiote(group: THREE.Group, orbs: THREE.Object3D[]): StopScene 
       const t = calm ? STAY * 0.5 : time,
         now = Math.floor(t / STAY);
       let n = 0;
+      const shy = Math.max(1e-4, 1 - held());
       const put = (p: THREE.Vector3, r: number, long = 1) => {
-        goo.setMatrixAt(n++, place.compose(p, turn, size.set(r, r * long, r)));
+        goo.setMatrixAt(n++, place.compose(p, turn, size.set(r, r * long, r).multiplyScalar(shy)));
       };
       /* the orb it covers, and the one it is leaving */
       for (const k of [now, now - 1]) {

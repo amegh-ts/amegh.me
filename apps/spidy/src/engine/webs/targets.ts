@@ -11,6 +11,8 @@ export interface ShotStance {
   hanging: boolean;
   /** he clings to a web and shoots along it: he keeps his grip and only the arm on that side points there */
   fixed?: THREE.Vector3;
+  /** a thing in the city he means to tap: the web goes exactly there, leaves no mark, and calls when it lands */
+  mark?: {at: THREE.Vector3; hit(): void};
   /** sideways on screen, toward the click */ side: THREE.Vector3;
   /** can this point be seen, clear of the page */ sees: (p: THREE.Vector3) => boolean;
 }

@@ -1,5 +1,6 @@
 /* lightning strikes the ledger and Electro stands on it. He pulls bank messages down with his bolts and charges up
    for more; the hero ties his hands together with one web, and all that power blows his own fuses */
+import {GRAVITY} from '@/engine/sky/wind';
 import * as THREE from 'three';
 import type {StopScene} from '@/engine/core/types';
 import {splat, woundTex} from '@/engine/lib/webbing';
@@ -131,7 +132,9 @@ export function electro(ledger: Ledger): StopScene {
         shake = panic * (0.5 + panic) + burnt * Math.exp(-after * 7) * 1.5,
         jx = 0.022 * shake * Math.sin(t * 57),
         jy = 0.016 * shake * Math.sin(t * 49 + 1),
-        pop = 1 + 0.3 * Math.exp(-(s - CUE.land) * 9) * Math.sin((s - CUE.land) * 24);
+        /* he lands deep in his knees and comes up, settling without a bounce */
+        since = s - CUE.land,
+        dip = 0.34 * (1 + 8 * since) * Math.exp(-8 * since);
 
       /* the message on its way: he leans into every one and comes back up between two */
       const taking = s > CUE.steal && s < CUE.charge,
@@ -139,17 +142,17 @@ export function electro(ledger: Ledger): StopScene {
       lean += ((k === null ? 0 : clamp((prey.x - AT.x) / 2.4, -1, 1)) - lean) * (1 - Math.exp(-dt * 7));
       reach += ((k === null ? 0 : 1) - reach) * (1 - Math.exp(-dt * 9));
 
-      stage.scale.set(SIZE * (2 - pop), SIZE * pop, SIZE);
+      stage.scale.setScalar(SIZE);
       stage.position.copy(AT);
       /* dazed he sways on his heels, then tips over backwards */
       const sway = burnt * Math.sin(after * 6.5) * 0.12 * (1 - ss(0.6, 0.9, after)),
         tip = ss(CUE.fall - 0.3, CUE.fall + 0.45, s);
       stage.rotation.set(-1.75 * tip - 0.9 * fall, 0.1, sway);
-      stage.position.y -= 7.5 * fall * fall * ss(0, 0.25, fall);
+      stage.position.y -= 0.5 * GRAVITY * fall * fall;
       stage.position.z -= 0.9 * tip + 0.6 * fall;
 
       const crouch =
-        0.3 + 0.08 * Math.sin(t * 1.9) * (1 - burnt) + 0.1 * reach + 0.1 * charge * (1 - burnt) - 0.2 * burnt;
+        0.3 + dip + 0.08 * Math.sin(t * 1.9) * (1 - burnt) + 0.1 * reach + 0.1 * charge * (1 - burnt) - 0.2 * burnt;
       man.root.position.set(-0.05 + jx + 0.1 * lean, 0.97 - crouch + jy, 0.02 - 0.1 * charge);
       man.root.rotation.set(0.16 + 0.14 * reach - 0.1 * burnt, 0.22 * (1 - burnt), -0.1 * lean);
       man.chest.rotation.set(

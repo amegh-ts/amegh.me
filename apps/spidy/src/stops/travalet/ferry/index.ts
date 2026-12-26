@@ -8,6 +8,7 @@ import {POSES, type Pose} from '@/engine/hero/poses';
 import {clamp, smoothstep as ss, V} from '@/engine/lib/math';
 import {NARROW, strand} from '@/engine/lib/props';
 import {shaded} from '@/engine/lib/shapes';
+import {afloat} from '@/engine/sky/waves';
 import {surf} from '../coast/surf';
 import {half, hullLine} from './hull';
 
@@ -18,6 +19,8 @@ const CUE = {crack: 1.6, shoot: 3.2, hit: 3.45, pull: 4.1, shut: 6.6, end: 8.2},
 export function ferry(group: THREE.Group, height: number): StopScene {
   const ship = new THREE.Group();
   group.add(ship);
+  ship.name = 'ferry';
+  ship.rotation.order = 'YXZ';
   ship.scale.setScalar(NARROW ? 1.15 : 1.75);
   const halves = [half(ship, -1), half(ship, 1)];
   halves.forEach((h, i) => surf(h, hullLine(i ? 1 : -1), 1.1, -0.1));
@@ -86,8 +89,19 @@ export function ferry(group: THREE.Group, height: number): StopScene {
         tremble = ss(CUE.crack - 0.8, CUE.crack, s) * (1 - ss(CUE.crack, CUE.crack + 0.3, s));
       wide = ss(CUE.crack, CUE.shoot + 0.5, s) * (1 - ss(CUE.pull, CUE.shut, s));
       const bump = s > CUE.shut ? Math.exp(-(s - CUE.shut) * 5) * Math.sin((s - CUE.shut) * 22) : 0;
-      ship.position.set(AT.x + 0.5 * Math.sin(t * 0.12), -height + 0.35 + 0.07 * Math.sin(t * 1.2), AT.z);
-      ship.rotation.set(0, 0.12, 0.012 * Math.sin(t * 1.0) + 0.02 * tremble * Math.sin(t * 50));
+      /* it lies to, and the swell lifts and tips it */
+      const cos = Math.cos(group.rotation.y),
+        sin = Math.sin(group.rotation.y),
+        water = afloat(
+          group.position.x + AT.x * cos + AT.z * sin,
+          group.position.z - AT.x * sin + AT.z * cos,
+          group.rotation.y + 0.12,
+          10 * ship.scale.x,
+          2.6 * ship.scale.x,
+          t,
+        );
+      ship.position.set(AT.x, water.y - height + 0.25, AT.z);
+      ship.rotation.set(water.roll, 0.12, water.pitch + 0.02 * tremble * Math.sin(t * 50));
       halves.forEach((h, i) => {
         const d = i ? 1 : -1;
         h.position.set(d * (1.5 * wide + 0.05 * bump), -0.25 * wide, 0);

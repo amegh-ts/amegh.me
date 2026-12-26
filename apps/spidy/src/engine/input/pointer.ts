@@ -4,6 +4,7 @@ import {reduced} from '@/app/store';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
 import type {StopScene} from '@/engine/core/types';
+import {tell} from '@/engine/core/watch';
 import {V} from '@/engine/lib/math';
 import {onPage} from './page';
 
@@ -11,7 +12,7 @@ import {onPage} from './page';
 const HELD = 350;
 
 export function listen(e: Engine) {
-  const {trip: s, view, camera, places, points, scenes, webs, toScreen, settled, signal} = e,
+  const {trip: s, view, camera, places, points, scenes, webs, pokes, toScreen, settled, signal} = e,
     quiet = {passive: true, signal};
   const on = <K extends keyof WindowEventMap>(names: K[], f: (event: WindowEventMap[K]) => void) =>
     names.forEach(n => addEventListener(n, f, quiet));
@@ -24,30 +25,71 @@ export function listen(e: Engine) {
     s.pointer.y = -((y / innerHeight) * 2 - 1);
   });
 
-  const overHero = (event: MouseEvent) => {
-    const [x, y] = toScreen(points.chest);
-    return Math.hypot(event.clientX - x, event.clientY - y) < view.height * (view.narrow ? 0.1 : 0.16) && onPage(event);
+  const overHero = (event: MouseEvent, part = 1) => {
+    const [x, y] = toScreen(points.chest),
+      reach = view.height * (view.narrow ? 0.1 : 0.16) * part;
+    return Math.hypot(event.clientX - x, event.clientY - y) < reach && onPage(event);
   };
   const pick = (event: MouseEvent) =>
     s.at === null ? null : (scenes[s.at].pick?.(event.clientX, event.clientY, toScreen) ?? null);
 
   const ray = new THREE.Raycaster(),
     pointer = new THREE.Vector2();
+  /* where the last press began: a finger that travelled or lingered was not tapping a thing */
+  let down = {x: 0, y: 0, t: 0, finger: false, swiped: false};
+  const tapped = (event: MouseEvent) =>
+    !down.finger ||
+    (!down.swiped &&
+      Math.hypot(event.clientX - down.x, event.clientY - down.y) <= 10 &&
+      event.timeStamp - down.t <= 500);
+
   function tap(event: MouseEvent, split: boolean) {
-    if (!settled() || !onPage(event) || reduced || pick(event) !== null) return;
+    if (!settled() || !onPage(event)) return;
+    const found = pick(event);
+    /* the stop's own things are picked, and let go by a tap beside them; a swipe is neither */
+    if (tapped(event)) scenes[s.at!].press?.(found);
+    if (found !== null) return;
     const place = places[s.at!],
       hanging = hangs(place);
-    if (overHero(event) && !hanging) {
-      if (!webs.busy()) s.trick = 0.001;
+    /* a thing in the city comes before him, except right on his body */
+    const thing = overHero(event, 0.6) || !tapped(event) ? null : pokes.find(event.clientX, event.clientY, down.finger);
+    if (thing) {
+      /* clinging he keeps his grip, and with his hands full the thing answers by itself */
+      if (thing.web && place.stance !== 'cling' && !webs.busy()) {
+        thing.wait();
+        shoot(event, false, {at: thing.at, hit: thing.go});
+      } else thing.go();
       return;
     }
-    ray.setFromCamera(pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / view.height) * 2), camera);
+    if (reduced) return;
+    if (overHero(event) && !hanging) {
+      if (!webs.busy()) {
+        s.trick = 0.001;
+        tell('flip');
+      }
+      return;
+    }
+    tell('web');
+    shoot(event, split);
+  }
+
+  function shoot(event: MouseEvent, split: boolean, mark?: {at: THREE.Vector3; hit(): void}) {
+    const place = places[s.at!];
+    if (mark) {
+      ray.ray.origin.copy(camera.position);
+      ray.ray.direction.copy(mark.at).sub(camera.position).normalize();
+    } else
+      ray.setFromCamera(
+        pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / view.height) * 2),
+        camera,
+      );
     webs.shoot(
       ray.ray,
       {
         from: points.chest,
         yaw: e.stopYaw(s.at!),
-        hanging,
+        hanging: hangs(place),
+        mark,
         fixed: place.stance === 'cling' ? scenes[s.at!].target?.(ray.ray) : undefined,
         side: V(1, 0, 0)
           .applyQuaternion(camera.quaternion)
@@ -78,6 +120,14 @@ export function listen(e: Engine) {
   };
   on(['pointerdown'], event => {
     release();
+    if (event.isPrimary)
+      down = {
+        x: event.clientX,
+        y: event.clientY,
+        t: event.timeStamp,
+        finger: event.pointerType === 'touch',
+        swiped: false,
+      };
     if (!event.isPrimary || event.button || !onPage(event)) return;
     press = {x: event.clientX, y: event.clientY, t: event.timeStamp};
     if (event.pointerType === 'touch') buzz = window.setTimeout(() => navigator.vibrate?.(12), HELD);
@@ -85,7 +135,10 @@ export function listen(e: Engine) {
   on(['pointermove'], event => {
     if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 14) release();
   });
-  on(['pointercancel'], release);
+  on(['pointercancel'], () => {
+    down.swiped = true;
+    release();
+  });
   on(['pointerup'], event => {
     const p = press;
     release();
@@ -99,11 +152,22 @@ export function listen(e: Engine) {
     if (!pressed || event.timeStamp - pressed > 400) tap(event, false);
   });
 
-  /* highlight what the pointer is on */
-  let lit: StopScene | null = null;
+  /* highlight what the pointer is on. Things in the city are looked for by the frame loop, not on every move */
+  let lit: StopScene | null = null,
+    button = false,
+    thing = false,
+    free = false;
+  const cursor = () => {
+    document.body.style.cursor = !free ? '' : button || thing ? 'pointer' : reduced ? '' : 'crosshair';
+  };
+  pokes.onHover(on => {
+    thing = on;
+    cursor();
+  });
   on(['pointermove'], event => {
-    const free = settled() && onPage(event),
-      found = free && event.pointerType !== 'touch' ? pick(event) : null;
+    free = settled() && onPage(event);
+    const mouse = event.pointerType !== 'touch',
+      found = free && mouse ? pick(event) : null;
     if (found !== null) {
       lit = scenes[s.at!];
       lit.hover?.(found);
@@ -111,7 +175,9 @@ export function listen(e: Engine) {
       lit.hover?.(null);
       lit = null;
     }
-    const button = found !== null || (free && !reduced && !hangs(places[s.at!]) && overHero(event));
-    document.body.style.cursor = !free ? '' : button ? 'pointer' : reduced ? '' : 'crosshair';
+    button = found !== null || (free && !reduced && !hangs(places[s.at!]) && overHero(event));
+    const other = !free || !mouse || found !== null || overHero(event, 0.6);
+    pokes.move(other ? null : {x: event.clientX, y: event.clientY});
+    cursor();
   });
 }

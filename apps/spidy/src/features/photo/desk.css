@@ -1,0 +1,178 @@
+#photo .desk {
+  height: 100%;
+  display: flex;
+  gap: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+#photo .proof {
+  align-self: stretch;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+/* as large as the window allows, always the shape of the page */
+#photo .proof canvas {
+  display: block;
+  width: min(calc((100dvh - 60px) * 0.8), calc(100vw - 372px));
+  aspect-ratio: 0.8;
+  background: #eee7d6;
+  box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.55);
+  rotate: -0.6deg;
+}
+#photo .proof canvas[data-ready] {
+  animation: develop 1.5s ease-out;
+}
+@keyframes develop {
+  from {
+    filter: brightness(1.9) contrast(0.12) sepia(1) blur(3px);
+  }
+  45% {
+    filter: brightness(1.25) contrast(0.6) sepia(0.6) blur(1px);
+  }
+}
+#photo .proof p {
+  max-width: 260px;
+  font: 700 20px var(--head);
+}
+#photo .side {
+  flex: none;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#photo h2 {
+  font: 400 40px/1 var(--fx);
+  margin: 0 0 4px;
+  color: var(--paper);
+}
+#photo .looks {
+  display: flex;
+  border: 3px solid var(--paper);
+}
+#photo .looks button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: 700 17px var(--head);
+  cursor: pointer;
+}
+#photo .looks button + button {
+  border-left: 3px solid var(--paper);
+}
+#photo .looks button[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+#photo .keep {
+  display: flex;
+  gap: 12px;
+}
+#photo .keep .btn {
+  flex: 1;
+}
+#photo .btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#photo .back {
+  background: none;
+  color: var(--paper);
+  border-color: var(--paper);
+  box-shadow: none;
+}
+#photo .back:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+#photo [role='status'] {
+  color: #ffb3aa;
+  font-size: 15px;
+}
+#photo [role='status']:empty {
+  display: none;
+}
+#photo :focus-visible {
+  outline-color: var(--sense);
+}
+/* upright: the page on top, the choices where the thumb is. A short, narrow phone on its side is not upright */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 501px) {
+  #photo .desk {
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  #photo .proof {
+    flex: 1 1 0;
+    width: 100%;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    container-type: size;
+  }
+  /* room on every side for the tilt and the shadow */
+  #photo .proof canvas {
+    width: min(calc(100cqw - 28px), calc((100cqh - 18px) * 0.8));
+    box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.55);
+    rotate: -0.35deg;
+  }
+  #photo .side {
+    width: min(100%, 420px);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  #photo h2 {
+    display: none;
+  }
+  #photo .looks,
+  #photo [role='status'] {
+    grid-column: 1 / -1;
+  }
+  #photo .side > .btn {
+    order: 1;
+  }
+  #photo .keep {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #photo .desk {
+    padding: 10px;
+    gap: 24px;
+  }
+  /* the whole page, by the height of the window and by what the choices leave of its width */
+  #photo .proof canvas {
+    width: min(calc((100dvh - 28px) * 0.8), calc(100vw - 310px));
+  }
+  #photo h2 {
+    display: none;
+  }
+  #photo .side {
+    gap: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #photo .proof canvas[data-ready] {
+    animation: none;
+  }
+}
+/* the column beside the proof: its own print (it used to borrow the cards' side note) */
+#photo .side {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+@media (max-width: 820px) {
+  #photo .side {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+}

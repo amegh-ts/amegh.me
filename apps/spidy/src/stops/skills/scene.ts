@@ -1,8 +1,11 @@
 import {store} from '@/app/store';
+import * as sound from '@/engine/audio/sound';
 import {withExtra} from '@/engine/core/extra';
 import type {StopDef} from '@/engine/core/types';
+import {skill} from './choice';
 import {light} from './light';
 import {orbs} from './orbs';
+import {weight} from './web';
 
 /* on a great web like the spider it belongs to, his skills caught all round him */
 export default {
@@ -25,16 +28,26 @@ export default {
     reach: [3.5, 3.5],
   },
   build({group}) {
-    const {items, pick, target, update, dispose} = orbs(group);
+    const {items, pick, target, update, performer, calmed, dispose} = orbs(group);
     return withExtra(
       {
         update,
         dispose,
+        /* he lands in the web: it gives under him, and he rides it */
+        impact: (velocity, _, late) => weight.impact(velocity, group.rotation.y, late),
+        support: weight.support,
         pick,
         target,
+        performer,
         hover: power => store.set({power}),
+        /* a tap on an orb picks it, the same one again or empty space lets go */
+        press(i) {
+          if (i === null) return skill.choose(null);
+          skill.toggle(i);
+          sound.tick();
+        },
       },
-      () => import('./symbiote').then(m => m.symbiote(group, items)),
+      () => import('./symbiote').then(m => m.symbiote(group, items, calmed)),
     );
   },
 } satisfies StopDef;

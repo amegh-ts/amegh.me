@@ -1,0 +1,625 @@
+/* morning: fresh blue, warm cream, a yellow sun */
+.iss-oppam {
+  --table: #2d67c4;
+  --page: #fbf3dc;
+  --cap: #ffe27a;
+  --title: #1d4ea8;
+  --title2: #ffcf3a;
+}
+.iss-oppam .front-cover .pg {
+  gap: 0;
+  padding: 0;
+  background: #69b0f2;
+}
+.iss-oppam .mast {
+  position: relative;
+  z-index: 2;
+  padding-top: 4cqh;
+  text-align: center;
+  color: var(--ink);
+}
+.iss-oppam .mast h2 {
+  font-size: 33cqw;
+  color: #fff;
+  -webkit-text-stroke: 9px var(--ink);
+  paint-order: stroke fill;
+  filter: drop-shadow(6px 6px 0 var(--red));
+  rotate: -3deg;
+}
+.iss-oppam .front-cover .art {
+  position: absolute;
+  inset: 0;
+}
+.iss-oppam .sun {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 260cqw;
+  height: 260cqw;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 246, 190, 0.5) 0 7deg, transparent 7deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 62%);
+  mask: radial-gradient(circle, #000 20%, transparent 62%);
+}
+.iss-oppam .front-cover .art .bg {
+  top: auto;
+  height: 46%;
+}
+.iss-oppam .front-cover .screen {
+  position: absolute;
+  left: 5cqw;
+  bottom: 16cqh;
+  width: 80cqw;
+  aspect-ratio: 1.6;
+  rotate: -5deg;
+  box-shadow: 9px 9px 0 rgba(13, 11, 26, 0.85);
+}
+.iss-oppam .flyer {
+  right: -4cqw;
+  top: 24cqh;
+  width: 74cqw;
+  height: 52cqh;
+}
+.iss-oppam .price {
+  position: absolute;
+  top: 40cqh;
+  left: 4cqw;
+  z-index: 2;
+  padding: 5px 10px;
+  border: 3px solid var(--ink);
+  background: #fff;
+  rotate: -6deg;
+}
+.iss-oppam .tagline {
+  position: absolute;
+  z-index: 2;
+  left: 4cqw;
+  right: 28cqw;
+  bottom: 3cqh;
+  padding: 9px 12px;
+  border: 4px solid var(--ink);
+  background: var(--cap);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.iss-oppam .blurb {
+  right: 0;
+  bottom: 2cqh;
+  background: var(--hot);
+}
+
+.iss-oppam .splash {
+  --bg: #69b0f2;
+}
+.iss-oppam .client {
+  --bg: #2d67c4;
+}
+:where(#issue) .steps {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7%;
+  padding: 6% 18% 6% 8%;
+  list-style: none;
+}
+:where(#issue) .steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 30px;
+  background: #fff;
+  font: 700 1.1em var(--head);
+}
+:where(#issue) .steps i {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: var(--cap);
+  border: 2px solid var(--ink);
+  font-style: normal;
+}
+.iss-oppam .team {
+  --bg: radial-gradient(rgba(255, 255, 255, 0.7) 1.5px, transparent 2px) 0 0/9px 9px, #ff9d5c;
+}
+.iss-oppam .team .say {
+  top: 6%;
+  right: 6%;
+  max-width: 82%;
+}
+.iss-oppam .team .hero {
+  left: 8%;
+  bottom: -4%;
+  width: 92%;
+  height: 72%;
+}
+
+.iss-oppam .flow {
+  --bg: repeating-linear-gradient(0deg, transparent 0 22px, rgba(255, 255, 255, 0.08) 22px 24px), #1d4ea8;
+}
+:where(#issue) .flow > .in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4% 4% 7%;
+}
+:where(#issue) .gates {
+  display: flex;
+  justify-content: space-around;
+  width: 100%;
+}
+:where(#issue) .gate {
+  display: grid;
+  place-items: center;
+  width: 38%;
+  min-height: 44px;
+  padding: 8px 2px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 40px 40px 6px 6px;
+  background: #fff;
+  font: 700 1.2em var(--head);
+}
+:where(#issue) .pipes {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  fill: none;
+}
+:where(#issue) .pipes path {
+  stroke: var(--ink);
+  stroke-width: 22;
+  vector-effect: non-scaling-stroke;
+}
+:where(#issue) .pipes .money {
+  stroke: #ffcf3a;
+  stroke-width: 13;
+}
+:where(#issue) .drop {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  /* the coins stand a little left of the pipes' end, so the sound word has its own place */
+  padding-right: 18%;
+}
+:where(#issue) .coin {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #ffcf3a;
+  box-shadow: inset 0 0 0 4px #ffe894;
+  font: 700 22px var(--head);
+}
+:where(#issue) .drop .noise {
+  right: 1%;
+  bottom: 0;
+  font-size: clamp(23px, 7cqw, 40px);
+}
+:where(#issue) .tiles .tile > .in,
+:where(#issue) .quad .tile > .in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  text-align: center;
+  font: 700 1.05em / 1.05 var(--head);
+}
+:where(#issue) .tile .ico {
+  width: auto;
+  height: min(56%, 70px);
+  aspect-ratio: 1;
+}
+:where(#issue) .tiles .tile:nth-child(1) {
+  --bg: #ffd9cf;
+}
+:where(#issue) .tiles .tile:nth-child(2) {
+  --bg: #d6f3d2;
+}
+:where(#issue) .tiles .tile:nth-child(3) {
+  --bg: #d5e8ff;
+}
+.iss-oppam .bill {
+  --bg: #fff;
+}
+:where(#issue) .bill > .in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  font: 700 1.15em var(--head);
+}
+:where(#issue) .bill .ico {
+  height: min(70%, 66px);
+  width: auto;
+  aspect-ratio: 1;
+}
+:where(#issue) .bill .say {
+  position: relative;
+  margin-left: auto;
+  max-width: 54%;
+  background: var(--cap);
+}
+:where(#issue) .bill .say .fill {
+  fill: var(--cap);
+}
+:where(#issue) .bill .tail.r {
+  display: none;
+}
+
+:where(#issue) .quad {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / 1.15fr 1fr;
+  gap: 9px;
+  min-height: 0;
+}
+:where(#issue) .quad .tile:nth-child(2) {
+  grid-template-columns: none;
+}
+:where(#issue) .quad .tile:nth-child(1) {
+  --bg: #d5e8ff;
+}
+:where(#issue) .quad .tile:nth-child(2) {
+  --bg: #d6f3d2;
+  --f: #6fd58a;
+}
+:where(#issue) .quad .tile:nth-child(3) {
+  --bg: #ffe9a8;
+  --f: #6fd58a;
+}
+:where(#issue) .quad .tile:nth-child(4) {
+  --bg: #ffd9cf;
+  --f: var(--hot);
+}
+.iss-oppam .door {
+  --bg: repeating-linear-gradient(90deg, #7c4a2d 0 30px, #6b3d24 30px 34px);
+}
+:where(#issue) .door > .in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+}
+:where(#issue) .door .ico {
+  width: auto;
+  height: min(45%, 80px);
+  aspect-ratio: 1;
+}
+:where(#issue) .door b {
+  padding: 2px 8px 4px;
+  border: 3px solid var(--ink);
+  background: #fff;
+  text-align: center;
+  font: 700 1.05em / 1.05 var(--head);
+}
+:where(#issue) .door .noise {
+  top: 5%;
+  left: 7%;
+}
+.iss-oppam .says {
+  --bg: #69b0f2;
+}
+:where(#issue) .says .say {
+  top: 7%;
+  right: 5%;
+  max-width: 82%;
+}
+:where(#issue) .says .hero {
+  left: 6%;
+  bottom: 0;
+  width: 88%;
+  height: 60%;
+}
+
+/* on a phone the balloon takes more rows: it spreads wider and he stands lower */
+@media (max-width: 600px) {
+  :where(#issue) .says .say {
+    top: 4%;
+    right: 2%;
+    max-width: calc(98% - var(--s));
+    padding-inline: 0.45em;
+  }
+  :where(#issue) .says .hero {
+    height: 50%;
+  }
+}
+
+.iss-oppam .chaos {
+  --bg:
+    repeating-conic-gradient(from 0deg at 50% 62%, rgba(255, 255, 255, 0.14) 0 6deg, transparent 6deg 15deg), #e8483a;
+}
+:where(#issue) .clocks {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4%;
+}
+:where(#issue) .chaos .clocks {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 9%;
+}
+:where(#issue) .clocks figure {
+  width: 27%;
+  text-align: center;
+}
+:where(#issue) .clock {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+:where(#issue) .chaos figure:nth-child(1) {
+  rotate: -11deg;
+}
+:where(#issue) .chaos figure:nth-child(2) {
+  width: 34%;
+  translate: 0 -14%;
+  rotate: 5deg;
+}
+:where(#issue) .chaos figure:nth-child(3) {
+  rotate: 13deg;
+}
+:where(#issue) .clocks figcaption {
+  display: inline-block;
+  padding: 0 6px 2px;
+  border: 2.5px solid var(--ink);
+  background: #fff;
+  font: 700 1em var(--head);
+}
+:where(#issue) .chaos .say {
+  top: 6%;
+  left: 4%;
+  max-width: 50%;
+}
+:where(#issue) .chaos .noise {
+  right: 4%;
+  top: 8%;
+  font-size: clamp(23px, 6.6cqw, 38px);
+}
+:where(#issue) .chaos .hero {
+  right: 1%;
+  top: 18%;
+  width: 24%;
+  height: 34%;
+}
+.iss-oppam .fixed {
+  --bg: #3fae68;
+}
+:where(#issue) .fixed .clocks {
+  height: 100%;
+  align-items: center;
+  padding: calc(var(--s) * 0.8) 6% 4px;
+}
+:where(#issue) .fixed .clock {
+  width: auto;
+  height: 82%;
+}
+:where(#issue) .fixed .ico {
+  --f: #fff;
+  width: auto;
+  height: 66%;
+  aspect-ratio: 1;
+}
+
+.iss-oppam .belt {
+  --bg: radial-gradient(rgba(29, 78, 168, 0.25) 1.5px, transparent 2px) 0 0/9px 9px, #bfe0ff;
+}
+:where(#issue) .stamp {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 92px;
+  height: 58%;
+  translate: -50% 0;
+}
+:where(#issue) .stamp i {
+  flex: 1;
+  width: 24px;
+  border: 3px solid var(--ink);
+  border-top: 0;
+  background: #8b93a8;
+}
+:where(#issue) .stamp .ico {
+  --f: #6fd58a;
+  width: 70px;
+  height: 70px;
+}
+:where(#issue) .belt .noise {
+  left: 4%;
+  top: 9%;
+  --noise: #4fd07c;
+}
+:where(#issue) .boxes {
+  position: absolute;
+  bottom: 22%;
+  left: 4%;
+  right: 4%;
+  display: flex;
+  justify-content: space-between;
+}
+:where(#issue) .boxes span {
+  width: 38%;
+  padding: 2.4cqh 0;
+  border: 3px solid var(--ink);
+  background: repeating-linear-gradient(90deg, transparent 0 44%, #b9792f 44% 56%, transparent 56%), #e0a552;
+  text-align: center;
+  font: 700 1.1em var(--head);
+}
+:where(#issue) .rollers {
+  position: absolute;
+  bottom: 0;
+  left: -10px;
+  right: -10px;
+  height: 22%;
+  border-top: 4px solid var(--ink);
+  background:
+    radial-gradient(circle, #dfe4ee 0 7px, var(--ink) 7px 10px, transparent 11px) 0 50%/34px 100% repeat-x,
+    #3a4260;
+}
+.iss-oppam .term {
+  --bg: #111a2e;
+}
+:where(#issue) .term > .in {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 14px;
+  color: #6fe89a;
+}
+:where(#issue) .term b {
+  color: #fff;
+  font: 700 1.25em var(--head);
+}
+:where(#issue) .term i {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-style: normal;
+}
+:where(#issue) .term i::after {
+  content: '';
+  height: 6px;
+  width: 62%;
+  background: #3d5a80;
+}
+:where(#issue) .term i:nth-of-type(2)::after {
+  width: 46%;
+}
+:where(#issue) .term i:nth-of-type(3)::after {
+  width: 55%;
+}
+.iss-oppam .robot {
+  --bg: #fff;
+}
+:where(#issue) .robot > .in {
+  padding: 8px 10px 6px calc(var(--s) + 6px);
+}
+:where(#issue) .robot b {
+  display: block;
+  font: 700 1.2em var(--head);
+}
+:where(#issue) .robot .fake {
+  display: block;
+  width: 62%;
+  height: 20px;
+  margin-top: 4px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: var(--hot);
+}
+:where(#issue) .cursor {
+  position: absolute;
+  left: 52%;
+  top: 38%;
+  width: 26px;
+}
+:where(#issue) .robot .say {
+  left: calc(var(--s) + 2px);
+  right: 6px;
+  bottom: 7%;
+  max-width: none;
+  background: var(--cap);
+}
+:where(#issue) .robot .say .fill {
+  fill: var(--cap);
+}
+
+:where(#issue) .belt-list {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+:where(#issue) .belt-list li {
+  padding: 3px 8px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1.15;
+}
+:where(#issue) .belt-list li:nth-child(4n + 2),
+:where(#issue) .belt-list li:nth-child(4n + 3) {
+  background: #d5e8ff;
+}
+:where(#issue) .belt-list b {
+  display: block;
+  font: 700 17px var(--head);
+  color: var(--redD);
+}
+.iss-oppam .bye {
+  --bg: #69b0f2;
+}
+.iss-oppam .bye .bg {
+  top: auto;
+  height: 70%;
+}
+.iss-oppam .bye .sun {
+  top: 60%;
+}
+.iss-oppam .bye .hero {
+  left: 3%;
+  bottom: 0;
+  width: 36%;
+  height: 96%;
+}
+.iss-oppam .bye .say {
+  left: 44%;
+  top: 16%;
+  max-width: 50%;
+}
+@container (max-height: 580px) {
+  :where(#issue) .belt-list li {
+    padding-block: 0 2px;
+    line-height: 1.08;
+  }
+}
+:where(#issue) .bill b {
+  font-size: 1.05rem;
+}
+:where(#issue) .bill .say {
+  max-width: 66%;
+  padding-block: 0.3em;
+  font-size: 1em;
+}
+/* the balloon is the tallest thing in the invoice panel: the panel never gets shorter than it */
+.iss-oppam .bill {
+  min-height: 6.2em;
+}
+/* short pages: the balloon under the button to be clicked leaves it in sight */
+@container (max-width: 350px) and (max-height: 580px) {
+  :where(#issue) .robot .fake {
+    height: 12px;
+    margin-top: 2px;
+  }
+  :where(#issue) .robot .say {
+    bottom: 3%;
+    padding-block: 0.25em;
+    font-size: 1.02em;
+  }
+  :where(#issue) .cursor {
+    display: none;
+  }
+}
+/* the tilted name keeps clear of the line above it */
+.iss-oppam .mast p {
+  position: relative;
+  margin-bottom: 1.6cqw;
+}

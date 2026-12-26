@@ -1,0 +1,721 @@
+/* ---------- comic issues: the window, the book and the pieces of a page ---------- */
+html:has(#issue[open]) {
+  overflow: hidden;
+}
+#issue {
+  color-scheme: light;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  color: var(--paper);
+  background: #100c1c;
+  overscroll-behavior: contain;
+  /* a sideways swipe anywhere in the window turns the page */
+  touch-action: pan-y pinch-zoom;
+}
+#issue[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  animation: issue-in 0.28s ease-out;
+}
+@keyframes issue-in {
+  from {
+    opacity: 0;
+  }
+}
+#issue:focus,
+#issue:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+#issue::backdrop {
+  background: #100c1c;
+}
+/* the table it lies on takes the colour of the issue */
+#issue::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.11) 1.3px, transparent 1.8px) 0 0/11px 11px,
+    radial-gradient(ellipse 75% 65% at 50% 48%, var(--table), transparent 75%);
+}
+#issue > * {
+  position: relative;
+}
+#issue .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px 4px;
+}
+:where(#issue) .bar p {
+  font: 700 19px var(--head);
+  letter-spacing: 0.03em;
+}
+:where(#issue) .bar b {
+  color: var(--hot);
+}
+:where(#issue) .bar .shut,
+:where(#issue) .turner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 46px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 18px var(--head);
+  box-shadow: 3px 3px 0 #000;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  :where(#issue) .bar .shut:hover,
+  :where(#issue) .turner button:enabled:hover {
+    background: var(--hot);
+  }
+}
+#issue button {
+  -webkit-tap-highlight-color: transparent;
+}
+#issue svg.ico,
+:where(#issue) .bar svg,
+:where(#issue) .turner svg {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:where(#issue) .bar svg {
+  width: 16px;
+  height: 16px;
+}
+:where(#issue) .turner svg {
+  width: 24px;
+  height: 24px;
+}
+#issue .turner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 4px 12px max(10px, env(safe-area-inset-bottom));
+}
+:where(#issue) .turner button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+:where(#issue) .turner p {
+  min-width: 108px;
+  text-align: center;
+  font: 700 19px var(--head);
+}
+:where(#issue) .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#issue .stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 6px 8px;
+}
+/* a page taller than the window: it takes the width and is read by scrolling down */
+#issue .stage.scrolls {
+  align-items: flex-start;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--paper) transparent;
+}
+:where(#issue) .stage.scrolls .book {
+  touch-action: pan-y;
+}
+
+/* ---------- the book ---------- */
+:where(#issue) .book {
+  --pw: 500px;
+  --ph: 720px;
+  position: relative;
+  flex: none;
+  width: var(--pw);
+  height: var(--ph);
+  perspective: 4200px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+:where(#issue) .book.spread {
+  width: calc(var(--pw) * 2);
+  transform: translateX(calc(var(--pw) * -0.5 * var(--shut, 0)));
+}
+:where(#issue) .book > .sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+:where(#issue) .sheet {
+  width: var(--pw);
+  height: var(--ph);
+  overflow: clip;
+  container-type: size;
+  background: var(--page);
+  color: var(--ink);
+}
+:where(#issue) .book > .sheet[data-at] {
+  visibility: visible;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+:where(#issue) .book.spread > .sheet[data-at='right'] {
+  left: var(--pw);
+}
+/* the fold down the middle of an open book, and the stack of paper at the outer edges */
+:where(#issue) .book.spread > .sheet[data-at]:not(.front-cover)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:where(#issue) .book.spread > .sheet[data-at='left']::after {
+  background: linear-gradient(to left, rgba(30, 14, 30, 0.34), rgba(30, 14, 30, 0.07) 22px, transparent 52px);
+  border-left: 3px double rgba(30, 14, 30, 0.35);
+}
+:where(#issue) .book.spread > .sheet[data-at='right']:not(.front-cover)::after {
+  background: linear-gradient(to right, rgba(30, 14, 30, 0.34), rgba(30, 14, 30, 0.07) 22px, transparent 52px);
+  border-right: 3px double rgba(30, 14, 30, 0.35);
+}
+:where(#issue) .front-cover[data-at]::after,
+:where(#issue) .front-cover.clone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.28),
+    rgba(0, 0, 0, 0.22) 9px,
+    rgba(255, 255, 255, 0.16) 14px,
+    transparent 30px
+  );
+}
+:where(#issue) .book.fade > .sheet[data-at] {
+  animation: issue-in 0.35s ease-out;
+}
+:where(#issue) .leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  height: var(--ph);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+:where(#issue) .spread .leaf {
+  left: var(--pw);
+}
+:where(#issue) .strip {
+  position: absolute;
+  top: 0;
+  height: var(--ph);
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+:where(#issue) .face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 1px);
+  height: 100%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+:where(#issue) .face.back {
+  transform: rotateY(180deg);
+}
+:where(#issue) .face > .sheet {
+  position: absolute;
+  top: 0;
+}
+:where(#issue) .sheet.blank {
+  background:
+    radial-gradient(rgba(30, 14, 30, 0.07) 1.2px, transparent 1.7px) 0 0/8px 8px,
+    var(--page);
+}
+:where(#issue) .shade {
+  position: absolute;
+  inset: 0;
+}
+:where(#issue) .cast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: var(--pw);
+  height: var(--ph);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(10, 4, 16, 0.45), rgba(10, 4, 16, 0.2) 70%, transparent);
+}
+:where(#issue) .spread .cast {
+  left: var(--pw);
+}
+
+/* ---------- a page ---------- */
+:where(#issue) .pg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(7px, 1.5cqh, 12px);
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  padding: clamp(10px, 3cqw, 18px) clamp(10px, 3cqw, 18px) clamp(24px, 4.4cqh, 34px);
+  font: 600 clamp(16px, 3.3cqw, 18px) / 1.25 var(--body);
+}
+:where(#issue) .pg h3 {
+  flex: none;
+  font: 400 clamp(29px, 8.4cqw, 46px) / 0.95 var(--fx);
+  letter-spacing: 0.025em;
+  color: var(--title);
+  text-shadow: 2.5px 2.5px 0 var(--title2);
+}
+:where(#issue) .folio {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  min-width: 30px;
+  translate: -50% 0;
+  text-align: center;
+  font: 700 15px var(--head);
+}
+:where(#issue) .p0 {
+  padding: 0;
+}
+
+/* panels: an ink shape with the picture set just inside it */
+:where(#issue) .pn {
+  --s: clamp(12px, 3.4cqw, 20px);
+  --shape: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ink);
+  clip-path: var(--shape);
+}
+:where(#issue) .pn > .in {
+  position: absolute;
+  inset: 3.5px;
+  overflow: hidden;
+  clip-path: var(--shape);
+  background: var(--bg, #fff);
+}
+:where(#issue) .cut-r {
+  --shape: polygon(0 0, 100% 0, calc(100% - var(--s)) 100%, 0 100%);
+}
+:where(#issue) .row > .pn.cut-l {
+  --shape: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%);
+  margin-left: calc(var(--s) * -1);
+}
+:where(#issue) .cut-b {
+  --shape: polygon(0 0, 100% 0, 100% calc(100% - var(--s)), 0 100%);
+}
+:where(#issue) .cut-t {
+  --shape: polygon(0 var(--s), 100% 0, 100% 100%, 0 100%);
+}
+:where(#issue) .tall-b {
+  --shape: polygon(0 0, 100% 0, 100% 100%, 0 calc(100% - var(--s) * 2));
+}
+:where(#issue) .tall-t {
+  --shape: polygon(0 0, 100% calc(var(--s) * 2), 100% 100%, 0 100%);
+  margin-top: calc(var(--s) * -2);
+}
+:where(#issue) .row {
+  display: flex;
+  gap: 9px;
+  min-height: 0;
+}
+:where(#issue) .row > * {
+  flex: 1 1 0;
+}
+:where(#issue) .bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+:where(#issue) .hero {
+  position: absolute;
+  object-fit: contain;
+  object-position: 50% 100%;
+  pointer-events: none;
+  filter: drop-shadow(3px 3px 0 rgba(13, 11, 26, 0.45));
+  animation: hero-in 0.55s ease-out;
+}
+/* arrives as a shape in ink, then takes its colour */
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    filter: brightness(0) drop-shadow(3px 3px 0 rgba(13, 11, 26, 0));
+  }
+  45% {
+    opacity: 0.6;
+    filter: brightness(0) drop-shadow(3px 3px 0 rgba(13, 11, 26, 0));
+  }
+}
+:where(#issue) .hero.ghost {
+  display: block;
+  background: radial-gradient(circle, rgba(13, 11, 26, 0.6) 1.8px, transparent 2.3px) 0 0/7px 7px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent);
+  mask-image: radial-gradient(closest-side, #000 35%, transparent);
+  filter: none;
+  animation: none;
+}
+:where(#issue) .ico {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+:where(#issue) .ico .f {
+  fill: var(--f, #ffcf3a);
+}
+:where(#issue) .ico .w {
+  fill: #fff;
+}
+
+/* words */
+:where(#issue) .cp {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.3em 0.65em 0.35em;
+  border: 3px solid var(--ink);
+  background: var(--cap);
+  box-shadow: 3px 3px 0 var(--ink);
+  text-wrap: pretty;
+}
+:where(#issue) .cp.alt {
+  align-self: flex-end;
+}
+:where(#issue) .say {
+  position: absolute;
+  z-index: 2;
+  max-width: 72%;
+  padding: 0.45em 0.85em 0.5em;
+  border: 3px solid var(--ink);
+  border-radius: 1.3em;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+  font: 700 1.14em / 1.1 var(--head);
+  text-wrap: balance;
+}
+:where(#issue) .tail {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  overflow: visible;
+}
+:where(#issue) .tail .fill {
+  fill: #fff;
+}
+:where(#issue) .tail .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+:where(#issue) .tail.bl {
+  left: 20%;
+  top: calc(100% - 1px);
+}
+:where(#issue) .tail.br {
+  right: 20%;
+  top: calc(100% - 1px);
+  transform: scaleX(-1);
+}
+:where(#issue) .tail.tl {
+  left: 20%;
+  bottom: calc(100% - 1px);
+  transform: scaleY(-1);
+}
+:where(#issue) .tail.tr {
+  right: 20%;
+  bottom: calc(100% - 1px);
+  transform: scale(-1);
+}
+:where(#issue) .tail.l {
+  right: calc(100% - 1px);
+  top: 50%;
+  margin-top: -13px;
+  transform: rotate(90deg);
+}
+:where(#issue) .tail.r {
+  left: calc(100% - 1px);
+  top: 50%;
+  margin-top: -13px;
+  transform: rotate(-90deg);
+}
+:where(#issue) .noise {
+  position: absolute;
+  z-index: 2;
+  font: 400 clamp(26px, 8cqw, 44px) / 1 var(--fx);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--noise, #ffcf3a);
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+  rotate: -9deg;
+}
+/* him beside his balloon, outside any panel */
+:where(#issue) .aside {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  height: clamp(80px, 17cqh, 140px);
+}
+:where(#issue) .aside .hero {
+  position: static;
+  height: 100%;
+  /* a width of its own: the balloon beside him must not move when the picture lands */
+  width: 38%;
+  flex: none;
+}
+:where(#issue) .aside .say {
+  position: relative;
+  max-width: none;
+}
+:where(#issue) .aside .tail.r {
+  left: calc(100% - 1px);
+}
+
+:where(#issue) .screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+:where(#issue) .screen figcaption {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 12px/1.3 var(--body);
+}
+:where(#issue) .screen figcaption i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hot);
+}
+:where(#issue) .screen figcaption i + i {
+  background: #ffcf3a;
+}
+:where(#issue) .screen figcaption i + i + i {
+  background: #6fd58a;
+}
+:where(#issue) .screen span {
+  margin-left: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+:where(#issue) .screen img {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+:where(#issue) .splash > .in > .screen {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+:where(#issue) .endings {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  user-select: none;
+}
+:where(#issue) .endings .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 17px;
+  white-space: nowrap;
+  border-radius: 0;
+}
+:where(#issue) ul.belt-list,
+:where(#issue) .pg ul {
+  list-style: none;
+}
+
+/* ---------- covers: shared lettering, each issue places it its own way ---------- */
+:where(#issue) .mast h2 {
+  margin: 0;
+  font: 400 27cqw / 0.86 var(--fx);
+  letter-spacing: 0.02em;
+}
+:where(#issue) .mast p {
+  font: 700 clamp(16px, 4.4cqw, 24px) var(--head);
+  letter-spacing: 0.03em;
+}
+:where(#issue) .price,
+:where(#issue) .tagline,
+:where(#issue) .blurb {
+  font: 700 clamp(16px, 4.2cqw, 23px) / 1.08 var(--head);
+}
+:where(#issue) .strip-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 clamp(16px, 4.2cqw, 22px) var(--head);
+  letter-spacing: 0.04em;
+}
+:where(#issue) .blurb {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30cqw;
+  aspect-ratio: 1;
+  padding: 3cqw;
+  text-align: center;
+  color: var(--ink);
+  background: #ffe14d;
+  clip-path: polygon(
+    50% 0,
+    61% 13%,
+    79% 8%,
+    80% 26%,
+    98% 32%,
+    88% 48%,
+    100% 63%,
+    82% 70%,
+    84% 90%,
+    64% 85%,
+    52% 100%,
+    39% 86%,
+    20% 93%,
+    19% 73%,
+    1% 66%,
+    12% 50%,
+    0 34%,
+    19% 27%,
+    18% 8%,
+    38% 14%
+  );
+  rotate: 9deg;
+}
+
+/* small phones: tighter margins, so the pictures keep their room */
+@container (max-height: 580px) {
+  :where(#issue) .pg {
+    gap: 6px;
+    padding-top: 8px;
+    padding-bottom: 22px;
+    line-height: 1.18;
+  }
+  :where(#issue) .pg h3 {
+    font-size: 27px;
+  }
+  :where(#issue) .folio {
+    bottom: 2px;
+  }
+  :where(#issue) .cp {
+    padding: 2px 8px 3px;
+  }
+  :where(#issue) .endings {
+    gap: 6px;
+  }
+  :where(#issue) .endings .btn {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+@media (max-height: 520px) {
+  #issue .bar {
+    padding: 2px 10px;
+  }
+  #issue .turner {
+    padding: 2px 10px 4px;
+  }
+}
+/* a phone on its side: the controls stand beside the page, which gets the whole height */
+@media (max-height: 520px) and (orientation: landscape) {
+  #issue[open] {
+    grid-template-columns: 148px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  #issue .bar {
+    grid-area: 1 / 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px 4px 4px 12px;
+  }
+  #issue .stage {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  #issue .turner {
+    grid-area: 2 / 1;
+    gap: 4px;
+    padding: 4px 2px max(10px, env(safe-area-inset-bottom)) 6px;
+  }
+  :where(#issue) .turner button {
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+  }
+  :where(#issue) .turner p {
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(#issue) .hero {
+    animation: none;
+  }
+}

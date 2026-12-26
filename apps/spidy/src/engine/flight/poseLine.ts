@@ -37,8 +37,8 @@ function line(l: Leg, n: number, back: boolean, places: StopPlace[]) {
   if (!runs(0)) swing(0);
   add(m[1] + air * 0.12, 'fling', left[0]);
   if (flying) {
-    add(m[1] + air * 0.34, 'twist');
-    add(m[1] + air * 0.6, 'twist');
+    add(m[1] + air * 0.34, 'sprawl', left[0]);
+    add(m[1] + air * 0.6, 'sprawl', left[0]);
   } else {
     add(m[1] + air * 0.34, 'tuck');
     add(m[1] + air * 0.58, 'tuck');

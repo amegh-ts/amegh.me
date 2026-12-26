@@ -73,36 +73,44 @@
     padding: 0 12px;
     min-height: 44px;
   }
-  dl div {
+  .copy dl div {
     grid-template-columns: 76px 1fr;
     padding: 2px 0;
     font-size: 13.5px;
   }
-  dt {
+  .copy dt {
     font-size: 15px;
   }
-  ol {
+  .copy ol {
     gap: 6px;
   }
-  ol li {
+  .copy ol li {
     padding: 0 6px 5px;
   }
-  ol img {
+  .copy ol img {
     width: calc(100% + 12px);
     margin: 0 -6px 3px;
     height: 46px;
   }
-  ol li p {
+  .copy ol li p {
     font-size: 12px;
     line-height: 1.25;
   }
-  ol .when {
+  .copy ol .when {
     font-size: 12px;
   }
-  ol h3 {
+  .copy ol h3 {
     font-size: 14.5px;
   }
-  footer {
+  .copy .side {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .copy .side span {
+    display: none;
+  }
+  .copy footer {
     margin-top: 10px;
     font-size: 12px;
   }
@@ -127,8 +135,17 @@
   }
 }
 @media (max-width: 420px) {
+  /* five words and the sound button on one line: each takes its own width and an equal share of the rest */
   nav a:not(.brand) {
+    flex: auto;
+    min-width: 0;
+    padding: 0;
     font-size: 14px;
+    letter-spacing: 0.01em;
+  }
+  nav .brand {
+    margin-right: 0;
+    font-size: 22px;
   }
   nav .brand svg {
     width: 27px;
@@ -177,17 +194,17 @@
     margin-top: 8px;
     font-size: 13px;
   }
-  dl div {
+  .copy dl div {
     font-size: 13px;
     padding: 1px 0;
   }
-  ol img {
+  .copy ol img {
     display: none;
   }
-  ol li {
+  .copy ol li {
     padding-top: 3px;
   }
-  footer {
+  .copy footer {
     margin-top: 7px;
   }
   .gl .pin,
@@ -270,35 +287,36 @@
     margin-top: 8px;
     font-size: 12.5px;
   }
-  dl div {
+  .copy dl div {
     grid-template-columns: 72px 1fr;
     padding: 1px 0;
   }
-  dt {
+  .copy dt {
     font-size: 14px;
   }
-  ol {
+  .copy ol {
     gap: 6px;
   }
-  ol li {
+  .copy ol li {
     padding: 3px 7px 5px;
   }
-  ol img {
+  .copy ol img {
     display: none;
   }
-  ol li p,
-  ol .when {
+  .copy ol li p,
+  .copy ol .when {
     font-size: 12px;
     line-height: 1.25;
   }
-  footer {
+  .copy footer {
     margin-top: 7px;
     font-size: 12px;
   }
+  /* from 86px down: the card's label clears the knots and the spider on the thread */
   .gl .pin,
   .gl .right .pin {
     align-items: center;
-    padding: 64px 22px 10px;
+    padding: 86px 22px 8px;
   }
   .gl .right .pin {
     justify-content: flex-end;
@@ -306,23 +324,77 @@
   .gl .pin {
     justify-content: flex-start;
   }
+  /* a card too tall for the room under the thread scrolls in itself; the padding keeps its label and shadow whole */
   .gl .panel,
   .gl .wide .panel {
-    width: min(430px, 50vw);
+    width: calc(min(430px, 50vw) + 20px);
+    flex: none;
+    max-height: calc(100svh - 72px);
+    margin: -14px -10px -8px;
+    padding: 14px 10px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* the last card has nine buttons: both rows of them run on as one, or it is taller than the screen */
+  #contact .copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px 8px;
+  }
+  #contact .copy > :is(h2, .lead, footer) {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  #contact .acts {
+    display: contents;
+  }
+}
+
+/* the lowest of them: the card takes under half the width, and leaves him the rest */
+@media (min-width: 600px) and (max-width: 900px) and (max-height: 400px) {
+  .gl .panel,
+  .gl .wide .panel {
+    width: calc(46vw + 20px);
+  }
+  .gl .copy {
+    padding-top: 12px;
+    padding-bottom: 6px;
+  }
+  /* nine buttons in that width: closer set, each still 40px for a finger */
+  #contact .copy {
+    gap: 5px 6px;
+  }
+  #contact h2 {
+    font-size: 20px;
+  }
+  #contact .lead {
+    font-size: 12.5px;
+  }
+  #contact .btn {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  #contact .copy > footer {
+    font-size: 11px;
+    line-height: 1.2;
   }
 }
 
 /* phones: the menu's lower edge is the thread, knots along it, and he crawls sideways */
 @media (max-width: 820px), (max-height: 500px) {
-  .stepped #rail {
+  /* the menu ends where the rail begins: links 40px high above it, knots below, on the menu's lower edge */
+  .railed #rail {
     left: 0;
     right: 0;
     top: var(--edge);
     transform: none;
     flex-direction: row;
-    height: 30px;
+    height: 28px;
     z-index: 11;
-    --edge: 39px;
+    --edge: 46px;
   }
   #rail::before {
     display: none;
@@ -330,7 +402,7 @@
   #rail button {
     flex: 1;
     width: auto;
-    height: 30px;
+    height: 28px;
   }
   #rail b {
     width: 11px;
@@ -344,12 +416,71 @@
     display: none;
   }
   nav {
-    padding-bottom: 10px;
+    padding-top: 6px;
+    padding-bottom: 12px;
+  }
+  nav a,
+  #snd {
+    min-height: 40px;
+  }
+  /* on the first stop he would hang right under the logo's spider: the knot lights up instead */
+  #rail:has(button:first-child[aria-current]) .crawler {
+    opacity: 0;
+    transition: opacity 0.2s 0.6s;
+  }
+  #rail button:first-child[aria-current] b {
+    background: var(--hot);
+    transform: scale(1.35);
   }
 }
 @media (max-height: 500px) and (min-width: 560px) {
-  .stepped #rail {
-    --edge: 39px;
+  nav {
+    padding-top: 1px;
+    padding-bottom: 13px;
+  }
+  .railed #rail {
+    --edge: 41px;
+  }
+}
+/* the narrowest: the spider hangs past the end of the name, not on its S */
+@media (max-width: 340px) {
+  h1 span:last-child .hanger {
+    left: 0.34em;
+  }
+}
+/* the smallest phones: the hero needs the room more than the instructions do */
+@media (max-width: 360px) and (min-height: 501px) and (max-height: 600px) {
+  .anim .hint {
+    display: none;
+  }
+  /* the last card: both rows of buttons run on as one, or it covers him */
+  #contact .copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px;
+  }
+  #contact .copy > :is(h2, .lead, footer) {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  #contact .copy > footer {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  #contact h2 {
+    font-size: 21px;
+  }
+  #contact .lead {
+    font-size: 13px;
+  }
+  #contact .acts {
+    display: contents;
+  }
+  #contact .btn {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 14px;
   }
 }
 @media (max-width: 820px) {
@@ -372,8 +503,10 @@
   nav .brand span {
     display: none;
   }
+}
+@media (max-width: 340px) {
   nav a:not(.brand) {
-    padding: 0 5px;
+    font-size: 13.5px;
   }
 }
 /* tablets held upright: same layout, larger print */
@@ -385,7 +518,7 @@
     font-size: 18px;
     padding: 0 10px;
   }
-  ol img {
+  .copy ol img {
     height: auto;
     max-height: 84px;
   }
@@ -405,6 +538,44 @@
   }
   .gl .wide ol img {
     max-height: 58px;
+  }
+}
+/* laptop windows about 600px high: smaller print and closer lines, so every card still fits and each gesture takes one stop */
+@media (min-width: 821px) and (min-height: 501px) and (max-height: 640px) {
+  h1 {
+    font-size: min(9.4vw, 17vh);
+  }
+  h2,
+  .gl .wide h2 {
+    font-size: 36px;
+    margin-bottom: 8px;
+  }
+  .gl .copy,
+  .gl .wide .copy {
+    padding-top: 22px;
+    padding-bottom: 14px;
+  }
+  .lead {
+    font-size: 17px;
+  }
+  .stack {
+    margin-top: 10px;
+  }
+  .acts {
+    margin-top: 12px;
+    gap: 9px;
+  }
+  .btn {
+    min-height: 42px;
+  }
+  .hint {
+    margin-top: 10px;
+  }
+  .copy footer {
+    margin-top: 10px;
+  }
+  .gl .wide ol img {
+    max-height: 44px;
   }
 }
 /* very large screens: bigger card, pulled in from the edge */

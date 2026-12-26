@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {GRAVITY} from '@/engine/sky/wind';
 import type {SceneFrame} from '@/engine/core/types';
 import {flat} from '@/engine/lib/materials';
 import {V} from '@/engine/lib/math';
@@ -116,7 +117,11 @@ export function board(parent: THREE.Object3D, work: Work) {
       const q = cl((v - a) / (b - a));
       return q * q * (3 - 2 * q);
     },
-    K = WORK;
+    K = WORK,
+    /* real gravity, in the board's own measure */
+    gravity = GRAVITY / BOARD.size,
+    /** how far above the straight line a thing is, `q` of the way through `time` seconds of free flight */
+    arch = (time: number, q: number) => 0.5 * gravity * time * time * q * (1 - q);
   return ({time: t, hero, calm, near}: SceneFrame) => {
     const clock = calm ? 0 : work.clock,
       n = Math.floor(clock / K.length),
@@ -165,7 +170,7 @@ export function board(parent: THREE.Object3D, work: Work) {
         if (s < 0.36) {
           slot(last[3], last[4], m.position);
           const f = Math.max(0, s - k * 0.03);
-          m.position.y -= f * f * 22;
+          m.position.y -= 0.5 * gravity * f * f;
           m.position.z += f * 1.2;
           m.rotation.set(f * 3, 0, (k % 2 ? 1 : -1) * f * 2);
         } else {
@@ -192,13 +197,13 @@ export function board(parent: THREE.Object3D, work: Work) {
         left.copy(m.position);
       } else if (s < K.grab) {
         /* ripped off: tumbles along an arc into the open hand */
-        const q = (s - K.tear) / (K.grab - K.tear),
-          e = q * (0.55 + 0.45 * q);
+        const q = (s - K.tear) / (K.grab - K.tear);
         p.copy(palm);
         p.x -= 0.5;
         p.y += 0.02;
-        m.position.lerpVectors(left, p, e);
-        m.position.y += Math.sin(q * Math.PI) * 0.75;
+        /* thrown off the board: steady across, up and over under gravity */
+        m.position.lerpVectors(left, p, q);
+        m.position.y += arch(K.grab - K.tear, q);
         m.position.z += Math.sin(q * Math.PI) * 0.5;
         m.rotation.set(
           -0.55 * Math.sin(q * Math.PI) - 0.2 * q,
@@ -221,17 +226,15 @@ export function board(parent: THREE.Object3D, work: Work) {
         /* thrown flat and spinning, straightens as it hits */
         const q = (s - K.toss) / (K.land - K.toss);
         m.position.lerpVectors(left, to, q);
-        m.position.y += Math.sin(q * Math.PI) * 0.22;
+        m.position.y += arch(K.land - K.toss, q);
         m.rotation.set(-0.95 * (1 - q * q), 0.35 * (1 - q), -0.25 * (1 - q) - Math.PI * 2 * (1 - q));
         m.rotation.z += Math.PI * 2;
         const z = 0.78 + 0.22 * q;
         m.scale.set(W * z, z, 1);
       } else {
-        const w = Math.exp(-since * 6);
+        /* caught by the pin: it hangs straight at once */
         m.position.copy(to);
-        m.rotation.z = 0.13 * w * Math.sin(since * 24);
-        const z = 1 + 0.16 * Math.exp(-since * 14);
-        m.scale.set(W * z, 2 - z, 1);
+        m.scale.set(W, 1, 1);
       }
       m.position.z += 0.02;
     });

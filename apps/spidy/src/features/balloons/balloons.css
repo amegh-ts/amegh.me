@@ -1,0 +1,101 @@
+/* over the cards' layer but under the menu; the place is worked out so that it never lies on either */
+#balloons {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+#balloons[data-on],
+#balloons[data-off] {
+  visibility: visible;
+}
+#balloons .pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#balloons svg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  filter: drop-shadow(4px 4px 0 var(--ink));
+}
+#balloons p {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 200px;
+  color: var(--ink);
+  font: 700 19px/1.12 var(--head);
+  letter-spacing: 0.015em;
+  text-align: center;
+  text-wrap: balance;
+}
+#balloons[data-voice='shout'] svg {
+  fill: #ffd76a;
+}
+#balloons[data-voice='shout'] p {
+  font: 400 24px/1.05 var(--fx);
+  letter-spacing: 0.04em;
+}
+#balloons[data-voice='think'] svg {
+  fill: var(--paper);
+}
+#balloons[data-voice='whisper'] svg {
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  filter: none;
+}
+#balloons[data-voice='whisper'] p {
+  font-size: 17px;
+  color: #3a3650;
+}
+@media (max-width: 820px), (max-height: 500px) {
+  #balloons p {
+    max-width: 140px;
+    font-size: 15px;
+  }
+  #balloons[data-voice='shout'] p {
+    font-size: 18px;
+  }
+  #balloons[data-voice='whisper'] p {
+    font-size: 14px;
+  }
+  #balloons svg {
+    stroke-width: 2.5;
+    filter: drop-shadow(3px 3px 0 var(--ink));
+  }
+}
+/* it fades in and settles out of the tip of the tail */
+.anim #balloons .pop > * {
+  transform-origin: var(--from);
+}
+.anim #balloons[data-on] svg {
+  animation: balloon-pop 0.18s ease-out both;
+}
+.anim #balloons[data-on] p {
+  animation: balloon-words 0.18s 0.1s both;
+}
+.anim #balloons[data-off] .pop {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+@keyframes balloon-pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@keyframes balloon-words {
+  from {
+    opacity: 0;
+  }
+}

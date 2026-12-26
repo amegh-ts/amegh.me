@@ -1,0 +1,26 @@
+/* the empty theatre, needed before the show has loaded */
+#credits {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  color: var(--paper);
+  overscroll-behavior: contain;
+}
+#credits:focus,
+#credits:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+#credits::backdrop {
+  background: transparent;
+}
+html:has(#credits[open]) {
+  overflow: hidden;
+}

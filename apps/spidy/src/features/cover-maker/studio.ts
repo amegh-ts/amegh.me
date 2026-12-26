@@ -26,10 +26,57 @@ export interface View {
   x: number;
   y: number;
 }
-export type Studio = Awaited<ReturnType<typeof makeStudio>>;
+export type Studio = Awaited<ReturnType<typeof build>>;
 let kit: Promise<Kit> | null = null;
 
-export async function makeStudio() {
+/* One studio serves the cover maker and the comic reader: a second WebGL context costs a fresh upload and every program
+   compiled again, so it is kept for a while after the last one leaves, and given back at once when the page is hidden */
+const KEPT = 120_000;
+let shared: Promise<Studio> | null = null,
+  users = 0,
+  later = 0;
+
+/** gives the studio back to the machine, unless somebody is using it */
+function release() {
+  clearTimeout(later);
+  if (users || !shared) return;
+  const gone = shared;
+  shared = null;
+  void gone.then(s => s.stop());
+}
+
+/** the studio, built if there is none. `stop` says this caller is done with it */
+export async function makeStudio(): Promise<Studio> {
+  users++;
+  clearTimeout(later);
+  try {
+    let studio = await (shared ||= build());
+    /* a phone may take a resting context away */
+    if (studio.lost()) studio = await (shared = build());
+    let held = true;
+    return {
+      ...studio,
+      stop() {
+        if (!held) return;
+        held = false;
+        if (--users) return;
+        if (document.hidden) release();
+        else later = window.setTimeout(release, KEPT);
+      },
+    };
+  } catch (error) {
+    users--;
+    shared = null;
+    throw error;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => document.hidden && release());
+  addEventListener('pagehide', release);
+}
+
+async function build() {
   kit ||= loadKit();
   kit.catch(() => {
     kit = null;
@@ -257,6 +304,7 @@ export async function makeStudio() {
     headAt: (act: Act) => (shape(act), heads.get(act)!),
     head,
     rivals,
+    lost: () => renderer.getContext().isContextLost(),
     stop() {
       renderer.dispose();
       renderer.forceContextLoss();
