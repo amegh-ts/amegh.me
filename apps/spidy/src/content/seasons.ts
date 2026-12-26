@@ -61,7 +61,7 @@ export const boatsAshore = (date: string) => date.slice(5) >= '06-09' && date.sl
 
 const isSeason = (word: string | null): word is SeasonId => (SEASON_IDS as readonly string[]).includes(word ?? '');
 
-/** what the city shows. `?season=monsoon` forces one, `?season=off` shows the city without any; anything else
+/** what the city shows. a forced `monsoon` or the like is that one, `off` is the city without any; anything else
     goes by the date */
 export function seasonShown(date: string, asked: string | null): {weights: Weights; main: SeasonId; ashore: boolean} {
   if (asked === 'off') return {weights: {}, main: seasonOn(date), ashore: false};

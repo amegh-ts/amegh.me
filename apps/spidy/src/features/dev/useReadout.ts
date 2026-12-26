@@ -1,5 +1,6 @@
 /* the live numbers. Frames are timed on every paint; the words are only put together a few times a second */
 import {useEffect, useState} from 'react';
+import {query, word} from '@/app/forced';
 import {store} from '@/app/store';
 import {festivalsOn, kozhikodeToday} from '@/content/festivals';
 import {STOP_IDS} from '@/content/types';
@@ -57,7 +58,7 @@ export function useReadout() {
           ['geometries', String(info!.memory.geometries)],
           ['textures', String(info!.memory.textures)],
           ['pixel ratio', `${port.renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`],
-          ['graphics', `${port.quality.mode}, level ${port.quality.level}`],
+          ['graphics', `${port.quality.mode}, level ${port.quality.level}${port.quality.extras ? ' + cine' : ''}`],
           ['stop', trip.at === null ? `in the air to ${STOP_IDS[trip.goal]}` : STOP_IDS[trip.at]],
           [
             'flight leg',
@@ -67,14 +68,11 @@ export function useReadout() {
           ['hero speed', `${speed.toFixed(2)} /s`],
         );
       } else out.push(['city', 'not running'], ['stop', STOP_IDS[store.get().current]]);
-      const source = !isLive() ? 'switch off' : pretend(location.search) ? 'forced' : 'live';
+      const source = !isLive() ? 'switch off' : pretend(query()) ? 'forced' : 'live';
       out.push(
         ['viewport', `${innerWidth} x ${innerHeight}`],
         ['weather', `${isLive() ? mood : 'none'} (${source})`],
-        [
-          'festival',
-          festivalsOn(kozhikodeToday(), new URLSearchParams(location.search).get('festival')).join(', ') || 'none',
-        ],
+        ['festival', festivalsOn(kozhikodeToday(), word('festival')).join(', ') || 'none'],
       );
       setRows(out);
     };

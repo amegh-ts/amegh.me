@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest';
-import {blow, BREEZE, gustAt, hung, swayRate, wind, windIn} from './wind';
+import {air, blow, BREEZE, gustAt, hung, swayRate, wind, windIn} from './wind';
 
 test('a pendulum sways at the rate its length gives', () => {
   expect(swayRate(0.7)).toBeCloseTo(4.88, 1);
@@ -29,4 +29,9 @@ test('the wind comes round gently', () => {
   blow(100, 0, 270, 0.5, 0);
   blow(1 / 60, 0, 90, 0.5, 0);
   expect(Math.hypot(wind.x - 1, wind.z)).toBeLessThan(0.1);
+});
+
+test('what the shaders read follows the wind', () => {
+  blow(1, 12, 270, 0.6, 0);
+  expect(air).toEqual({x: wind.x, y: wind.z, z: wind.strength, w: 12});
 });

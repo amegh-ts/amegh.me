@@ -15,7 +15,7 @@ export interface Weather {
   /** degrees it blows from */ windFrom: number;
   /** minutes after midnight in Kozhikode */ sunrise: number;
   sunset: number;
-  /** a time forced by the address, in the same minutes; the clock otherwise */ at?: number;
+  /** a forced time, in the same minutes; the clock otherwise */ at?: number;
 }
 
 export interface Reading {
@@ -175,7 +175,7 @@ export function parse(data: unknown): Weather | null {
   };
 }
 
-/* ?weather=rain&hour=21 shows any weather without asking anybody, to look at each one */
+/* a forced weather and hour show any sky without asking anybody, to look at each one */
 const PRETEND: Record<string, [Kind, Sky, number, number]> = {
   clear: ['clear', 'clearDay', 31, 8],
   cloud: ['cloud', 'cloud', 29, 12],

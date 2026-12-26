@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
 import {inkMat} from '@/engine/lib/materials';
+import {FLICKER} from './craft';
 import {merge, v} from './shapes';
 
 const R = 1,
@@ -64,15 +65,23 @@ const paper = () =>
     dot(0, 0, 14);
   });
 
-/* by day the paper is matt and takes the light; lit from inside its middle burns pale, its folds stay deep and the
-   pricked holes are the brightest of all */
+/* thin paper round a bulb. By day it is matt and painted. Lit, the light falls off from the middle to the points in
+   flat steps: a warm core where the bulb sits, the paper in its full colour, darker toward the rim, with the split
+   cane showing through as ribs. The pricked holes are the brightest of all */
 const LIT = /* glsl */ `
   vec4 t=texture2D(map,vMapUv);
-  float from=length(vMapUv-.5)*2.,core=smoothstep(.6,0.,from);
+  vec2 p=(vMapUv-.5)*2.;
+  float from=length(p);
   vec3 tint=diffuseColor.rgb;
   vec3 day=tint*(.42+.5*t.r)*(1.-.22*t.g);
-  vec3 night=mix(tint*t.r*(1.55-.9*from),vec3(1.,.86,.55),core*core*.75);
-  night=mix(night,vec3(1.,.93,.72),t.g);
+  float core=1.-smoothstep(.19,.25,from),body=1.-smoothstep(.5,.57,from);
+  vec3 night=tint*t.r*(1.36-.3*from+.22*body);
+  night=mix(night,vec3(1.,.9,.5),core*.92+(body-core)*.4);
+  /* a cane to each of the five points and each of the five folds */
+  float turn=fract((atan(p.y,p.x+1e-5)-1.570796)/.628319+.5)-.5;
+  night*=1.-.24*(1.-smoothstep(.012,.022,abs(turn)*.628319*from))*(1.-core);
+  night=mix(night,vec3(1.,.9,.62),t.g);
+  night*=mix(1.,flicker(uT,vBeat),uStir);
   /* the cord takes neither */
   diffuseColor.rgb=mix(day,night,uLit)*step(.001,tint.r+tint.g+tint.b);`;
 
@@ -109,14 +118,21 @@ function shape() {
   return merge([star, thread]);
 }
 
-export function makeStar(count: number) {
-  const geo = shape(),
+/** one star to each of `beats`; `calm` holds the light steady */
+export function makeStar(beats: number[], calm: boolean) {
+  const count = beats.length,
+    geo = shape().setAttribute('aBeat', new THREE.InstancedBufferAttribute(new Float32Array(beats), 1)),
     lit = {value: 0},
+    time = {value: 0},
+    stir = {value: calm ? 0 : 1},
     material = new THREE.MeshBasicMaterial({map: paper(), vertexColors: true, toneMapped: false});
   material.onBeforeCompile = shader => {
-    shader.uniforms.uLit = lit;
+    Object.assign(shader.uniforms, {uLit: lit, uT: time, uStir: stir});
+    shader.vertexShader =
+      'attribute float aBeat;varying float vBeat;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBeat=aBeat;');
     shader.fragmentShader =
-      'uniform float uLit;\n' +
+      `uniform float uLit,uT,uStir;varying float vBeat;${FLICKER}\n` +
       shader.fragmentShader
         .replace('#include <map_fragment>', '')
         .replace('#include <color_fragment>', `#include <color_fragment>${LIT}`);
@@ -126,5 +142,5 @@ export function makeStar(count: number) {
     edge = new THREE.InstancedMesh(geo, inkMat(0.8), count);
   edge.instanceMatrix = body.instanceMatrix;
   body.frustumCulled = edge.frustumCulled = false;
-  return {body, edge, lit};
+  return {body, edge, lit, time};
 }

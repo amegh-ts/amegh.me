@@ -1,9 +1,8 @@
-import {query} from '@/app/forced';
 import {useState, useSyncExternalStore} from 'react';
 import {store} from '@/app/store';
 import {STOP_IDS} from '@/content/types';
 import {forgetPreferences} from './actions';
-import {stateAddress} from './address';
+import {stopAddress} from './address';
 import {errors, stamp} from './log';
 import {Btn, Row, Section, useNote} from './parts';
 
@@ -12,15 +11,8 @@ export function Utils() {
     [address, setAddress] = useState(''),
     {note, say} = useNote();
   const copy = () => {
-    const {current, issue, credits, graphics} = store.get(),
-      made = stateAddress({
-        href: new URL(query() || location.pathname, location.href).href,
-        stop: STOP_IDS[current],
-        issue,
-        credits,
-        graphics,
-        plain: document.documentElement.classList.contains('plain'),
-      });
+    const {current, issue, credits} = store.get(),
+      made = stopAddress({href: location.href, stop: STOP_IDS[current], issue, credits});
     setAddress(made);
     /* no clipboard over plain http on another machine: the field below is there to copy by hand */
     const written = navigator.clipboard?.writeText(made);
@@ -33,7 +25,7 @@ export function Utils() {
   return (
     <Section title="Utilities">
       <Row>
-        <Btn do={copy}>Copy address for this state</Btn>
+        <Btn do={copy}>Copy link to this stop</Btn>
         <Btn
           do={() => {
             if (confirm("Clear this site's saved preferences and load the page again?")) forgetPreferences();
@@ -42,9 +34,7 @@ export function Utils() {
           Reset saved preferences
         </Btn>
       </Row>
-      {address && (
-        <input readOnly aria-label="Address for this state" value={address} onFocus={e => e.target.select()} />
-      )}
+      {address && <input readOnly aria-label="Link to this stop" value={address} onFocus={e => e.target.select()} />}
       {note}
       <p className="dv-label">Console errors since load: {caught.length}</p>
       <ol className="dv-log" aria-label="Console errors">

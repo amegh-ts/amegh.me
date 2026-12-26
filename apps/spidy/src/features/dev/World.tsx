@@ -3,10 +3,10 @@
 import {useState} from 'react';
 import {query} from '@/app/forced';
 import {reduced, useStore} from '@/app/store';
-import type {Graphics} from '@/app/prefs';
 import {FESTIVAL_IDS} from '@/content/festivals';
 import {isLive, setLive} from '@/content/weather';
-import {apply, reset} from './actions';
+import {apply, chooseGraphics, holdGraphics, reset} from './actions';
+import {devPort} from '@/engine/core/devPort';
 import {SEASON_IDS} from '@/content/seasons';
 import {toggleFestival} from './address';
 import {Btn, Row, Section} from './parts';
@@ -14,10 +14,12 @@ import {Btn, Row, Section} from './parts';
 const MOODS = ['clear', 'cloud', 'overcast', 'mist', 'drizzle', 'rain', 'heavy', 'storm'];
 /** how a change that rebuilds the extras is made */
 const FEST = {seconds: 0.5, rebuild: true};
-const LEVELS: Graphics[] = ['auto', 'low', 'high'];
+const CHOICES = ['auto', 'low', 'high'] as const;
+const HELD = ['cine', 0, 1, 2, 3, 4] as const;
 
 export function World() {
   const graphics = useStore(s => s.graphics),
+    held = devPort()?.quality.held?.() ?? null,
     [, setTurn] = useState(0),
     words = new URLSearchParams(query()),
     weather = words.get('weather'),
@@ -107,13 +109,14 @@ export function World() {
       </Row>
       <Row label="Graphics">
         {forced('quality')}
-        {LEVELS.map(level => (
-          <Btn
-            key={level}
-            on={graphics === level}
-            do={() => set({quality: level === 'auto' ? null : level}, {seconds: 0.5})}
-          >
+        {CHOICES.map(level => (
+          <Btn key={level} on={held === null && graphics === level} do={() => read(chooseGraphics(level))}>
             {level}
+          </Btn>
+        ))}
+        {HELD.map(level => (
+          <Btn key={level} on={held === level} do={() => read(holdGraphics(level))}>
+            {level === 'cine' ? level : `level ${level}`}
           </Btn>
         ))}
       </Row>

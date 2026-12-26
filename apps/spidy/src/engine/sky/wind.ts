@@ -9,6 +9,8 @@ export const FULL = 19;
 export const BREEZE = {from: 270, base: 0.2, gust: 0.2};
 
 export const wind = {x: 1, z: 0, /** 0 to 1, gusts and all */ strength: BREEZE.base};
+/** the same for shaders that sway, as one uniform: the way it goes (x, y for z), its strength, and the clock */
+export const air = {x: 1, y: 0, z: BREEZE.base, w: 0};
 
 /** 0 to 1, rising and falling smoothly and never twice alike for a long while */
 export const gustAt = (time: number) => ((Math.sin(time * 0.7) + 0.6 * Math.sin(time * 1.9 + 1.3) + 1.6) / 3.2) ** 2;
@@ -24,6 +26,10 @@ export function blow(dt: number, time: number, from: number, base: number, gust:
   wind.x = Math.sin(bearing);
   wind.z = -Math.cos(bearing);
   wind.strength = Math.min(1, base + gust * 0.5 * gustAt(time));
+  air.x = wind.x;
+  air.y = wind.z;
+  air.z = wind.strength;
+  air.w = time;
 }
 
 /** the direction as something turned by `yaw` sees it: along its own x and z */

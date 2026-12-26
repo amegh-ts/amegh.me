@@ -1,4 +1,4 @@
-uniform float uPower,uNight,uDust,uMoss,uMist,uDeck,uShade,uLow,uRake,uAwnMix,uDarkness,uSoak,uVeil,uTime;uniform vec3 uDark,uLit,uAwn,uCloud,uHor;varying vec2 vUv,vSz;varying float vTop,vShade,vY;varying vec3 vI,vP;varying float vN;
+uniform float uPower,uNight,uDust,uMoss,uMist,uDeck,uShade,uLow,uRake,uAwnMix,uDarkness,uSoak,uVeil,uCover,uTime;uniform vec3 uDark,uLit,uAwn,uCloud,uHor;varying vec2 vUv,vSz;varying float vTop,vShade,vY;varying vec3 vI,vP;varying float vN,vNz;
   float box(vec2 f,vec2 a,vec2 b,vec2 e){vec2 s=smoothstep(a-e,a+e,f)*(1.-smoothstep(b-e,b+e,f));return s.x*s.y;}
   void main(){float seed=vI.x,type=vI.y,ground=vI.z;float k=h(vec2(floor(seed*61.),3.));
     vec3 base,trim;vec2 cell;vec2 lo,hi;
@@ -52,14 +52,37 @@ uniform float uPower,uNight,uDust,uMoss,uMist,uDeck,uShade,uLow,uRake,uAwnMix,uD
     c=mix(c,vec3(.90,.76,.55),uDust*(1.-uSoak)*(.11+.22*max(vTop,smoothstep(16.,0.,vY))));
     c*=vShade;c*=mix(vec3(.56,.55,.74),vec3(1.),smoothstep(-6.,34.,vY));
     /* sunlight rakes across the avenue; the opposite skyline throws a stepped shadow, long and soft when the sun is low */
+    float cast_=0.;
     {float zz=vP.z+vP.y*(.45+1.5*uLow),hh=mix(16.,50.,h(vec2(floor(zz/14.),7.)))+8.*uLow;float soft_=.3+2.4*uLow,lit=smoothstep(-soft_,soft_,vP.y-hh);
-     float sunny=vN>.5?lit:0.;c*=mix(vec3(1.),vec3(1.13,1.06,.98),sunny*uShade);if(vN>.5)c*=mix(vec3(1.),mix(vec3(.74,.76,.94),vec3(1.),lit),uShade);}
+     float sunny=vN>.5?lit:0.;c*=mix(vec3(1.),vec3(1.13,1.06,.98),sunny*uShade);if(vN>.5)c*=mix(vec3(1.),mix(vec3(.74,.76,.94),vec3(1.),lit),uShade);if(vN>.5)cast_=(1.-lit)*uShade;}
     c*=mix(uDark,uLit,smoothstep(.62,1.08,vShade));
     /* the long side light of a low sun: warm on the walls that face it, in violet shadow on those that do not */
     if(uRake!=0.){float facing=vN*sign(uRake);float up=.35+.65*smoothstep(2.,30.,vY+10.*h(vec2(floor(vP.z/9.),5.)));
       c*=mix(vec3(1.),facing>.5?mix(vec3(.9,.82,.92),vec3(1.5,1.06,.62),up):facing<-.5?vec3(.66,.64,.9):vec3(1.04,.94,.86),abs(uRake)*(1.-.6*on));}
+    /* painted grounding: a stepped darker foot and slightly darker corners, gentler where the skyline's shadow already
+       lies. Lit windows are left alone */
+    if(vTop<.5){float ey=fwidth(vUv.y)*.7+.001,ex=fwidth(vUv.x)*.7+.001,edge=min(vUv.x,vSz.x-vUv.x);
+      float shade_=max(.55*tone(vUv.y,1.,ey)+.45*tone(vUv.y,2.6,ey),.5*tone(edge,.8,ex)*(1.-far));
+      c*=mix(vec3(1.),vec3(.54,.53,.76),shade_*grounding(uNight,uDarkness,uMist,uCover,uVeil)*(1.-.5*cast_)*(1.-clamp(on,0.,1.)));}
     /* lit windows keep their own colour after dark, and roof edges catch the red glow of the sky */
     c=mix(c,lamp*(1.-.06*uDarkness),clamp(on,0.,1.)*smoothstep(.1,.8,uNight)*.95);
+    /* the street lamps throw gold up the walls that face them, in three flat bands. Lit windows are left alone */
+    if(uDarkness>0.&&vTop<.5){float glow=0.,se=length(fwidth(vP))*.7+.02;
+      for(int i=0;i<LAMPS;i++){vec4 L=uLamp[i];vec3 to=L.xyz-vP;float d=length(to);
+        float band=.45*tone(d,uLampR*.55,se)+.3*tone(d,uLampR*.75,se)+.25*tone(d,uLampR,se);
+        glow=max(glow,L.w*band*step(0.,dot(vec2(vN,vNz),to.xz)));}
+      /* on a wet night the whole avenue carries it: a stepped arch of gold over every lamp on the walls facing the
+         street, so it reads from a roof where only the far lamps are seen */
+      if(uSoak>0.&&abs(vP.x)<17.&&vP.x*vN<-.5){float d=length(vec2((fract((84.-vP.z)/13.7+.5)-.5)*19.,(vP.y-6.)*.45));
+        glow=max(glow,uSoak*uDarkness*.85*(.45*tone(d,6.,se)+.3*tone(d,8.5,se)+.25*tone(d,11.,se)));}
+      c+=(c*1.1+vec3(.1,.066,.04))*uLampColor*glow*(1.-clamp(on,0.,1.));}
+    /* the street's light climbs the fronts in three flat steps, and runs along the roof edges that face it or the
+       camera: this is what is seen from a roof, with the street itself far below */
+    if(uDarkness>0.&&vTop<.5){float face=vP.x*vN<-.5?1.:vNz>.5?.7:.25,ey=fwidth(vY)*.7+.01;
+      float rise=.45*tone(vY,15.,ey)+.33*tone(vY,25.,ey)+.22*tone(vY,35.,ey);
+      c+=(c*1.5+vec3(.26,.13,.045))*vec3(1.,.68,.36)*rise*face*uDarkness*(1.-clamp(on,0.,1.));
+      float er=fwidth(vUv.y)*.7+.001,rim=tone(vSz.y-vUv.y,max(.28,fwidth(vUv.y)*1.8),er);
+      c=mix(c,vec3(1.,.64,.3),rim*step(.5,face)*face*uDarkness*.8*(1.-far*.5));}
     float b=min(vUv.x,vSz.x-vUv.x);b=min(b,vSz.y-vUv.y);float lw=max(.05,vD*.0011);
     c=mix(vec3(.05,.04,.10),c,smoothstep(lw*.6,lw*1.4,b));
     /* winter and monsoon: mist low between the buildings. The monsoon's cloud sits on the tower tops */

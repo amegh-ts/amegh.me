@@ -1,10 +1,13 @@
-/* the clock laid over the stop's own light, after season and weather: a low warm sun, the colours of dusk, night.
+/* the clock laid over the stop's colours, after season and weather: where the sun stands, dawn, dusk, night.
  * Also the glow of the street lamps, the one thing night adds to the picture besides stars */
 import * as THREE from 'three';
+import {wantsCalm} from '@/app/prefs';
 import {BLOCK, GY, INLET, Z0} from '@/engine/city/layout';
 import {canvasTex} from '@/engine/lib/canvas';
 import {DIM} from '@/engine/lib/materials';
-import type {Phase} from '@/engine/sky/day';
+import {makeCones} from '@/engine/sky/cones';
+import {darkness, handOver, MOON, sunDirection, type Phase} from '@/engine/sky/day';
+import {lampSlots, pickLamps} from '@/engine/sky/lamps';
 import {SEASON, tint, times, wash} from '@/engine/sky/season';
 import {U} from '@/engine/sky/uniforms';
 
@@ -41,14 +44,14 @@ const DUSK = {
 };
 
 export function applyNight(
-  {darkness: d, golden, twilight, morning}: Phase,
+  {darkness: d, golden, twilight, morning, arc}: Phase,
   hemi: THREE.HemisphereLight,
   key: THREE.DirectionalLight,
   fog: THREE.FogExp2,
 ) {
   const stopNight = U.uNight.value,
     clear = 1 - U.uCover.value * 0.7,
-    /* a stop that is night by itself has little left to lose */
+    /* lamps the season has already lit leave less to lose */
     own = 1 - stopNight,
     g = golden * own * clear,
     /* the colours of dawn and dusk show through broken cloud too */
@@ -70,16 +73,9 @@ export function applyNight(
     U.uShade.value = Math.max(U.uShade.value, 1.5 * g);
     U.uShine.value = Math.max(U.uShine.value, 0.8 * g);
   } else U.uLow.value = SEASON.look?.low ?? 0;
-  /* the sun stands to the east in the morning and to the west, over the sea, in the evening */
-  const low = Math.max(g, t);
-  if (low > 0.001) {
-    const sun = U.uSun.value,
-      k = Math.min(1, low * 1.3);
-    sun.x += ((morning > 0.5 ? 0.42 : -0.42) - sun.x) * k;
-    sun.y += (0.13 - sun.y) * k;
-    sun.z += (-0.9 - sun.z) * k;
-    sun.normalize();
-  }
+  U.uSun.value.set(...sunDirection(arc));
+  /* the sun is there all day, not only when it is low; cloud takes it away */
+  U.uShine.value = Math.max(U.uShine.value, 0.85 * own * (1 - U.uCover.value));
   if (t > 0.001) U.uRimUp.value = Math.max(U.uRimUp.value, 0.5 * t);
   const night = SEASON.look ?? PLAIN,
     deep = d * (1 - 0.35 * stopNight);
@@ -100,7 +96,6 @@ export function applyNight(
     times(U.uLit.value, [0.23, 0.28, 0.48], eff);
     times(U.uStreet.value, [0.26, 0.28, 0.45], eff);
     for (const c of U.uSea.value) times(c, [0.34, 0.42, 0.64], deep * own);
-    U.uShine.value *= 1 - d * own;
     tint(hemi.color, [0.52, 0.62, 1], 0.75 * eff, 0.5);
     hemi.intensity *= 1 - 0.12 * eff;
     /* a lamp kept on him: the things around are dimmed by themselves, below */
@@ -130,6 +125,11 @@ export function applyNight(
       fog.density = U.uFogD.value = fog.density * (1 + 0.45 * t);
     } else U.uMist.value = SEASON.look?.mist ?? 0;
   } else U.uMist.value = SEASON.look?.mist ?? 0;
+  /* one body in the sky: the sun fades out, then the moon comes, and the water's glitter goes over to it */
+  const body = handOver(d);
+  U.uShine.value *= body.sun * Math.min(1, Math.max(0.5, SEASON.look?.shine ?? 1));
+  U.uMoon.value = body.moon;
+  if (body.moon > 0) U.uSun.value.lerp(moonWay, body.moon).normalize();
   /* what stands in the street and on the roofs; he is left as bright as the light makes him */
   const dim = d * own;
   DIM.value.setRGB(1 - 0.66 * dim, 1 - 0.62 * dim, 1 - 0.45 * dim);
@@ -140,17 +140,29 @@ export function applyNight(
   fog.color.copy(U.uFog.value);
 }
 
-/** a soft glow round every street lamp; `lit` turns it on, and costs no drawing while it is off */
-export function makeLampGlow(scene: THREE.Scene, mobile: boolean) {
-  const at: number[] = [];
+const moonWay = new THREE.Vector3(...MOON).normalize();
+
+let posts: THREE.Vector3[] | null = null;
+/** where every street lamp burns, from high z to low */
+export function lampPosts(): readonly THREE.Vector3[] {
+  if (posts) return posts;
+  posts = [];
   for (let z = 84; z > -960; z -= 13.7)
     for (const s of [-1, 1]) {
       /* where build.ts stands its lamps: every other spot, none across a side street or the harbour */
       if ((((Z0 - z) % BLOCK) + BLOCK) % BLOCK > 69) continue;
       if (s < 0 && z < INLET[1] && z > INLET[0]) continue;
       if (((z * 7) | 0) % 2 === 0) continue;
-      at.push(s * 8.3, GY + 6.1, z);
+      posts.push(new THREE.Vector3(s * 8.3, GY + 6.1, z));
     }
+  return posts;
+}
+
+/** a soft glow round every street lamp; `lit` turns it on, and costs no drawing while it is off.
+ * Run before each picture, it also picks the lamps that light the walls, the street and him */
+export function makeLampGlow(scene: THREE.Scene, mobile: boolean) {
+  const posts = lampPosts(),
+    at = posts.flatMap(q => q.toArray());
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   const map = canvasTex(64, 64, g => {
@@ -173,10 +185,25 @@ export function makeLampGlow(scene: THREE.Scene, mobile: boolean) {
   points.name = 'lamp-glow';
   points.frustumCulled = false;
   scene.add(points);
-  const lit = () => {
+  const cones = makeCones(scene, posts, mobile, wantsCalm()),
+    slots = lampSlots(mobile),
+    ahead = new THREE.Vector3();
+  const lit = (_renderer?: unknown, _scene?: unknown, camera?: THREE.Camera) => {
+    if (camera) {
+      /* a little way ahead of the eye: lamps behind it light nothing that is seen */
+      /* further from a high eye, which sees the street further off */
+      camera
+        .getWorldDirection(ahead)
+        .setY(0)
+        .normalize()
+        .multiplyScalar(Math.max(16, camera.position.y * 2.4))
+        .add(camera.position);
+      pickLamps(posts, ahead.x, ahead.z, U.uLamp.value, slots, darkness());
+    }
     const n = U.uNight.value;
     material.opacity = Math.min(1, Math.max(0, (n - 0.5) * 2.2));
     points.visible = material.opacity > 0.01;
+    cones(n);
   };
   return lit;
 }

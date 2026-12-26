@@ -9,12 +9,12 @@ import {setMood} from '@/engine/sky/mood';
 import {moodOf} from '@/features/weather/mood';
 import {STOP_IDS} from '@/content/types';
 import {devPort, type Port} from '@/engine/core/devPort';
+import type {Held} from '@/engine/core/quality';
 import {tell} from '@/engine/core/watch';
 import {hangs} from '@/engine/core/state';
 import {PERIOD} from '@/engine/flight/clock';
 import {V} from '@/engine/lib/math';
 import * as THREE from 'three';
-import {setParams, type Changes} from './address';
 import {KEY} from './state';
 
 export const goTo = (stop: number) => bridge.goTo(Math.max(0, Math.min(STOP_IDS.length - 1, stop)));
@@ -56,16 +56,6 @@ export function openIssue(id: IssueId) {
   store.set({issue: id});
 }
 
-/** changes words of the address without loading the page again */
-export function rewrite(changes: Changes) {
-  history.replaceState(history.state, '', setParams(location.href, changes));
-}
-/** for what is only read at the start */
-export function reload(changes: Changes) {
-  rewrite(changes);
-  location.reload();
-}
-
 export const setCalm = (on: boolean) => reloadWith('calm', on);
 export const setPlain = (on: boolean) => reloadWith('plain', on);
 
@@ -75,7 +65,7 @@ export function forgetPreferences() {
     Object.keys(kept)
       .filter(name => name.startsWith('spidy-') && name !== KEY)
       .forEach(name => kept.removeItem(name));
-  reload({plain: null, quality: null});
+  location.reload();
 }
 
 export function sayLine(line: Quip) {
@@ -177,4 +167,33 @@ function change(write: () => void, {seconds = 1.5, rebuild = false} = {}) {
 
 export const apply = (words: Record<string, string | null>, how?: {seconds?: number; rebuild?: boolean}) =>
   change(() => force(words), how);
-export const reset = () => change(unforce, {rebuild: true});
+export const reset = () =>
+  change(
+    () => {
+      devPort()?.quality.hold?.(null);
+      unforce();
+    },
+    {rebuild: true},
+  );
+
+/** a choice of graphics, as Options makes it: whatever was held is let go */
+export const chooseGraphics = (level: 'auto' | 'low' | 'high') =>
+  change(
+    () => {
+      devPort()?.quality.hold?.(null);
+      force({quality: level === 'auto' ? null : level});
+    },
+    {seconds: 0.5},
+  );
+
+/** holds one level or the top tier, whatever the frames say */
+export const holdGraphics = (held: Held) =>
+  change(
+    () => {
+      force({quality: null});
+      /* a change of choice lets go of what is held, so the choice goes first */
+      store.set({graphics: graphics()});
+      devPort()?.quality.hold?.(held);
+    },
+    {seconds: 0.5},
+  );

@@ -1,12 +1,20 @@
 import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
-import {toon} from '@/engine/lib/materials';
+import {fracture} from '@/engine/lib/fracture';
+import {DIM, toon} from '@/engine/lib/materials';
 import {clamp, smoothstep as ss, V} from '@/engine/lib/math';
+import {FINE} from '@/engine/lib/merge';
+import {makeRandom} from '@/engine/lib/random';
 import {im} from '@/engine/lib/shapes';
 
 const INK = '#0d0b1a',
   SPIKES = 13,
-  PUFFS = 9;
+  PUFFS = 9,
+  SHARDS = 36,
+  PHONE_SHARDS = 20,
+  /** seconds the longest shard lasts */ LIFE = 1.2,
+  /** half a slab's thickness, as a share of the blast's size; so are all lengths of the shards */ THICK = 0.035,
+  /** warm dust and dark ink */ DUST: [number, number] = [0xd9a066, 0x4a3550];
 
 /** a comic burst: two jagged stars with an ink edge */
 const star = (outer: string, inner: string, seed: number) =>
@@ -33,10 +41,129 @@ const star = (outer: string, inner: string, seed: number) =>
     draw(48, '#fffbe8', 0);
   });
 
-/** an explosion drawn like in a comic: a star that snaps open, and balls of smoke that roll out of it */
+/* every shard flies on its own from one clock: out with drag, down with its weight, tumbling, and gone */
+const SHARD_VERTEX = `attribute vec3 aCentre,aWay,aAxis;attribute float aPhase,aEdge,aTone;
+uniform float uT;varying vec3 vN;varying float vEdge,vTone,vHot;
+vec3 turn(vec3 v,vec3 k,float a){return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));}
+void main(){
+  float life=${LIFE.toFixed(2)}*(.75+.25*fract(aPhase*7.31));
+  float grow=smoothstep(0.,.08,uT)*(1.-smoothstep(life*.55,life,uT));
+  float spin=aPhase*6.2832+uT*(5.+9.*fract(aPhase*3.17));
+  float out_=(1.-exp(-3.8*uT))*(.85+.85*fract(aPhase*5.53));
+  vec3 p=turn(position,aAxis,spin)*grow+aCentre+aWay*out_;
+  p.y-=1.3*uT*uT;
+  vN=normalize(normalMatrix*turn(normal,aAxis,spin));
+  vEdge=aEdge;vTone=aTone;
+  vHot=step(.65,aPhase)*step(.5,normal.z)*(1.-step(.2,uT));
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+}`,
+  SHARD_FRAGMENT = `uniform vec3 uA,uB,uInk,uDim;varying vec3 vN;varying float vEdge,vTone,vHot;
+void main(){
+  float lit=dot(normalize(vN),vec3(.4,.75,.53));
+  vec3 c=mix(uA,uB,vTone)*(lit>.45?1.12:lit>-.1?.86:.62);
+  c=mix(c,vec3(1.,.93,.66),vHot);
+  c=mix(uInk,c,step(.24,vEdge));
+  gl_FragColor=vec4(c*uDim,1.);
+}`;
+
+/** slabs cut from a disc, all in one shape: each point knows its own shard's start, way, spin and chance */
+function shardShape(count: number, seed: number) {
+  const rand = makeRandom(seed),
+    lists = {position: [], normal: [], aCentre: [], aWay: [], aAxis: [], aPhase: [], aEdge: [], aTone: []} as Record<
+      string,
+      number[]
+    >;
+  for (let i = 0; i < 4; i++) rand();
+  fracture({radius: 1}, count, seed).forEach((cell, n) => {
+    const cx = cell.reduce((s, p) => s + p[0], 0) / cell.length,
+      cy = cell.reduce((s, p) => s + p[1], 0) / cell.length,
+      /* spread evenly all round, a little more of them upward */
+      a = n * 2.399 + rand(-0.3, 0.3),
+      up = 1 - (2 * (n + 0.5)) / count,
+      flat = Math.sqrt(1 - up * up),
+      way = V(Math.cos(a) * flat, up + 0.25, Math.sin(a) * flat).normalize(),
+      axis = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(),
+      phase = rand(),
+      tone = n % 3 === 0 ? 1 : 0,
+      centre = way.clone().multiplyScalar(0.2);
+    /* `edge` is 0 on a rim and 1 in the middle of a face: the ink line is drawn where it is low */
+    const point = (x: number, y: number, z: number, normal: number[], edge: number) => {
+      lists.position.push(x, y, z);
+      lists.normal.push(...normal);
+      lists.aCentre.push(centre.x, centre.y, centre.z);
+      lists.aWay.push(way.x, way.y, way.z);
+      lists.aAxis.push(axis.x, axis.y, axis.z);
+      lists.aPhase.push(phase);
+      lists.aEdge.push(edge);
+      lists.aTone.push(tone);
+    };
+    cell.forEach((from, i) => {
+      const to = cell[(i + 1) % cell.length],
+        x = from[0] - cx,
+        y = from[1] - cy,
+        u = to[0] - cx,
+        v = to[1] - cy,
+        long = Math.hypot(u - x, v - y) || 1,
+        side = [(v - y) / long, (x - u) / long, 0];
+      point(0, 0, THICK, [0, 0, 1], 1);
+      point(x, y, THICK, [0, 0, 1], 0);
+      point(u, v, THICK, [0, 0, 1], 0);
+      point(0, 0, -THICK, [0, 0, -1], 1);
+      point(u, v, -THICK, [0, 0, -1], 0);
+      point(x, y, -THICK, [0, 0, -1], 0);
+      point(x, y, THICK, side, 0);
+      point(x, y, -THICK, side, 0);
+      point(u, v, -THICK, side, 0);
+      point(x, y, THICK, side, 0);
+      point(u, v, -THICK, side, 0);
+      point(u, v, THICK, side, 0);
+    });
+  });
+  const shape = new THREE.BufferGeometry();
+  for (const [name, list] of Object.entries(lists))
+    shape.setAttribute(name, new THREE.Float32BufferAttribute(list, /^a(Phase|Edge|Tone)$/.test(name) ? 1 : 3));
+  /* the points move in the shader: this is as far as they get */
+  shape.boundingSphere = new THREE.Sphere(V(0, 0, 0), 3);
+  return shape;
+}
+
+/** pieces thrown out of a blast, one draw call. On the layer of fine things, so a struggling machine drops them */
+function makeShards(parent: THREE.Object3D, size: number, [a, b]: [number, number], seed: number) {
+  const phone = !!globalThis.matchMedia?.('(max-width:820px),(pointer:coarse)').matches,
+    time = {value: 0},
+    shards = new THREE.Mesh(
+      shardShape(phone ? PHONE_SHARDS : SHARDS, seed),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uT: time,
+          uA: {value: new THREE.Color(a)},
+          uB: {value: new THREE.Color(b)},
+          uInk: {value: new THREE.Color(INK)},
+          uDim: DIM,
+        },
+        vertexShader: SHARD_VERTEX,
+        fragmentShader: SHARD_FRAGMENT,
+      }),
+    );
+  shards.scale.setScalar(size);
+  shards.layers.set(FINE);
+  /* rain must not splash on them */
+  shards.raycast = () => {};
+  parent.add(shards);
+  return time;
+}
+
+/** an explosion drawn like in a comic: a star that snaps open, balls of smoke that roll out of it, and pieces in the
+    colours of what burst */
 export function makeBlast(
   parent: THREE.Object3D,
-  {outer, inner, smoke, size}: {outer: string; inner: string; smoke: number; size: number},
+  {
+    outer,
+    inner,
+    smoke,
+    size,
+    shards = DUST,
+  }: {outer: string; inner: string; smoke: number; size: number; shards?: [number, number]},
 ) {
   const group = new THREE.Group();
   parent.add(group);
@@ -51,6 +178,7 @@ export function makeBlast(
         flat = Math.sqrt(1 - up * up);
       return {ball: im(ball, paint, 0, 0, 0, group, 0.9), way: V(Math.cos(a) * flat, up, Math.sin(a) * flat)};
     });
+  const flying = makeShards(group, size, shards, 1 + (smoke % 9973));
   flash.renderOrder = 4;
   group.add(flash);
   group.visible = false;
@@ -60,6 +188,7 @@ export function makeBlast(
       group.visible = age > 0 && age < 1.25;
       if (!group.visible) return;
       if (at) group.position.copy(at);
+      flying.value = age;
       const open = 1 - Math.pow(1 - clamp(age / 0.16), 3),
         shut = ss(0.26, 0.42, age);
       flash.visible = shut < 1;

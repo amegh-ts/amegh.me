@@ -1,4 +1,4 @@
-/* open the page with #test in the address: jump to any moment, then step the clock by hand */
+/* development only: open the page with #test in the address, jump to any moment, then step the clock by hand */
 import type * as THREE from 'three';
 import {PERIOD} from '@/engine/flight/clock';
 import type {Engine} from './engine';
@@ -9,14 +9,16 @@ interface Controls {
   start(): void;
   stop(): void;
   renderer: THREE.WebGLRenderer;
+  quality: {readonly level: number; readonly extras: boolean; readonly mode: string};
 }
 
-export function installTestHook(engine: Engine, {frame, start, stop, renderer}: Controls) {
+export function installTestHook(engine: Engine, {frame, start, stop, renderer, quality}: Controls) {
   const {trip, motion, legs, hero, points, camera, webs, post, scene, toScreen} = engine,
     next = () => frame(performance.now(), 1 / 60);
   const hook = {
     start,
     stop,
+    quality: () => ({level: quality.level, extras: quality.extras, mode: quality.mode}),
     hero,
     camera,
     pokes: engine.pokes,

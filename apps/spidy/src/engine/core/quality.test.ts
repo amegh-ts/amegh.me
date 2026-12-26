@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {LEVEL, makeQuality, modest, type Mode} from './quality';
 
-const make = (options: {mode?: Mode; weak?: boolean} = {}) => {
+const make = (options: {mode?: Mode; weak?: boolean; earns?: boolean} = {}) => {
   const changed = vi.fn();
   return {changed, q: makeQuality(1.5, changed, options)};
 };
@@ -95,5 +95,70 @@ describe('quality', () => {
     q.set('auto');
     expect(q.level).toBe(0);
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+  it('earns the extras after holding the beat with time to spare', () => {
+    const {q, changed} = make({earns: true});
+    run(q, 16.7, 5, 4);
+    expect(q.extras).toBe(false);
+    run(q, 16.7, 2, 4);
+    expect(q.extras).toBe(true);
+    expect(q.level).toBe(0);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it('does not give them to a busy, uneven, capped or ineligible machine', () => {
+    const busy = make({earns: true}).q,
+      uneven = make({earns: true}).q,
+      capped = make({earns: true}).q,
+      phone = make().q,
+      weak = make({earns: true, weak: true}).q;
+    run(busy, 16.7, 30, 12);
+    run(uneven, [12, 12, 27], 30, 4);
+    run(capped, 33.3, 30, 4);
+    run(phone, 16.7, 30, 4);
+    run(weak, 16.7, 8, 4);
+    for (const q of [busy, uneven, capped, phone, weak]) expect(q.extras).toBe(false);
+  });
+  it('takes them away first, at the first slow stretch, and not for ever more than twice', () => {
+    const {q} = make({earns: true});
+    run(q, 16.7, 8, 4);
+    run(q, 25, 1.1);
+    expect(q.extras).toBe(false);
+    expect(q.level).toBe(0);
+    run(q, 16.7, 8, 4);
+    expect(q.extras).toBe(true);
+    /* a slow 30 under them is no cap */
+    run(q, 33.3, 1.1, 4);
+    expect(q.extras).toBe(false);
+    run(q, 16.7, 60, 4);
+    expect(q.extras).toBe(false);
+  });
+  it('gives them by choice, and never with the other choices', () => {
+    const {q} = make({mode: 'cine'});
+    expect(q.extras).toBe(true);
+    run(q, 60, 10);
+    expect(q.extras).toBe(true);
+    q.set('high');
+    expect([q.level, q.extras]).toEqual([0, false]);
+    q.set('low');
+    expect(q.extras).toBe(false);
+    q.set('cine');
+    expect([q.level, q.extras, q.ratio]).toEqual([0, true, 1.5]);
+  });
+  it('holds a level or the top tier for the panel until let go or the choice changes', () => {
+    const {q} = make({earns: true});
+    q.hold!(LEVEL.flat);
+    run(q, 16.7, 30);
+    expect([q.level, q.extras, q.held!()]).toEqual([LEVEL.flat, false, LEVEL.flat]);
+    q.hold!('cine');
+    run(q, 60, 10);
+    expect([q.level, q.extras, q.mode]).toEqual([0, true, 'auto']);
+    q.hold!(0);
+    expect([q.level, q.extras]).toEqual([0, false]);
+    q.hold!(4);
+    q.set('high');
+    expect([q.level, q.held!()]).toEqual([0, null]);
+    q.hold!(2);
+    q.hold!(null);
+    expect([q.level, q.extras]).toEqual([0, false]);
   });
 });

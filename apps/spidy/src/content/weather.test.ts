@@ -62,7 +62,7 @@ test('a strange answer is no answer', () => {
   expect(parse({...answer, daily: {sunrise: ['soon'], sunset: []}})).toBeNull();
 });
 
-test('the address can force any weather', () => {
+test('any weather can be forced', () => {
   expect(pretend('')).toBeNull();
   expect(pretend('?weather=snow')).toBeNull();
   expect(pretend('?weather=storm&hour=21')).toMatchObject({kind: 'storm', at: 1260});

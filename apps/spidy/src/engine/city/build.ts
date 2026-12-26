@@ -3,15 +3,21 @@ import {makeDelta} from '@/engine/core/show';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {bridge} from '@/engine/city/bridge';
+import {BUDGET, facadeMeshes, facades} from '@/engine/city/facade';
 import {AVE, BLOCK, GY, INLET, type Lot, SHORE_X, Z0} from '@/engine/city/layout';
+import {grownTree} from '@/engine/city/grow';
 import {groundMat, wallMat} from '@/engine/city/surfaces';
+import {makeContact, type Patch} from '@/engine/effects/contact';
 import type {StopPlace} from '@/engine/core/types';
 import {canvasTex} from '@/engine/lib/canvas';
 import {flat, foliage, inkMat, toon} from '@/engine/lib/materials';
 import {FINE, still} from '@/engine/lib/merge';
-import {rnd} from '@/engine/lib/random';
+import {makeRandom, rnd} from '@/engine/lib/random';
 import {mesh} from '@/engine/lib/shapes';
 import {U} from '@/engine/sky/uniforms';
+
+/** which grown shape the street trees take */
+const TREE_SEED = 41;
 
 const paintGeo = (g: THREE.BufferGeometry, c: number) => {
   g = g.index ? g.toNonIndexed() : g;
@@ -199,8 +205,23 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     if (list.length) hung(list, flat(0xffffff, {map}));
   });
   if (signs.length) hung(signs, inkMat(1.2)).layers.set(FINE);
+  /* cornices, balconies and awnings on the fronts the stops look at */
+  const lotAt = new Map(lots.map(l => [`${l.x},${l.z}`, l])),
+    hangs = new Set(signs.map(([l]) => l));
+  const kit = facades(boxes, places, mobile ? BUDGET.phone : BUDGET.desktop, (i, nx, _, piece, y) => {
+    const [x, z, , , , , , style] = boxes[i],
+      l = lotAt.get(`${x},${z}`)!;
+    /* a roof dressed for a stop has its own edge */
+    if (l.own >= 0 && piece === 'parapet') return true;
+    if (!l.front || nx !== -l.side) return false;
+    if (runAlong(l, y)) return true;
+    /* fire escapes and hung signs already stand out from these walls */
+    const busy = style === 0 || hangs.has(l);
+    return busy && piece !== 'cornice' && piece !== 'parapet';
+  });
+  scene.add(facadeMeshes(kit, mobile));
   /* ground: avenue side, and the river side with a notch for the harbour */
-  const gm = groundMat(),
+  const gm = groundMat(mobile),
     slab = (x0: number, x1: number, z0: number, z1: number) =>
       mesh(new THREE.BoxGeometry(x1 - x0, 4, z1 - z0), gm, (x0 + x1) / 2, GY - 2, (z0 + z1) / 2, scene);
   slab(-AVE, 300, -1000, 140);
@@ -225,18 +246,17 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     lamps,
     ([s, z]) => M.compose(P.set(s * 10.4, GY, z), Q.setFromAxisAngle(up, s > 0 ? Math.PI : 0), S.set(1, 1, 1)),
   );
-  const crown = (r: number, x: number, y: number, z: number, c: number) =>
-    paintGeo(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), c);
+  /* one grown shape, and no two trees stand alike: each is turned its own way and grown a little wider or taller.
+     One drawing for all, since the season's trees take their places in it by number */
+  const stature = makeRandom(4417);
   inst(
-    mergeGeometries([
-      cy(0.13, 0.18, 2.4, 0, 1.2, 0, 0x5a4238, 6),
-      crown(1.2, 0, 3.2, 0, 0x3f8f52),
-      crown(0.85, 0.6, 2.7, 0.3, 0x347a48),
-      crown(0.8, -0.5, 2.8, -0.3, 0x55a75c),
-    ]),
+    grownTree(TREE_SEED),
     foliage(toon(0xffffff, {vertexColors: true})),
     trees,
-    ([s, z]) => M.compose(P.set(s * 11.6, GY, z), Q.setFromAxisAngle(up, z), S.setScalar(1)),
+    ([s, z]) => {
+      const wide = stature(0.9, 1.1);
+      return M.compose(P.set(s * 11.6, GY, z), Q.setFromAxisAngle(up, z), S.set(wide, stature(0.9, 1.1), wide));
+    },
     1,
   ).name = 'street-trees';
   /* traffic */
@@ -314,6 +334,16 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     return o;
   });
   const LX = [-7, -2.8, 2.8, 7];
+  const carPatch = (x: number, z: number): Patch => [x, z, 2.9, 5.8];
+  /* one drawing for the shade under trees, lamps and cars */
+  const contact = makeContact(
+    scene,
+    [
+      ...trees.map(([s, z]): Patch => [s * 11.6, z, 3.4, 3.4]),
+      ...lamps.map(([s, z]): Patch => [s * 10.4, z, 1.2, 1.2]),
+    ],
+    fleets.flatMap(f => f.cars.map(() => carPatch(0, 0))),
+  );
   const lanes = LX.map((_, l) => fleets.flatMap(f => f.cars.filter(c => c.lane === l)));
   lanes.forEach(lane => spaceOut(lane, 1000));
   const since = makeDelta();
@@ -323,15 +353,18 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     const dark = U.uNight.value;
     beams.opacity = Math.max(0, dark - 0.35) * 0.8;
     glare.forEach(o => (o.visible = dark > 0.36));
+    let n = 0;
     fleets.forEach(({cars, m}) => {
       cars.forEach((c, i) => {
         const d = c.lane < 2 ? 1 : -1,
           z = ((((d * c.s) % 1000) + 1000) % 1000) - 900;
         M.compose(P.set(LX[c.lane], GY, z), Q.setFromAxisAngle(up, d > 0 ? 0 : Math.PI), S.set(1, 1, 1));
         m.setMatrixAt(i, M);
+        contact.move(n++, carPatch(LX[c.lane], z));
       });
       m.instanceMatrix.needsUpdate = true;
     });
+    contact.moved();
   };
   traffic(0);
 

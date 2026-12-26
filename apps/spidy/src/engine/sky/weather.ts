@@ -82,10 +82,8 @@ export function makeWeather(calm: () => boolean) {
     U.uSoak.value = soaked;
     U.uStorm.value = now.storm;
     INK_HAZE.uHazeD.value = 0;
-    /* the stops that rain by themselves follow the real sky: under a dry daytime one they are less of a night */
     const stopRain = U.uRain.value,
       dry = now.live * Math.max(0, 1 - now.rain / 0.15);
-    if (stopRain > 0) U.uNight.value *= 1 - 0.45 * dry * (1 - day.darkness) * Math.max(0, 1 - now.cloud / 0.55);
     /* a clear monsoon sky is a break in the monsoon; mist and cloud are not */
     const open =
       dry * Math.min(1, Math.max(0, (0.5 - now.cloud) / 0.45)) * Math.min(1, Math.max(0, (now.fogNear - 0.6) / 0.4));
@@ -125,7 +123,6 @@ export function makeWeather(calm: () => boolean) {
       overcast(U.uLit.value, cloud * 0.4, 1 - 0.1 * added - 0.05 * cloud);
       overcast(U.uStreet.value, cloud * 0.4, 1 - 0.08 * soaked);
       overcast(U.uDark.value, cloud * 0.3, 1 + 0.08 * cloud);
-      U.uShine.value *= 1 - 0.85 * cloud;
       U.uShade.value = (SEASON.look?.shade ?? 1) * (1 - 0.9 * cloud);
       hemi.intensity *= 1 + 0.1 * cloud;
       key.intensity *= Math.max(0.75, 1 - 0.22 * cloud - 0.1 * added);

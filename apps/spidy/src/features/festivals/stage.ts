@@ -6,6 +6,7 @@ import {canvasTex} from '@/engine/lib/canvas';
 import {inkMat, toon} from '@/engine/lib/materials';
 import {makeRandom} from '@/engine/lib/random';
 import {U} from '@/engine/sky/uniforms';
+import {makeEmbers} from '@/engine/sky/air';
 import {hung, wind} from '@/engine/sky/wind';
 import {makeGlows, makeSky, shadowMat, swayed, swayOf, type Glow} from './craft';
 import {box, merge, rod, v} from './shapes';
@@ -16,6 +17,9 @@ import {hungLines} from './street';
 export type Zone = number | 'city';
 
 const Y = v(0, 1, 0);
+
+/** open flames that give off sparks: each emitter is one drawing call */
+const EMBERS = 2;
 
 /** a soft round spot, for halos and sparks */
 let soft: THREE.Texture | undefined;
@@ -126,7 +130,8 @@ export function makeStage(engine: Engine, calm: boolean) {
     wireSway: number[] = [],
     lampList: Lamp[] = [],
     glowList: Glow[] = [],
-    shadowList: {at: THREE.Vector3; r: number}[] = [];
+    shadowList: {at: THREE.Vector3; r: number}[] = [],
+    emberList: {at: THREE.Vector3; open: boolean}[] = [];
 
   /** a wall plate, an arm out to where a thing is tied, and a strut under the arm */
   function bracket(key: Zone, wall: THREE.Vector3, tip: THREE.Vector3) {
@@ -226,7 +231,12 @@ export function makeStage(engine: Engine, calm: boolean) {
     }
 
     /* paper stars */
-    const stars = starList.length ? makeStar(starList.length) : null;
+    const stars = starList.length
+      ? makeStar(
+          starList.map(s => s.beat),
+          calm,
+        )
+      : null;
     if (stars) {
       const c = new THREE.Color();
       starList.forEach((s, i) => {
@@ -238,6 +248,7 @@ export function makeStage(engine: Engine, calm: boolean) {
           power: 0.5,
           open: false,
           least: 0,
+          beat: s.beat,
         });
       });
       root.add(stars.body, stars.edge);
@@ -350,8 +361,15 @@ export function makeStage(engine: Engine, calm: boolean) {
       root.add(flat);
     }
 
-    const glows = glowList.length ? makeGlows(glowList, sky) : null;
+    const glows = glowList.length ? makeGlows(glowList, sky, calm) : null;
     if (glows) root.add(glows.mesh);
+
+    const embers = emberList.map(({at, open}) => {
+      const update = makeEmbers(scene, at, mobile);
+      /* the cloud it has just put in the scene goes with the dressing */
+      root.add(scene.children[scene.children.length - 1]);
+      return {update, open};
+    });
 
     let beatAt = -1;
     const c = new THREE.Color();
@@ -359,6 +377,7 @@ export function makeStage(engine: Engine, calm: boolean) {
       if (stars) {
         const paper = stars.body.material as THREE.MeshBasicMaterial;
         stars.lit.value = sky.lit;
+        stars.time.value = t;
         /* wet paper is darker and hangs heavier */
         paper.color.setScalar(1 - 0.18 * sky.wet);
         if (!calm) sway(t);
@@ -379,7 +398,8 @@ export function makeStage(engine: Engine, calm: boolean) {
         }
       }
       lamps(t);
-      glows?.update();
+      glows?.update(t);
+      for (const e of embers) e.update(t, sky.lit * (e.open ? 1 - sky.wet : 1), calm);
     });
   }
 
@@ -452,6 +472,10 @@ export function makeStage(engine: Engine, calm: boolean) {
     /** a flame with no clay bowl under it, for a brass lamp's wick */
     flame(at: THREE.Vector3, size = 1, open = true) {
       lampList.push({at, size, open, bowl: false});
+    },
+    /** sparks rising off the flames at `at`, after dusk. The first `EMBERS` asked for are made. `open`: rain stops them */
+    embers(at: THREE.Vector3, open = true) {
+      if (emberList.length < EMBERS) emberList.push({at, open});
     },
     /** lamps in a row from `a` to `b` */
     lampRow(a: THREE.Vector3, b: THREE.Vector3, gap: number, size = 1, open = true) {

@@ -6,6 +6,7 @@ import {flat, toon} from '@/engine/lib/materials';
 import {arc, part, prop} from '@/engine/lib/poke';
 import {cyl} from '@/engine/lib/props';
 import {im, mesh, shaded} from '@/engine/lib/shapes';
+import {darkness} from '@/engine/sky/day';
 
 /** the lighthouse at the beach, on the headland across the bay */
 export function makeLighthouse({scene, trip, motion, pokes}: Engine): CityExtra {
@@ -81,8 +82,11 @@ export function makeLighthouse({scene, trip, motion, pokes}: Engine): CityExtra 
       g.visible = motion.shown > 1.6 && motion.shown < 4.2;
       beam.rotation.y = trip.time * 0.5 + spin;
       beam.scale.set(1, 1 + 0.8 * bright, 1 + 0.8 * bright);
-      light.opacity = 0.16 + 0.34 * bright + 0.3 * blink;
-      lamp.material.opacity = 0.55 + 0.3 * Math.abs(Math.cos(trip.time * 0.5)) - 0.4 * blink;
+      /* dark by day, or it reads as a second sun; a touch still lights it */
+      const night = darkness();
+      light.opacity = 0.16 * night + 0.34 * bright + 0.3 * blink;
+      beam.visible = light.opacity > 0.01;
+      lamp.material.opacity = night * (0.55 + 0.3 * Math.abs(Math.cos(trip.time * 0.5)) - 0.4 * blink);
       flare.material.opacity = blink;
       flare.scale.setScalar(6 + 12 * blink);
     },

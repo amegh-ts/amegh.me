@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import {NIGHT_RIM} from '@/engine/lib/materials';
+import {LAMP_SLOTS} from '@/engine/sky/lamps';
 
 /* light and time, shared by every hand-written shader */
 export const U = {
   uRimUp: NIGHT_RIM,
+  /* the street lamps that light things, filled in by `sky/night.ts`; their gold, and how far it carries */
+  uLamp: {value: Array.from({length: LAMP_SLOTS}, () => new THREE.Vector4())},
+  uLampColor: {value: new THREE.Color().setRGB(1, 0.69, 0.34)},
+  uLampR: {value: 17},
   uTime: {value: 0},
   uFog: {value: new THREE.Color(0x6fa3e8)},
   uFogD: {value: 0.0046},
@@ -11,6 +16,8 @@ export const U = {
   uNight: {value: 0},
   uRain: {value: 0},
   uShine: {value: 0},
+  /* the moon, 0 to 1; never while the sun shines */
+  uMoon: {value: 0},
   /* live weather: cloud over the sky, water on the street */
   uCover: {value: 0},
   uWet: {value: 0},

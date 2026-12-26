@@ -33,6 +33,7 @@ import {clamp, rad, smoothstep as ss, V} from '@/engine/lib/math';
 import {recheckDay} from '@/engine/sky/day';
 import {setLight} from '@/engine/sky/light';
 import {recheckSeason} from '@/engine/sky/season';
+import {makeAir} from '@/engine/sky/air';
 import {makeRain} from '@/engine/sky/rain';
 import {makeSea} from '@/engine/sky/sea';
 import {makeSky} from '@/engine/sky/sky';
@@ -45,7 +46,7 @@ import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
 import {endIntro, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
-import {makePost} from './post';
+import {type Finish, makePost} from './post';
 import {LEVEL, makeQuality, modest} from './quality';
 import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
@@ -137,7 +138,8 @@ export function createCity(
     shade = makeShade(scene),
     rain = makeRain(scene, mobile),
     /* what that just added: its drops can be thinned */
-    drops = scene.children[scene.children.length - 1] as THREE.LineSegments;
+    drops = scene.children[scene.children.length - 1] as THREE.LineSegments,
+    air = makeAir(scene, mobile);
   const cranes = legs.map(l => [0, 1].map(n => anchorArm(scene, l, n, lots, () => crane(scene, l, n))));
   cranes.flat().forEach(g => (g.userData.far = true));
   /* a stop takes up the pose it rests in, so that its copy for far off matches it */
@@ -196,6 +198,8 @@ export function createCity(
   const quality = makeQuality(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75), relayout, {
     mode: store.get().graphics,
     weak: modest(navigator),
+    /* phones are left as they are: heat and battery */
+    earns: !mobile,
   });
   let beat = 0,
     programs = 0;
@@ -228,6 +232,7 @@ export function createCity(
   const reach = () => (quality.level >= LEVEL.lazy ? 1 : 1.6);
   /* a new level, while running or resting behind a window */
   function relayout() {
+    post.keepOnly(finish());
     layout();
     thin();
     trip.snap = true;
@@ -356,6 +361,7 @@ export function createCity(
     key.intensity *= 1 + 0.25 * lift;
     U.uRimUp.value *= 1 + 1.6 * lift;
     rain(U.uRain.value, time, camera, motion.velocity, gale, reduced);
+    air(time, camera, gale, quality.level, reduced);
     sound.setRain(U.uRain.value);
     const lazy = quality.level >= LEVEL.lazy && beat % 4 !== 0;
     scenes.forEach((s, i) => {
@@ -389,6 +395,20 @@ export function createCity(
     });
   }
 
+  /** the finishing pass this tier gets */
+  const finish = (): Finish => (quality.level >= LEVEL.flat ? 'lite' : quality.extras ? 'cine' : 'full');
+
+  /* the top tier's focus comes in once he has settled, and is gone as soon as he leaves */
+  function focus() {
+    const {uniforms: u} = post,
+      want = engine.settled() && !trip.wipe && !trip.pull ? 1 : 0;
+    u.uDof.value = reduced ? want : u.uDof.value + (want - u.uDof.value) * Math.min(1, trip.dt * (want ? 2.5 : 8));
+    u.uHeroZ.value = -spot.copy(motion.center).applyMatrix4(camera.matrixWorldInverse).z;
+    const [x, y] = toScreen(points.head),
+      tall = (hero.root.scale.y * 0.2) / (Math.tan(rad(camera.fov / 2)) * u.uHeroZ.value * 2);
+    u.uHead.value.set(x / view.width, 1 - y / view.height, tall);
+  }
+
   function draw() {
     const {uniforms: u} = post,
       {wipe, pull, since, time} = trip,
@@ -401,8 +421,11 @@ export function createCity(
       : (motion.hit ? 9 * Math.exp(-since * 6) : 0) + motion.sense * (motion.senseFor > 0 ? 1.6 : 0);
     u.uSpeed.value = reduced ? 0 : motion.air * clamp((motion.speed - 20) / 14) * 0.5;
     u.uFocus.value.set(x / view.width, 1 - y / view.height);
-    if (quality.level < LEVEL.flat || wipe > 0 || pull > 0) post.draw(scene, camera);
-    else renderer.render(scene, camera);
+    let kind = finish();
+    /* the two transitions live in the whole pass */
+    if (kind === 'lite' && (wipe > 0 || pull > 0)) kind = 'full';
+    if (kind === 'cine') focus();
+    post.draw(scene, camera, null, kind);
   }
 
   const mouth = V(),
@@ -522,7 +545,8 @@ export function createCity(
     {signal},
   );
 
-  if (location.hash === '#test') installTestHook(engine, {frame, start, stop, renderer});
+  if (import.meta.env.DEV && location.hash === '#test')
+    installTestHook(engine, {frame, start, stop, renderer, quality});
   const closePort = import.meta.env.DEV
     ? openPort({engine, renderer, quality, step: () => frame(performance.now(), 1 / 60), refresh})
     : null;

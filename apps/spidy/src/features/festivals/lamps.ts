@@ -182,6 +182,9 @@ export const karthika: Dress = stage => {
     const a = -0.84 + i * 0.12;
     stage.lamp(v(Math.sin(a) * 1.43, 0, Math.cos(a) * 1.43).applyMatrix4(tower), 0.9);
   }
+  /* sparks off the end of the tank's row, beside him, and off the lamps on the step at home */
+  stage.embers(v(Math.sin(0.84) * 1.43, 0.1, Math.cos(0.84) * 1.43).applyMatrix4(tower));
+  stage.embers(points(house, [1, 0.25, 2.3])[0]);
   /* the edges of the jetty */
   const jetty = stage.stopFrame(TRAVALET);
   for (const jx of [-2.35, 2.35]) {
@@ -459,6 +462,7 @@ export const deepavali: Dress = stage => {
   lamp(-0.15, 0.32, 1.84);
   lamp(0.3, 0.32, 1.84);
   for (const x of [0.35, 0.7, 1.62]) stage.lamp(points(house, [x, 0.16, 2.3])[0], 1, false);
+  stage.embers(points(house, [0.65, 0.25, 2.3])[0], false);
   sweets(
     stage,
     house
