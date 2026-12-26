@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>rain lab</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #000; }
+      canvas { width: 100vw; height: 100vh; display: block; }
+      nav { position: fixed; left: 8px; bottom: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
+      nav button { font: 12px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <nav>
+      <button data-dev="dry">dry</button>
+      <button data-dev="drizzle">drizzle</button>
+      <button data-dev="rain">rain</button>
+      <button data-dev="heavy">heavy</button>
+      <button data-dev="storm">storm</button>
+      <button data-dev="noon">noon</button>
+      <button data-dev="night">night</button>
+      <button data-dev="dryfast">dry fast</button>
+      <button data-dev="soak">soak</button>
+      <button data-dev="view">wide</button>
+      <button data-dev="view">puddle</button>
+      <button data-dev="view">glass</button>
+      <button data-dev="view">shelter</button>
+    </nav>
+    <script type="module">
+      import {startLab} from '/src/realistic/rain/lab.ts';
+      const canvas = document.getElementById('c');
+      /* a headless check sets these before the page runs */
+      startLab(canvas, !!window.FORCE_WEBGL, !!window.CALM)
+        .then(lab => (window.lab = lab))
+        .catch(error => {
+          window.labError = String(error.stack ?? error);
+          console.error(error);
+        });
+    </script>
+  </body>
+</html>
