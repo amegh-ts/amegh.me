@@ -138,14 +138,16 @@ export function makeStage(engine: Engine, calm: boolean) {
     const way = tip.clone().sub(wall).setY(0),
       long = way.length(),
       turn = Math.atan2(way.x, way.z),
-      wood = 0x4a3024;
+      wood = 0x4a3024,
+      /* over the avenue they are seen from far off: a thin arm vanishes and what it holds seems to float */
+      thick = key === 'city' ? 0.085 : 0.04;
     keep(painted, key, box(0.24, 0.34, 0.07, 0, 0, 0, wood).rotateY(turn).translate(wall.x, wall.y, wall.z));
-    keep(painted, key, rod(wall, tip, 0.04, wood, 4));
+    keep(painted, key, rod(wall, tip, thick, wood, 4));
     if (long > 0.6)
       keep(
         painted,
         key,
-        rod(wall.clone().add(v(0, -Math.min(0.6, long * 0.4), 0)), wall.clone().lerp(tip, 0.6), 0.025, wood, 4),
+        rod(wall.clone().add(v(0, -Math.min(0.6, long * 0.4), 0)), wall.clone().lerp(tip, 0.6), thick * 0.62, wood, 4),
       );
   }
 

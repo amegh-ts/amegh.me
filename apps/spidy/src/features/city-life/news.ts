@@ -7,14 +7,15 @@ import * as sound from '@/engine/audio/sound';
 import {canvasTex} from '@/engine/lib/canvas';
 import {arc, prop} from '@/engine/lib/poke';
 import {flat} from '@/engine/lib/materials';
-import {box} from '@/engine/lib/props';
+import {box, NARROW} from '@/engine/lib/props';
 import {mesh, shaded} from '@/engine/lib/shapes';
 
 /** seconds per headline */
 const TURN = 5;
 /* on brackets at the side of the avenue, facing whoever comes down it: x, y, z */
 const SPOTS = [
-  [10.4, 41, -60],
+  /* clear of his head at the first stop; lower on an upright phone, whose controls have the top of the picture */
+  [10.4, NARROW ? 32 : 38, -44],
   [-10.4, 38, -345],
 ];
 

@@ -11,14 +11,16 @@ import {hung, windIn} from '@/engine/sky/wind';
 export type Ledger = ReturnType<typeof ledger>;
 export function ledger(g: THREE.Group) {
   const wall = new THREE.Group();
-  wall.position.set(NARROW ? -2.5 : -3.9, NARROW ? 0.95 : 1.45, -4.4);
+  /* an upright phone sees far less to his left: smaller and nearer to him, so the whole board is in, and lower, so
+     that whoever stands on it is under the menu */
+  wall.position.set(NARROW ? -1.75 : -3.9, NARROW ? 0.55 : 1.45, -4.4);
   wall.rotation.y = 0.24;
-  wall.scale.setScalar(0.84);
+  wall.scale.setScalar(NARROW ? 0.64 : 0.84);
   wall.name = 'ledgerWall';
   g.add(wall);
   /* nothing joins it to him or to his thread, so only the wind moves it: a small swing on its two long cables */
   const home = wall.position.clone(),
-    /** from the middle of the board up to where the cables are tied */ drop = 42.4 * 0.84,
+    /** from the middle of the board up to where the cables are tied */ drop = 42.4 * wall.scale.x,
     tied = V(),
     sway = (time: number, calm: boolean) => {
       const wind = windIn(g.rotation.y + wall.rotation.y);
@@ -92,8 +94,15 @@ export function ledger(g: THREE.Group) {
     it.b.userData.airy = true;
     wall.add(it.b);
   });
-  const update = ({time: t, calm, near}: SceneFrame) => {
+  const off = V();
+  const update = ({time: t, calm, near, hero}: SceneFrame) => {
     sway(t, calm);
+    /* on an upright phone the board would fill the picture behind him as he leaves: it is hauled up out of the way */
+    if (NARROW) {
+      g.worldToLocal(off.copy(hero.chest));
+      const gone = Math.min(1, Math.max(0, (Math.hypot(off.x, off.z) - 0.8) / 2.2));
+      wall.position.y += 7 * gone * gone * (3 - 2 * gone);
+    }
     items.forEach((it, i) => {
       const q = calm ? (i < 5 ? 0.9 : 0) : (t * 0.12 + i / 7) % 1,
         p = slot(i),

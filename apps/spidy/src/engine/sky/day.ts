@@ -43,7 +43,8 @@ export function phaseAt(minute: number, sunrise: number, sunset: number): Phase 
   const near = (middle: number, wide: number, full = 1) => ramp(0, full, 1 - Math.abs(minute - middle) / wide);
   return {
     darkness,
-    golden: Math.max(near(sunrise + 35, 110, 0.65), near(sunset - 40, 130, 0.65)) * (1 - darkness),
+    /* warm only in the last hour or so before sunset: the rest of the day is each stop's own colours */
+    golden: Math.max(near(sunrise + 35, 110, 0.65), near(sunset - 30, 70, 0.6)) * (1 - darkness),
     twilight: Math.max(near(sunrise - 12, 68, 0.8), near(sunset + 12, 45, 0.8)),
     morning: minute < (sunrise + sunset) / 2 ? 1 : 0,
     arc: Math.min(1, Math.max(0, (minute - sunrise) / (sunset - sunrise))),
@@ -91,8 +92,8 @@ export function moments(minute: number, sunrise: number, sunset: number) {
   const within = (a: number, b: number, c: number, d: number) => ramp(a, b, minute) * (1 - ramp(c, d, minute));
   return {
     dawn: within(sunrise - 90, sunrise - 50, sunrise + 5, sunrise + 40),
-    early: within(sunrise + 10, sunrise + 40, sunrise + 110, sunrise + 190),
-    late: within(sunset - 190, sunset - 120, sunset - 45, sunset - 5),
+    early: within(sunrise + 10, sunrise + 40, sunrise + 150, sunrise + 270),
+    late: within(sunset - 100, sunset - 35, sunset - 20, sunset - 5),
     dusk: within(sunset - 45, sunset - 10, sunset + 35, sunset + 80),
   };
 }

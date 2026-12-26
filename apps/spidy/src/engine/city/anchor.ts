@@ -8,12 +8,21 @@ import {toon} from '@/engine/lib/materials';
 import {still} from '@/engine/lib/merge';
 import {ink, mesh} from '@/engine/lib/shapes';
 
+/** longest a flagpole can be */
+const POLE = 8;
+/** which side's facade a flagpole to an anchor at `x` may come from, or 0: only the near one, never across the avenue */
+export function poleSide(x: number) {
+  const out = AVE - Math.abs(x);
+  return out >= 1 && out <= POLE ? Math.sign(x) : 0;
+}
+
 /* a flagpole off a facade, or a dock crane where there is no wall, so every thread has an anchor */
 export function anchorArm(scene: THREE.Scene, leg: Leg, n: number, lots: Lot[], craneFallback: () => THREE.Group) {
   const a = leg.anchors[n],
-    s = Math.sign(leg.left.x * leg.sides[n]) || 1;
-  const l = lots.find(l => l.front && l.side === s && Math.abs(l.z - a.z) <= LOT / 2);
-  if (!l || Math.min(l.h!, l.steps ? l.steps[0] : 999) < a.y + 1) return craneFallback();
+    s = poleSide(a.x),
+    l = lots.find(l => l.front && l.side === s && Math.abs(l.z - a.z) <= LOT / 2);
+  /* nothing hangs over a wall run */
+  if ((leg.wall && n === 0) || !l || Math.min(l.h!, l.steps ? l.steps[0] : 999) < a.y + 1) return craneFallback();
   const g = new THREE.Group();
   scene.add(g);
   const X = s * AVE,

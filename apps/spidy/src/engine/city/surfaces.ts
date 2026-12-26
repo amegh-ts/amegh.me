@@ -71,6 +71,6 @@ export function groundMat(mobile: boolean) {
           glint=max(glint,L.w*run*dash*(.55*tone(abs(across),.3,se)+.45*tone(abs(across),.9,se)));}}
       c+=uLampColor*disc*.34*(1.-.35*wetn);
       c+=mix(uLampColor,vec3(1.),.3*step(.75,glint))*glint*wetn*.9;}
-    gl_FragColor=vec4(mix(fogged(c),mix(uFog,vec3(1.,.96,.92),.45),uMist*smoothstep(12.,90.,vD)*(1.-uNight*.6)),1.);}`,
+    gl_FragColor=vec4(mix(fogged(c),mix(uFog,vec3(1.,.96,.92),.45),uMist*smoothstep(12.+60.*max(uMist-.42,0.),90.+160.*max(uMist-.42,0.),vD)*(1.-uNight*.6)),1.);}`,
   });
 }

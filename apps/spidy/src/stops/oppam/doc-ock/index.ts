@@ -11,7 +11,7 @@ import {makeSchedule} from './schedule';
 import {makeTentacle} from '@/engine/villains/tentacle';
 
 /* along the beam, up, toward the camera */
-const HOME = NARROW ? V(1.35, 2.5, -0.5) : V(1.85, 3.1, -0.2),
+const HOME = NARROW ? V(1.35, 2.1, -0.5) : V(1.85, 3.1, -0.2),
   /* between the hero and the cable of the beam, so nothing crosses his face */
   DOCTOR = NARROW ? V(1.95, 0.55, -1.5) : V(2.5, 0.78, -1.8),
   /** a phone has room for a smaller doctor and a smaller schedule */ SIZE = NARROW ? 0.66 : 1,

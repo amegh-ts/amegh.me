@@ -234,7 +234,9 @@ function kaniWindows(stage: Stage) {
   faces.push(new THREE.PlaneGeometry(4.4, 5.2).translate(0, 2.7, 0.14).applyMatrix4(shop));
   for (const x of [-3, -2.3, 2.3, 3]) stage.lamp(v(x, 0.05, 2).applyMatrix4(shop), 2.6, false);
   for (let stop = 0; stop < stage.engine.places.length; stop++) {
-    for (const seen of seenAt(stage, stop, 3, ...picks(stage, stop), 'wall', {near: 12, far: 95, apart: 6})) {
+    /* only behind him: a lit window between him and the camera covers what the stop shows, above all on a phone */
+    const near = (stage.engine.view.shots[stop]?.offset.length() ?? 6) + 10;
+    for (const seen of seenAt(stage, stop, 3, ...picks(stage, stop), 'wall', {near, far: 95, apart: 6})) {
       const frame = frameOf(stage, stop, seen);
       faces.push(new THREE.PlaneGeometry(1.9, 2.3).translate(0, 0, 0.14).applyMatrix4(frame));
       stage.soft('city', box(2.3, 0.14, 0.55, 0, -1.22, 0.24, 0xb9a48e), frame);
@@ -252,8 +254,8 @@ export const vishu: Dress = stage => {
   kaniWindows(stage);
   const house = stage.houseFrame(),
     shore = stage.stopFrame(TRAVALET),
-    /* a young tree on the sand beyond the jetty, near enough the middle for an upright phone */
-    by = v(NARROW ? 3.4 : 8, 0, -18),
+    /* a young tree on the sand beyond the jetty, to the left of him: the ferry and the card have the right */
+    by = v(NARROW ? -5 : -9, 0, -22),
     at = by.clone().applyMatrix4(shore);
   sandbank(stage, TRAVALET, shore, by.x, by.z, 4, 3);
   konnas(stage, [...TREES, {x: at.x, z: at.z, high: 10}]);

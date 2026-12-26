@@ -34,13 +34,12 @@ export function makePost(renderer: THREE.WebGLRenderer, mobile: boolean) {
     uShaft: {value: new THREE.Vector3()},
     uShaftC: {value: new THREE.Color()},
     /* the top tier alone reads these: depth, the camera's planes, pixels a unit covers at a distance of one, where his
-       head is (and how large, in screen heights), how far off he is, and how far the focus has come in */
+       head is (and how large, in screen heights), and the colour of the air */
     tDepth: {value: null as THREE.Texture | null},
     uClip: {value: new THREE.Vector2(0.3, 1500)},
     uProj: {value: 1},
     uHead: {value: new THREE.Vector3()},
-    uHeroZ: {value: 10},
-    uDof: {value: 0},
+    uAir: U.uFog,
     /* the season's tone, set by engine/sky */
     uGradeLow: U.uGradeLow,
     uGradeHigh: U.uGradeHigh,
@@ -92,7 +91,9 @@ export function makePost(renderer: THREE.WebGLRenderer, mobile: boolean) {
     way.multiplyScalar(500).add(camera.position).project(camera);
     const off = Math.max(Math.abs(way.x), Math.abs(way.y)),
       seen = inFront ? 1 - THREE.MathUtils.smoothstep(off, 0.9, 1.15) : 0,
-      power = moon > 0 ? 0.35 * moon : U.uShine.value * (0.35 + 0.5 * U.uMist.value);
+      /* the sun is up all day; its shafts are strong only when it is warm and low, or in mist */
+      low = Math.abs(U.uRake.value),
+      power = moon > 0 ? 0.35 * moon : U.uShine.value * (0.18 + 0.32 * low + 0.5 * U.uMist.value);
     at.set((way.x + 1) / 2, (way.y + 1) / 2, seen * Math.min(0.42, power) * (1 - U.uCover.value));
     if (moon > 0) uniforms.uShaftC.value.setRGB(0.55, 0.62, 0.95);
     else uniforms.uShaftC.value.copy(U.uGlow.value);

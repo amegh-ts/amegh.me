@@ -11,7 +11,7 @@ export default {
     position: [-27, 2.4, -280],
     stance: 'stand',
     pose: 'lookout',
-    acts: ['selfie', 'pushUps'],
+    acts: ['selfie', 'pushUps', 'phone'],
     rest: 'lookoutB',
     turn: 24,
     azimuth: 74,

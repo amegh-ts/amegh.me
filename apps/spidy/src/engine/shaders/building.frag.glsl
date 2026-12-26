@@ -86,7 +86,7 @@ uniform float uPower,uNight,uDust,uMoss,uMist,uDeck,uShade,uLow,uRake,uAwnMix,uD
     float b=min(vUv.x,vSz.x-vUv.x);b=min(b,vSz.y-vUv.y);float lw=max(.05,vD*.0011);
     c=mix(vec3(.05,.04,.10),c,smoothstep(lw*.6,lw*1.4,b));
     /* winter and monsoon: mist low between the buildings. The monsoon's cloud sits on the tower tops */
-    c=mix(fogged(c),mix(uFog,vec3(1.,.96,.92),.45*(1.-uDarkness)),uMist*smoothstep(26.,-4.,vY)*smoothstep(12.,90.,vD)*(1.-uNight*.6));
+    c=mix(fogged(c),mix(uFog,vec3(1.,.96,.92),.45*(1.-uDarkness)),uMist*smoothstep(26.,-4.,vY)*smoothstep(12.+60.*max(uMist-.42,0.),90.+160.*max(uMist-.42,0.),vD)*(1.-uNight*.6));
     if(uDeck>0.){float roll=n2(vec2((vP.x+vP.z)*.06+uTime*.05,vP.y*.09));
       float deck=smoothstep(30.,58.,vY+22.*(roll-.5))*smoothstep(12.,55.,vD);
       c=mix(c,mix(uFog,uCloud,.35+.5*roll),deck*uDeck*.96*(1.-on*.5*uDarkness));}

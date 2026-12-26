@@ -41,7 +41,8 @@ export function airMix({rain, storm, cloud, wind, darkness, golden, monsoon, blo
     motes: dry * still * (1 - ramp(0, 0.6, darkness)) * (1 - 0.7 * cloud) * (1 - 0.6 * monsoon) * (0.5 + 0.5 * golden),
     leaves: light * Math.max(ramp(0.35, 0.65, wind), storm, 0.5 * monsoon),
     petals: light * Math.min(1, bloom),
-    fireflies: dry * still * ramp(0.55, 0.95, darkness),
+    /* none over the avenue: glowing specks around the camera read as dirt while he flies */
+    fireflies: 0,
   };
 }
 

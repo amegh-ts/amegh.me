@@ -4,6 +4,7 @@ import {toon} from '@/engine/lib/materials';
 import {NARROW, box, cyl} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {im} from '@/engine/lib/shapes';
+import {WATER} from '@/engine/sky/water';
 
 const WOODS = [0xb98a5c, 0xa97a4e, 0xc49a6c, 0x9c7048, 0xb08256];
 
@@ -51,12 +52,19 @@ export function dock(g: THREE.Group, py: number) {
     cyl(0.2, 0.21, 0.8, 0x33463a, x, -py + 0.3, z, g, 11);
     return p;
   };
-  for (const [x, z] of [
+  /* the water mirrors the four posts and rings them with foam, and runs shallow round the jetty */
+  g.updateMatrixWorld();
+  const at = new THREE.Vector3();
+  g.localToWorld(at.set(0, 0, 2));
+  WATER.uShoal.value.set(at.x, at.z, 3, 0);
+  for (const [i, [x, z]] of [
     [-2.45, -2.25],
     [2.45, -2.25],
     [2.45, 1.6],
     [-2.6, 1.6],
-  ]) {
+  ].entries()) {
+    g.localToWorld(at.set(x, 0.72, z));
+    WATER.uPosts.value[i].set(at.x, at.z, 0.2, at.y);
     pile(x, z, 0.72);
     for (let i = 0; i < 4; i++)
       im(
@@ -89,7 +97,7 @@ export function dock(g: THREE.Group, py: number) {
 
   /* finger post, painted by hand on driftwood */
   const post = new THREE.Group();
-  post.position.set(NARROW ? 1.6 : 1.9, 0, -1.75);
+  post.position.set(NARROW ? 1.6 : -1.75, 0, -2);
   g.add(post);
   cyl(0.055, 0.075, 2.7, 0x6d4a30, 0, 1.35, 0, post, 9).rotation.z = 0.02;
   (
@@ -139,14 +147,16 @@ export function dock(g: THREE.Group, py: number) {
     }
     im(new THREE.TorusGeometry(0.1, 0.022, 6, 14, Math.PI), toon(0x3a2418), 0, h, 0, b, 0.5);
   };
-  bag(1.02, 0.6, 0.36, 0x8a5230, -1.75, 0, -1.5, 0.28);
-  bag(0.8, 0.46, 0.32, 0xb03028, -1.7, 0.61, -1.5, 0.1);
+  /* back, clear of where he does his push-ups: his feet are behind and left of where he stands */
+  const bz = -1.5;
+  bag(1.02, 0.6, 0.36, 0x8a5230, -1.85, 0, bz, 0.28);
+  bag(0.8, 0.46, 0.32, 0xb03028, -1.8, 0.61, bz, 0.1);
   const mat = im(
     new THREE.CapsuleGeometry(0.11, 0.6, 4, 12).rotateZ(Math.PI / 2),
     toon(0x3f6f6a),
-    -1.7,
+    -1.8,
     1.19,
-    -1.5,
+    bz,
     g,
     0.7,
   );

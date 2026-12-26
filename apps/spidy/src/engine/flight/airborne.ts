@@ -1,4 +1,5 @@
 /* between two stops: where he is on the leg, how he leans, which threads carry him */
+import {overWater} from '@/engine/city/layout';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
 import {mix} from '@/engine/hero/poseBlend';
@@ -10,6 +11,9 @@ import {wayOf} from './clock';
 import {lean} from './lean';
 import {HIP, LEAN, RUN} from './leg';
 import {makePoseLines} from './poseLine';
+
+/** how far from upright he is drawn on a wall: out from it, but not laid flat along it */
+export const RUN_LEAN = (37 * Math.PI) / 180;
 
 /** a smooth run from a to b that starts at rate `da` and ends at rate `db`, over 0 to 1 */
 function hermite(a: number, da: number, b: number, db: number, q: number) {
@@ -87,8 +91,9 @@ export function makeAirborne(e: Engine) {
         t1 = mark(n * 2 + 1),
         hand = l.sides[k] * dir > 0 ? 'L' : 'R',
         end = l.anchors[k],
-        /* a line that hauls him into the air, or holds him back from the fall, stays in his hand all that way */
-        helps = k ? l.pulls[1] > 1 : l.web || l.pulls[0] > 1,
+        /* a line that hauls him into the air, or holds him back from the fall, stays in his hand all that way. Not
+           one to an anchor over water: by then it is far above the picture, a line that goes up into the sky */
+        helps = !overWater(end) && (k ? l.pulls[1] > 1 : l.web || l.pulls[0] > 1),
         early = l.web && !k ? l.hauls - 0.1 : 0.1,
         lo = helps && (k === 0) !== back ? early : t0 - 0.24,
         hi = helps && (k === 0) === back ? l.T - Math.max(early, hangs(places[to]) ? 0.3 : 0.1) : t1;
@@ -124,7 +129,9 @@ export function makeAirborne(e: Engine) {
     if (o.wall > 0) {
       m.sprint = o.wall;
       /* body stands out from the wall, feet on it; two and a half strides along it */
-      m.roll += (LEAN * l.wall!.side * Math.sign(m.heading.z) - m.roll) * m.sprint;
+      m.roll += (RUN_LEAN * l.wall!.side * Math.sign(m.heading.z) - m.roll) * m.sprint;
+      /* leaning out less than the path allows for, he is drawn that much nearer, so his feet stay on the wall */
+      m.center.x -= l.wall!.side * HIP * (Math.sin(LEAN) - Math.sin(RUN_LEAN)) * m.sprint;
       if (Math.abs(m.pitch) > Math.PI) m.pitch += Math.PI * 2;
       m.pitch += (-0.04 - m.pitch) * m.sprint;
       m.yaw = lerpAngle(m.yaw, head, m.sprint);

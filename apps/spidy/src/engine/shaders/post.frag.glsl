@@ -1,23 +1,35 @@
 uniform sampler2D tD,tOld;uniform vec2 uRes;uniform vec3 uGradeLow,uGradeHigh,uGrade;uniform float uWipe,uPull,uPortal,uSide,uSplit,uR,uSpeed,uTime;uniform vec2 uFocus;uniform float uTilt;uniform vec3 uShaft,uShaftC;varying vec2 vUv;
 /* three builds of this pass. LITE, for weak machines: the finish alone, one read of the picture. CINE, the top tier:
-   the same pass with the picture's depth, for shading in corners and a soft focus */
+   the same pass with the picture's depth, for shading in corners, air over the
+   far city and longer shafts of light */
 #ifdef CINE
-uniform sampler2D tDepth;uniform vec2 uClip;uniform vec3 uHead;uniform float uProj,uHeroZ,uDof;
+#define SHAFT 20
+#define SHAFT_GAIN 1.45
+uniform sampler2D tDepth;uniform vec2 uClip;uniform vec3 uHead;uniform float uProj;uniform vec3 uAir;
 /* distance from the camera. The sky writes no depth and reads as the far plane */
 float Z(vec2 u){return uClip.x*uClip.y/(uClip.y-texture2D(tDepth,u).x*(uClip.y-uClip.x));}
-/* corners and feet: four pairs of reads across the point. On a flat face, however slanted, a pair averages to the point
-   itself; in a corner it comes out nearer. Two flat steps of cool ink, as a colourist would lay them */
-float corners(float zc){
-  if(zc>80.)return 0.;
-  float reach=clamp(.55*uProj/zc,3.,34.*uR),turn=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))),occ=0.;
-  for(int i=0;i<4;i++){float a=(float(i)+turn)*.7854;vec2 o=vec2(cos(a),sin(a))*reach*(i==1||i==3?.5:1.)/uRes;
+/* corners and feet: pairs of reads across the point, at fixed angles (turned by chance they left grain on walls). On a
+   flat face, however slanted, a pair averages to the point itself; in a corner it comes out nearer. `size`: how far
+   out it looks, in units; `deep`: how much nearer counts as a full corner */
+float creases(float zc,float size,float most,float deep){
+  float reach=clamp(size*uProj/zc,3.,most*uR),occ=0.;
+  for(int i=0;i<6;i++){float a=(float(i)+.5)*.5236;vec2 o=vec2(cos(a),sin(a))*reach*(mod(float(i),2.)>.5?.55:1.)/uRes;
     float z1=Z(vUv+o),z2=Z(vUv-o);
     /* something far in front is not a corner: it shades nothing behind it */
-    if(zc-z1>1.3||zc-z2>1.3)continue;
-    float dz=zc-2./(1./min(z1,zc+1.3)+1./min(z2,zc+1.3));
-    occ+=smoothstep(.03+zc*.002,.2+zc*.004,dz);}
-  occ*=.25;
-  return (smoothstep(.14,.26,occ)+smoothstep(.4,.55,occ))*.5*(1.-smoothstep(45.,80.,zc));}
+    if(zc-z1>size*3.||zc-z2>size*3.)continue;
+    float dz=zc-2./(1./min(z1,zc+size*3.)+1./min(z2,zc+size*3.));
+    occ+=smoothstep(.02+zc*.002,deep+zc*.004,dz);}
+  return occ/6.;}
+/* two clean steps of cool shade in creases, under eaves and ledges and where a thing meets what it stands on. A wider
+   second look was tried: it smeared copies of outlines over walls and roofs, so it is not taken */
+float corners(float zc){
+  if(zc>110.)return 0.;
+  float occ=creases(zc,.3,13.,.16);
+  return (smoothstep(.14,.4,occ)+smoothstep(.4,.75,occ))*.5*(1.-smoothstep(55.,105.,zc));}
+#endif
+#ifndef CINE
+#define SHAFT 8
+#define SHAFT_GAIN 1.
 #endif
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
@@ -79,13 +91,11 @@ void main(){vec3 c=texture2D(tD,vUv).rgb;
   if(uSplit>.05){vec2 o=vec2(uSplit,-uSplit*.45)*uR/uRes;c.r=texture2D(tD,vUv+o).r;c.b=texture2D(tD,vUv-o).b;}
 #ifdef CINE
   float zc=Z(vUv);
-  /* focus on him: the far city and what is right under the lens go a little soft. The sky keeps its stars */
-  float blur=uDof*max(smoothstep(uHeroZ+22.,uHeroZ+80.,zc)*step(zc,uClip.y*.9),1.-smoothstep(uHeroZ*.4,uHeroZ*.7,zc));
-  if(blur>.02){vec3 sum=c;for(int i=0;i<8;i++){float a=float(i)*2.4,r=sqrt((float(i)+.5)/8.)*2.4*blur*uR;sum+=texture2D(tD,vUv+vec2(cos(a),sin(a))*r/uRes).rgb;}
-    c=sum/9.;}
   /* his face is left alone */
-  float shade=corners(zc)*(1.-.7*blur)*smoothstep(.7,1.4,length((vUv-uHead.xy)*vec2(uRes.x/uRes.y,1.))/max(uHead.z,.001));
-  c*=mix(vec3(1.),vec3(.52,.46,.74),shade);
+  float shade=corners(zc)*smoothstep(.7,1.4,length((vUv-uHead.xy)*vec2(uRes.x/uRes.y,1.))/max(uHead.z,.001));
+  c*=mix(vec3(1.),vec3(.56,.52,.76),shade);
+  /* air between the eye and the far city, so that it stands back from the near one. The sky is left as it is */
+  c=mix(c,uAir,.3*smoothstep(45.,240.,zc)*step(zc,uClip.y*.9));
 #endif
   vec3 gl=vec3(0.),near=vec3(0.);for(int i=0;i<12;i++){float a=float(i)*2.4,r=3.+float(i)*1.5;vec3 tap=texture2D(tD,vUv+vec2(cos(a),sin(a))*r*uR/uRes).rgb;gl+=max(tap-.80,0.);if(i<6)near+=tap;}
   /* tilt-shift: soft toward the top and foot of the screen, untouched in a band that follows his height. It reuses the six
@@ -98,14 +108,14 @@ void main(){vec3 c=texture2D(tD,vUv).rgb;
   if(uShaft.z>.01){vec2 wide=vec2(uRes.x/uRes.y,1.),way=uShaft.xy-vUv;float far_=length(way*wide),lit=0.;
     float reach=1.-smoothstep(.12,.9,far_);
     if(reach>0.){float jit=h(floor(gl_FragCoord.xy/(2.*uR)));
-      for(int i=0;i<8;i++){vec2 at=vUv+way*(float(i)+jit)/8.;vec3 tap=texture2D(tD,at).rgb;
+      for(int i=0;i<SHAFT;i++){vec2 at=vUv+way*(float(i)+jit)/float(SHAFT);vec3 tap=texture2D(tD,at).rgb;
         lit+=smoothstep(.7,.92,dot(tap,vec3(.45,.45,.1)))*(1.-smoothstep(.08,.34,length((at-uShaft.xy)*wide)));}
-      lit=min(1.,lit/3.5)*reach;
+      lit=min(1.,lit/(float(SHAFT)*.4375))*reach;
       /* flat bands with soft joins, broken into rays */
       float ray=.6+.4*smoothstep(-.2,.6,sin(atan(way.y,way.x*wide.x)*17.+uTime*.13)+.5*sin(atan(way.y,way.x*wide.x)*7.));
       float v=lit*ray*4.;v=(floor(v)+smoothstep(.35,.65,fract(v)))/4.;
       /* dark and deep-coloured things keep their own: he is never washed out when the sun stands behind him */
-      float own_=dot(c,vec3(.3,.56,.14));c+=uShaftC*v*uShaft.z*smoothstep(.16,.5,own_)*(1.-.6*own_);}}
+      float own_=dot(c,vec3(.3,.56,.14));c+=uShaftC*v*uShaft.z*SHAFT_GAIN*smoothstep(.16,.5,own_)*(1.-.6*own_);}}
 #endif
   float l=dot(c,vec3(.3,.56,.14));
   /* halftone screen in the shadows */

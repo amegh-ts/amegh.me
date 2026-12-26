@@ -1,5 +1,5 @@
 /* keeps the frame rate up on slow machines. The city reads `ratio` and `level` and does less as the level rises */
-/** `cine` is `high` with the extras on */
+/** `cine` is `high` with the extras on. Auto never takes them: beside High they read as a softer, dirtier picture */
 export type Mode = 'auto' | 'low' | 'high' | 'cine';
 
 /** what the developer panel can hold, to check each one: a level, or the top tier. null: nothing held */
@@ -19,20 +19,21 @@ const SHARE = [1, 0.75, 0.75, 0.75, 0.64];
 
 /** milliseconds: frames are judged a stretch at a time */
 const STRETCH = 1000,
-  /** first second, a hidden tab, shaders compiling: none of it says how fast the machine is */ SETTLE = 1000,
+  /** the page just opened: shaders compile and scenes load, which says nothing about the machine */ FIRST = 3000,
+  /** the same for a moment after any other interruption: see `pause` */ SETTLE = 1000,
   SLOW = 27,
   FAST = 18.5,
-  /** stretches in a row before a step down, and before a step up */ DOWN = 2,
-  UP = 10;
+  /** a longer frame on its own is another program's hiccup and is left out; the next one in a row counts */ SPIKE = 90;
 
-/* the extras (depth shading, focus) sit on top of level 0 and are earned: frames must hold the screen's beat with most
-   of the time to spare, for several stretches in a row. They go at the first stretch that does not */
-const /** mean frame, and how uneven */ SMOOTH = 18,
-  STEADY = 3,
-  /** milliseconds of the page's own work */ LIGHT = 9,
-  EARN = 5,
-  /** a mean above this takes them away */ LOSE = 20,
-  /** losses after which they are not tried again this visit */ STRIKES = 2;
+/* down: slowness has to persist. `SEEN` of the last `LOOKED` stretches on a desktop, where another program may steal the
+   machine for a second or two; two in a row on a phone, where heat and battery are at stake */
+const PATIENT = {LOOKED: 5, SEEN: 3},
+  QUICK = {LOOKED: 2, SEEN: 2};
+/* up: one level after `UP` comfortable stretches in a row, with time to spare. Every time it has to step down again from
+   a level it climbed back to, the wait doubles, and after `RETRIES` such falls the level stays for the visit */
+const UP = 25,
+  BUSY = 12,
+  RETRIES = 3;
 
 /** a modest machine, or a visitor who asked to save data: begin one level down */
 export function modest(n: {hardwareConcurrency?: number; deviceMemory?: number; connection?: {saveData?: boolean}}) {
@@ -43,24 +44,22 @@ export function modest(n: {hardwareConcurrency?: number; deviceMemory?: number; 
 export function makeQuality(
   sharp: number,
   changed: () => void,
-  {mode = 'auto' as Mode, weak = false, earns = false} = {},
+  {mode = 'auto' as Mode, weak = false, patient = false} = {},
 ) {
-  const start = weak ? 1 : 0;
+  const start = weak ? 1 : 0,
+    rule = patient ? PATIENT : QUICK;
   let sum = 0,
     squares = 0,
     busy = 0,
     frames = 0,
-    heavy = 0,
+    /* which of the last stretches were slow */ recent: boolean[] = [],
     calm = 0,
-    wait = SETTLE,
-    last = 0,
-    turns = 0,
-    locked = false,
+    wait = FIRST,
+    long = false,
+    /* the last change was a step up */ climbed = false,
+    falls = 0,
     own = start,
-    held: Held = null,
-    clear_ = 0,
-    strikes = 0,
-    earned = false;
+    held: Held = null;
   const clear = () => (sum = squares = busy = frames = 0);
   const quality = {
     ratio: sharp,
@@ -73,7 +72,8 @@ export function makeQuality(
       ? {
           hold(next: Held) {
             held = next;
-            heavy = calm = clear_ = 0;
+            calm = 0;
+            recent = [];
             clear();
             apply();
           },
@@ -89,7 +89,8 @@ export function makeQuality(
       if (next === quality.mode) return;
       quality.mode = next;
       held = null;
-      heavy = calm = clear_ = 0;
+      calm = 0;
+      recent = [];
       clear();
       apply();
     },
@@ -100,6 +101,9 @@ export function makeQuality(
         return;
       }
       if (quality.mode !== 'auto' || held !== null) return;
+      const alone = milliseconds > SPIKE && !long;
+      long = milliseconds > SPIKE;
+      if (alone) return;
       const t = Math.min(milliseconds, 100);
       sum += t;
       squares += t * t;
@@ -111,47 +115,21 @@ export function makeQuality(
         work_ = busy / frames,
         capped = mean > 31 && mean < 35.5 && spread < 2.5 && work_ < 16;
       clear();
-      if (quality.extras) {
-        /* under them a slow 30 is the card, not a cap */
-        if (mean > LOSE) {
-          strikes++;
-          earned = false;
-          clear_ = heavy = calm = 0;
-          apply();
-        }
-        return;
-      }
-      if (earns && quality.level === 0 && strikes < STRIKES) {
-        clear_ = mean < SMOOTH && spread < STEADY && work_ < LIGHT ? clear_ + 1 : 0;
-        if (clear_ >= EARN) {
-          clear_ = 0;
-          earned = true;
-          apply();
-          return;
-        }
-      }
-      if (!capped && mean > SLOW) {
-        calm = 0;
-        if (++heavy >= DOWN) step(1);
-      } else {
-        heavy = 0;
-        if (!capped && mean < FAST) {
-          if (++calm >= UP) step(-1);
-        } else calm = 0;
-      }
+      const slow = !capped && mean > SLOW;
+      recent = [...recent, slow].slice(-rule.LOOKED);
+      calm = !capped && mean < FAST && work_ < BUSY ? calm + 1 : 0;
+      if (slow && recent.filter(Boolean).length >= rule.SEEN) step(1);
+      else if (calm >= UP * 2 ** falls && falls < RETRIES) step(-1);
     },
   };
-  /* a third change of direction is not made: the lower level stays for the visit, so it never flickers */
   function step(by: 1 | -1) {
-    heavy = calm = 0;
+    calm = 0;
+    recent = [];
     const next = Math.max(0, Math.min(MAX, own + by));
-    if (next === own || (by < 0 && locked)) return;
-    if (last && by !== last) turns++;
-    if (by < 0 && turns > 2) {
-      locked = true;
-      return;
-    }
-    last = by;
+    if (next === own) return;
+    /* it climbed here and could not stay */
+    if (by > 0 && climbed) falls++;
+    climbed = by < 0;
     own = next;
     apply();
   }
@@ -174,8 +152,7 @@ export function makeQuality(
   }
   function extrasAt(level: number) {
     if (held !== null) return held === 'cine';
-    if (level !== 0) return false;
-    return quality.mode === 'cine' || (quality.mode === 'auto' && earned);
+    return level === 0 && quality.mode === 'cine';
   }
   /* before the first layout: nothing to tell anybody yet */
   quality.level = levelNow();

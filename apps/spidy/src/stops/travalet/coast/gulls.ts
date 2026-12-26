@@ -28,11 +28,7 @@ export function gulls(parent: THREE.Object3D, count: number) {
     birds.forEach(({o, wings, i}) => {
       const a = t * (0.16 + 0.02 * (i % 3)) + i * 1.7,
         r = 9 + (i % 4) * 2.6;
-      o.position.set(
-        -2 + Math.cos(a) * r,
-        4.6 + (i % 5) * 0.8 + 0.5 * Math.sin(a * 2 + i),
-        -26 + Math.sin(a) * r * 0.6,
-      );
+      o.position.set(8 + Math.cos(a) * r, 7 + (i % 5) * 0.8 + 0.5 * Math.sin(a * 2 + i), -55 + Math.sin(a) * r * 0.6);
       o.rotation.set(0, Math.atan2(-Math.sin(a), Math.cos(a) * 0.6), -0.3);
       const flap = Math.max(0, Math.sin(t * 0.7 + i * 2)) * Math.sin(t * 9 + i) * 0.55 + 0.1;
       wings.forEach((w, k) => (w.rotation.z = (k ? 1 : -1) * flap));

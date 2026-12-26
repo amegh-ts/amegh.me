@@ -5,153 +5,217 @@ import {box, cyl} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {im, mesh} from '@/engine/lib/shapes';
 
-const ORANGE = 0xd8641c,
-  CREAM = 0xf3e6cc,
-  LONG = 5.2,
-  WIDE = 1.3;
+/* drawn in its own units and scaled up by the scene: a storey is 1.15, a window a third of that, the rail at his waist */
+const SLATE = 0x0b1f33,
+  BOOT = 0x87352a,
+  WHITE = 0xe6e0d0,
+  ROOF = 0x80868a,
+  RUST = 0x7a4a34;
+export const LONG = 8,
+  WIDE = 1.25,
+  /** the top of the hull and of the upper cabins, above the waterline */ HULL = 1.1,
+  CABINS = 3.45;
 
-/** outline of one half seen from above: straight sides, then a rounded bow */
+/** the hull takes only part of the haze, so that she stays a dark shape in a bright morning or noon */
+function throughHaze<T extends THREE.Material>(m: T) {
+  const made = m.onBeforeCompile;
+  m.onBeforeCompile = (s, renderer) => {
+    made.call(m, s, renderer);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.28*(1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth)));`,
+    );
+  };
+  m.customProgramCacheKey = () => 'hull';
+  return m;
+}
+
+/** outline of one half seen from above: straight sides, then a long pointed bow */
 const plan = (s: number, inset: number, long = LONG) => {
   const w = WIDE - inset,
     shape = new THREE.Shape();
   shape.moveTo(0, -w);
-  shape.lineTo(s * long * 0.58, -w);
-  shape.bezierCurveTo(s * long * 0.86, -w, s * (long - inset), -w * 0.55, s * (long - inset), 0);
-  shape.bezierCurveTo(s * (long - inset), w * 0.55, s * long * 0.86, w, s * long * 0.58, w);
+  shape.lineTo(s * long * 0.6, -w);
+  shape.bezierCurveTo(s * long * 0.8, -w, s * long * 0.93, -w * 0.45, s * (long - inset), 0);
+  shape.bezierCurveTo(s * long * 0.93, w * 0.45, s * long * 0.8, w, s * long * 0.6, w);
   shape.lineTo(0, w);
   return shape;
 };
 /** the waterline of one half as angles and distances, for the foam round it */
 export const hullLine = (s: number) =>
-  Array.from({length: 40}, (_, i) => {
-    const a = (i / 40) * Math.PI * 2,
+  Array.from({length: 60}, (_, i) => {
+    const a = (i / 60) * Math.PI * 2,
       x = Math.sin(a) * s,
       z = Math.abs(Math.cos(a));
     /* from the middle of the break: the bow is far, the sides are near */
     const r =
       x > 0 ? Math.min(LONG / Math.max(0.05, x), WIDE / Math.max(0.05, z)) : Math.min(0.5, WIDE / Math.max(0.05, z));
-    return [a, Math.min(r, LONG - 1.3 * z)];
+    return [a, Math.min(r, LONG - 2.4 * z)];
   });
+
+/** lifts the deck line toward the bow and, low down, draws the bow in: a flared stem over a fine waterline */
+function sheer(geo: THREE.BufferGeometry, y: number) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = Math.min(1, Math.abs(p.getX(i)) / LONG),
+      high = y + p.getY(i);
+    p.setZ(i, p.getZ(i) * (1 - 0.6 * u ** 4 * (1 - Math.min(1, Math.max(0, high / HULL)))));
+    if (high > 0.5) p.setY(i, p.getY(i) + 0.5 * u ** 4);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
 
 /** one half of a harbour ferry; the broken side is at x 0, the ship runs along `s` */
 export function half(parent: THREE.Object3D, s: number) {
   const g = new THREE.Group(),
     rnd = makeRandom(s > 0 ? 91 : 73);
   parent.add(g);
-  const slab = (shape: THREE.Shape, y: number, h: number, c: THREE.Material, ink = 1) =>
-    im(
-      new THREE.ExtrudeGeometry(shape, {depth: h, bevelEnabled: false, curveSegments: 10}).rotateX(-Math.PI / 2),
-      c,
-      0,
-      y,
-      0,
-      g,
-      ink,
+  const slab = (shape: THREE.Shape, y: number, h: number, c: THREE.Material, ink = 1, bent = false) => {
+    const geo = new THREE.ExtrudeGeometry(shape, {depth: h, bevelEnabled: false, curveSegments: 14}).rotateX(
+      -Math.PI / 2,
     );
-  const orange = toon(ORANGE),
-    cream = toon(CREAM),
-    dark = toon(0x2b2a33),
-    deck = toon(0x8d8f93);
-  slab(plan(s, 0.12), -0.5, 0.5, toon(0x4a1f1a));
-  slab(plan(s, 0), 0, 0.9, orange);
-  slab(plan(s, -0.04), 0.82, 0.1, dark, 0.6);
-  slab(plan(s, 0.02), 0.92, 0.06, deck, 0.6);
+    return im(bent ? sheer(geo, y) : geo, c, 0, y, 0, g, ink);
+  };
+  const white = toon(WHITE),
+    roof = toon(ROOF),
+    boot = toon(BOOT);
+  /* red bottom paint and boot stripe, a slate hull, a white sheer strake and the deck */
+  slab(plan(s, 0.14), -0.8, 0.58, boot, 0.6, true);
+  slab(plan(s, 0.02), -0.22, 0.42, boot, 0.6, true);
+  slab(plan(s, 0), 0.2, 0.74, throughHaze(toon(SLATE)), 1, true);
+  slab(plan(s, -0.04), 0.94, 0.12, white, 0.6, true);
+  slab(plan(s, 0.04), 1.06, 0.04, roof, 0.4, true);
 
-  /* cabins: rows of windows with frames, lit inside */
-  const windows = (n: number, tall: number) =>
-    canvasTex(1024, 128, (c, w, h) => {
-      c.fillStyle = '#f3e6cc';
-      c.fillRect(0, 0, w, h);
-      c.fillStyle = '#d8641c';
-      c.fillRect(0, h - 16, w, 16);
+  /* only the glass is painted, so the walls take the light and the panes glow after dark */
+  const panes = (n: number, wide: number, tall: number) =>
+    canvasTex(1024, 96, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
       for (let i = 0; i < n; i++) {
         const step = w / n,
-          x = i * step + step * 0.14,
-          ww = step * 0.72;
-        c.fillStyle = '#6b4a34';
-        c.fillRect(x - 3, 18, ww + 6, h * tall + 6);
-        const shine = c.createLinearGradient(0, 20, 0, 20 + h * tall);
-        shine.addColorStop(0, '#2b4257');
-        shine.addColorStop(0.55, rnd() < 0.55 ? '#ffce84' : '#41607a');
-        shine.addColorStop(1, '#223244');
-        c.fillStyle = shine;
-        c.fillRect(x, 21, ww, h * tall);
+          x = i * step + (step * (1 - wide)) / 2;
+        c.fillStyle = '#1f3340';
+        c.fillRect(x, (h * (1 - tall)) / 2, step * wide, h * tall);
+        if (rnd() < 0.4) {
+          c.fillStyle = '#e8b766';
+          c.fillRect(x + 2, (h * (1 - tall)) / 2 + 2, step * wide - 4, h * tall - 4);
+        }
+        /* a weep of rust under one now and then */
+        if (rnd() < 0.2) {
+          c.fillStyle = 'rgba(122,74,52,.6)';
+          c.fillRect(x + step * wide * rnd(0.2, 0.7), (h * (1 + tall)) / 2, 3, rnd(8, 22));
+        }
       }
+      c.fillStyle = 'rgba(70,70,76,.45)';
+      c.fillRect(0, h - 3, w, 3);
     });
-  const cabin = (y: number, h: number, long: number, inset: number, n: number) => {
-    slab(plan(s, inset, long), y, h, cream);
-    const tex = windows(n, 0.56);
+  const sides = (tex: THREE.Texture, long: number, h: number, x: number, y: number, z: number) => {
     for (const side of [-1, 1]) {
       const m = mesh(
-        new THREE.PlaneGeometry(long * 0.57, h * 0.94),
-        flat(0xffffff, {map: tex}),
-        s * long * 0.29,
-        y + h / 2,
-        side * (WIDE - inset + 0.012),
+        new THREE.PlaneGeometry(long, h),
+        flat(0xffffff, {map: tex, transparent: true}),
+        x,
+        y,
+        side * (z + 0.012),
         g,
       );
       if (side < 0) m.rotation.y = Math.PI;
     }
   };
-  cabin(0.98, 0.72, 4.5, 0.16, 9);
-  slab(plan(s, 0.02, 4.9), 1.7, 0.07, deck, 0.7);
-  cabin(1.77, 0.66, 3.7, 0.3, 8);
-  slab(plan(s, 0.14, 4.2), 2.43, 0.07, orange, 0.8);
+  /* portholes and streaks along the hull */
+  sides(
+    canvasTex(1024, 96, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      for (let i = 0; i < 12; i++) {
+        const x = (i + 0.5) * (w / 12);
+        c.fillStyle = '#c9d2d4';
+        c.beginPath();
+        c.arc(x, h * 0.34, 11, 0, 7);
+        c.fill();
+        c.fillStyle = '#132530';
+        c.beginPath();
+        c.arc(x, h * 0.34, 7, 0, 7);
+        c.fill();
+        if (rnd() < 0.55) {
+          c.fillStyle = 'rgba(150,86,52,.55)';
+          c.fillRect(x - 3 + rnd(-6, 6), h * 0.46, 4, rnd(14, 46));
+        }
+      }
+      c.fillStyle = 'rgba(10,22,30,.4)';
+      for (let i = 1; i < 7; i++) c.fillRect(i * (w / 7), 0, 2, h);
+    }),
+    LONG * 0.6,
+    0.74,
+    s * LONG * 0.3,
+    0.57,
+    WIDE,
+  );
+  const cabin = (y: number, h: number, long: number, inset: number, n: number) => {
+    slab(plan(s, inset, long), y, h, white, 0.8);
+    sides(panes(n, 0.56, 0.48), long * 0.6, h, s * long * 0.3, y + h / 2, WIDE - inset);
+  };
+  cabin(1.1, 1.15, 6.6, 0.22, 13);
+  slab(plan(s, 0.04, 6.9), 2.25, 0.08, roof, 0.6);
+  cabin(2.33, 1.05, 5.0, 0.36, 10);
+  slab(plan(s, 0.22, 5.4), 3.38, 0.07, roof, 0.6);
 
-  /* railings on both decks */
-  const rail = (y: number, long: number, inset: number) => {
+  /* thin rails, waist high on each deck */
+  const rail = (y: number, long: number, inset: number, lift: boolean) => {
     const pts = plan(s, inset, long)
-        .getSpacedPoints(34)
-        .map(p => new THREE.Vector3(p.x, y, -p.y)),
+        .getSpacedPoints(56)
+        .map(p => new THREE.Vector3(p.x, y + (lift ? 0.5 * Math.min(1, Math.abs(p.x) / LONG) ** 4 : 0), -p.y)),
       seg: number[] = [];
     pts.forEach((p, i) => {
-      seg.push(p.x, y, p.z, p.x, y + 0.26, p.z);
-      if (i) for (const k of [0.13, 0.26]) seg.push(pts[i - 1].x, y + k, pts[i - 1].z, p.x, y + k, p.z);
+      seg.push(p.x, p.y, p.z, p.x, p.y + 0.42, p.z);
+      if (i) for (const k of [0.22, 0.42]) seg.push(pts[i - 1].x, pts[i - 1].y + k, pts[i - 1].z, p.x, p.y + k, p.z);
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
-    g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color: 0xfff5e1})));
+    g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color: 0xd9d6cc})));
   };
-  rail(0.98, 5.1, 0.06);
-  rail(1.77, 4.8, 0.08);
-  rail(2.5, 4.1, 0.2);
+  rail(1.1, 7.9, 0.04, true);
+  rail(2.33, 6.8, 0.08, false);
+  rail(3.45, 5.3, 0.24, false);
 
-  /* bridge, funnel, mast, life rings, a lifeboat */
-  box(0.95, 0.5, 1.3, CREAM, s * 2.7, 2.75, 0, g, 0.8);
-  box(0.98, 0.2, 1.33, 0x22344a, s * 2.7, 2.83, 0, g, 0.4);
-  box(1.15, 0.06, 1.5, ORANGE, s * 2.7, 3.03, 0, g, 0.7);
-  const stack = cyl(0.27, 0.32, 0.95, 0x24222c, s * 1.1, 2.95, 0, g, 18);
-  stack.scale.z = 1.35;
-  const band = cyl(0.292, 0.3, 0.26, ORANGE, s * 1.1, 3.1, 0, g, 18);
-  band.scale.z = 1.35;
-  cyl(0.02, 0.03, 1.1, 0xf3e6cc, s * 2.9, 3.55, 0, g, 6);
+  /* the wheelhouse forward on one half, the funnel aft on the other */
+  if (s > 0) {
+    box(1.5, 0.82, 1.5, WHITE, 3.9, 3.86, 0, g, 0.8);
+    box(1.53, 0.3, 1.53, 0x1f3340, 3.9, 3.98, 0, g, 0.3);
+    for (let i = -2; i <= 2; i++) box(0.04, 0.3, 1.55, WHITE, 3.9 + i * 0.3, 3.98, 0, g, 0);
+    box(1.85, 0.09, 1.85, ROOF, 3.95, 4.32, 0, g, 0.6);
+    cyl(0.025, 0.04, 2.1, WHITE, 3.5, 5.35, 0, g, 6);
+    box(0.04, 0.04, 1.1, WHITE, 3.5, 5.7, 0, g, 0.3);
+    box(0.5, 0.08, 0.12, WHITE, 3.5, 6.1, 0, g, 0.3);
+    cyl(0.015, 0.02, 1.4, WHITE, LONG - 0.7, 2.0, 0, g, 5);
+  } else {
+    const stack = cyl(0.34, 0.4, 1.15, BOOT, -2.6, 4.0, 0, g, 16);
+    stack.scale.z = 0.8;
+    const cap = cyl(0.355, 0.355, 0.28, 0x22222a, -2.6, 4.72, 0, g, 16);
+    cap.scale.z = 0.8;
+    cyl(0.015, 0.02, 1.5, WHITE, -LONG + 0.6, 2.1, 0, g, 5);
+  }
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++)
-      im(
-        new THREE.TorusGeometry(0.1, 0.032, 7, 16),
-        toon(i % 2 ? 0xffffff : 0xe03a28),
-        s * (0.9 + i * 1.15),
-        1.9,
-        side * (WIDE - 0.25),
-        g,
-        0.4,
-      );
-    im(
-      new THREE.CapsuleGeometry(0.13, 0.62, 4, 10).rotateZ(Math.PI / 2),
-      toon(0xf0722a),
-      s * 1.9,
-      2.66,
-      side * 0.88,
+    for (const x of [1.3, 4.6])
+      im(new THREE.TorusGeometry(0.15, 0.045, 6, 14), toon(0xc8482c), s * x, 1.45, side * (WIDE + 0.01), g, 0.3);
+    /* a lifeboat on its davits */
+    const skiff = im(
+      new THREE.CapsuleGeometry(0.2, 1.1, 4, 10).rotateZ(Math.PI / 2),
+      toon(0xc96a2e),
+      s * 1.5,
+      3.72,
+      side * 0.72,
       g,
       0.6,
     );
+    skiff.scale.y = 0.75;
+    for (const x of [0.9, 2.1]) box(0.05, 0.45, 0.05, WHITE, s * x, 3.62, side * 0.72, g, 0.2);
   }
 
   /* the break: dark rooms between the decks, bent plates, hanging cables */
   for (const [y, h, w] of [
-    [0.06, 0.78, 2.4],
-    [1.05, 0.6, 2.1],
-    [1.83, 0.54, 1.85],
+    [0.1, 0.9, 2.3],
+    [1.14, 1.05, 2.0],
+    [2.36, 0.98, 1.7],
   ])
     mesh(
       new THREE.PlaneGeometry(w, h),
@@ -162,8 +226,8 @@ export function half(parent: THREE.Object3D, s: number) {
       g,
     ).rotation.y = Math.PI / 2;
   for (let i = 0; i < 26; i++) {
-    const y = rnd(0, 2.45),
-      z = rnd(-1.15, 1.15) * (y > 1.7 ? 0.8 : 1),
+    const y = rnd(0, 3.4),
+      z = rnd(-1.15, 1.15) * (y > 2.3 ? 0.75 : 1),
       plate = new THREE.BufferGeometry(),
       a = rnd(0.1, 0.34);
     plate.setAttribute(
@@ -174,7 +238,7 @@ export function half(parent: THREE.Object3D, s: number) {
       ),
     );
     plate.computeVertexNormals();
-    mesh(plate, toon([ORANGE, CREAM, 0x6b3a2a][i % 3], {side: THREE.DoubleSide}), 0, y, z, g);
+    mesh(plate, toon([SLATE, WHITE, RUST][i % 3], {side: THREE.DoubleSide}), 0, y, z, g);
   }
   return g;
 }

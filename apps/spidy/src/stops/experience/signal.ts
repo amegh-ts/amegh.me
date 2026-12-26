@@ -18,8 +18,12 @@ function makeLamp(scene: THREE.Scene, x: number, y: number, z: number, way: THRE
   g.userData.far = true;
   scene.add(g);
   im(new THREE.CylinderGeometry(1.9, 2.3, 0.7, 20), dark, 0, 0.35, 0, g, 1);
-  for (const s of [-1, 1]) im(new THREE.BoxGeometry(0.35, 3.4, 1), steel, s * 2.25, 2.1, 0, g, 1);
-  im(new THREE.BoxGeometry(4.8, 0.45, 1.2), steel, 0, 0.85, 0, g, 1);
+  for (const s of [-1, 1]) im(new THREE.BoxGeometry(0.4, 3.4, 1), steel, s * 2.5, 2.1, 0, g, 1);
+  im(new THREE.BoxGeometry(5.4, 0.45, 1.2), steel, 0, 0.85, 0, g, 1);
+  /* the trunnions: through the middle of the drum, so fork and drum stay joined however it is turned */
+  im(new THREE.CylinderGeometry(0.32, 0.32, 5.4, 12).rotateZ(Math.PI / 2), dark, 0, 3.5, 0, g, 1);
+  for (const s of [-1, 1])
+    im(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 16).rotateZ(Math.PI / 2), dark, s * 2.82, 3.5, 0, g, 1);
   drum.position.y = 3.5;
   drum.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
   g.add(drum);

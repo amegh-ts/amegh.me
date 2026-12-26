@@ -36,6 +36,7 @@ import {recheckSeason} from '@/engine/sky/season';
 import {makeAir} from '@/engine/sky/air';
 import {makeRain} from '@/engine/sky/rain';
 import {makeSea} from '@/engine/sky/sea';
+import {WATER} from '@/engine/sky/water';
 import {makeSky} from '@/engine/sky/sky';
 import {makeWeather} from '@/engine/sky/weather';
 import {U} from '@/engine/sky/uniforms';
@@ -46,6 +47,7 @@ import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
 import {endIntro, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
+import {playingIn} from './show';
 import {type Finish, makePost} from './post';
 import {LEVEL, makeQuality, modest} from './quality';
 import {installSnapshot} from './snapshot';
@@ -140,7 +142,9 @@ export function createCity(
     /* what that just added: its drops can be thinned */
     drops = scene.children[scene.children.length - 1] as THREE.LineSegments,
     air = makeAir(scene, mobile);
-  const cranes = legs.map(l => [0, 1].map(n => anchorArm(scene, l, n, lots, () => crane(scene, l, n))));
+  const cranes = legs.map(l =>
+    [0, 1].map(n => anchorArm(scene, l, n, lots, () => crane(scene, l, n, city.boxes, {stops: places, legs}))),
+  );
   cranes.flat().forEach(g => (g.userData.far = true));
   /* a stop takes up the pose it rests in, so that its copy for far off matches it */
   const pose = (i: number) => scenes[i]?.update?.({time: trip.time, hero: points, calm: reduced, near: false});
@@ -169,6 +173,8 @@ export function createCity(
     spot.copy(p).project(camera);
     return [((spot.x + 1) / 2) * view.width, ((1 - spot.y) / 2) * view.height];
   };
+  /* for each stop, whether a scene of its own was playing in the last frame */
+  const playing = stops.map(() => false);
   const engine = {
     stops,
     places,
@@ -190,6 +196,7 @@ export function createCity(
     toScreen,
     stopYaw: i => rad(places[i].azimuth + places[i].turn),
     settled: () => trip.intro === null && trip.at !== null && trip.goal === trip.at && trip.trick === 0,
+    scripted: () => trip.at !== null && playing[trip.at],
     signal,
   } as Engine;
   engine.idle = makeIdle(engine);
@@ -198,11 +205,11 @@ export function createCity(
   const quality = makeQuality(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75), relayout, {
     mode: store.get().graphics,
     weak: modest(navigator),
-    /* phones are left as they are: heat and battery */
-    earns: !mobile,
+    patient: !mobile,
   });
   let beat = 0,
-    programs = 0;
+    programs = 0,
+    arrived: number | null = null;
   function thin() {
     drops.geometry.setDrawRange(0, quality.level >= LEVEL.sparse ? drops.geometry.attributes.position.count / 2 : 1e6);
     if (quality.level >= LEVEL.sparse) camera.layers.disable(FINE);
@@ -306,7 +313,7 @@ export function createCity(
     if (at !== null && goal !== at) webs.cancel();
     motion.aim = trip.trick === 0 ? webs.aim() : null;
     const free = !motion.aim && trip.since > 1.5 && trip.trick === 0 && trip.charge === 0 && trip.act === 0;
-    scenes.forEach((s, i) => s.performer?.step(dt, at === i && free && !reduced));
+    scenes.forEach((s, i) => (playing[i] = playingIn(() => s.performer?.step(dt, at === i && free && !reduced))));
     if (at !== null) {
       grounded(at);
       give(at);
@@ -353,6 +360,7 @@ export function createCity(
     key.target.position.copy(follow.focus);
     U.uHero.value.copy(motion.center).sub(camera.position).normalize();
     U.uTime.value = time;
+    WATER.uSeaTime.value = still;
     setLight(lights, shown, soft, key, fog);
     const gale = live(trip.dt, soft, key, fog);
     /* in a dark sky the light follows him a little */
@@ -366,7 +374,8 @@ export function createCity(
     const lazy = quality.level >= LEVEL.lazy && beat % 4 !== 0;
     scenes.forEach((s, i) => {
       const away = Math.abs(shown - i);
-      if (!lazy || away < 1.5) s.always?.(away, still);
+      /* some scenes keep their clock here */
+      if ((!lazy || away < 1.5) && playingIn(() => s.always?.(away, still))) playing[i] = true;
     });
   }
 
@@ -398,14 +407,12 @@ export function createCity(
   /** the finishing pass this tier gets */
   const finish = (): Finish => (quality.level >= LEVEL.flat ? 'lite' : quality.extras ? 'cine' : 'full');
 
-  /* the top tier's focus comes in once he has settled, and is gone as soon as he leaves */
-  function focus() {
+  /* the top tier shades corners, but not on his face */
+  function face() {
     const {uniforms: u} = post,
-      want = engine.settled() && !trip.wipe && !trip.pull ? 1 : 0;
-    u.uDof.value = reduced ? want : u.uDof.value + (want - u.uDof.value) * Math.min(1, trip.dt * (want ? 2.5 : 8));
-    u.uHeroZ.value = -spot.copy(motion.center).applyMatrix4(camera.matrixWorldInverse).z;
-    const [x, y] = toScreen(points.head),
-      tall = (hero.root.scale.y * 0.2) / (Math.tan(rad(camera.fov / 2)) * u.uHeroZ.value * 2);
+      far = -spot.copy(motion.center).applyMatrix4(camera.matrixWorldInverse).z,
+      [x, y] = toScreen(points.head),
+      tall = (hero.root.scale.y * 0.2) / (Math.tan(rad(camera.fov / 2)) * far * 2);
     u.uHead.value.set(x / view.width, 1 - y / view.height, tall);
   }
 
@@ -424,7 +431,7 @@ export function createCity(
     let kind = finish();
     /* the two transitions live in the whole pass */
     if (kind === 'lite' && (wipe > 0 || pull > 0)) kind = 'full';
-    if (kind === 'cine') focus();
+    if (kind === 'cine') face();
     post.draw(scene, camera, null, kind);
   }
 
@@ -440,6 +447,7 @@ export function createCity(
       radius: Math.abs(head[1] - top),
       at: engine.settled() || (trip.intro === null && trip.at === trip.goal) ? trip.at : null,
       flipping: trip.trick > 0,
+      scripted: engine.scripted(),
     });
   }
 
@@ -481,6 +489,9 @@ export function createCity(
     const compiled = renderer.info.programs?.length ?? 0;
     if (compiled !== programs) quality.pause(500);
     programs = compiled;
+    /* nor do the first moments at a stop, while its things are brought in */
+    if (trip.at !== arrived && trip.at !== null) quality.pause(2000);
+    arrived = trip.at;
     if (!forced && !trip.snap && !trip.pull && raw < 500) quality.measure(raw, performance.now() - began);
     trip.snap = false;
   }
@@ -496,7 +507,8 @@ export function createCity(
   const start = () => {
     if (running || !primed) return;
     running = true;
-    quality.pause();
+    /* opened, or shown again after a hidden tab or a window over it */
+    quality.pause(2000);
     before = performance.now();
     raf = requestAnimationFrame(loop);
   };
@@ -536,6 +548,7 @@ export function createCity(
     () => {
       if (!view.narrow && canvas.clientWidth === view.width && canvas.clientHeight === view.height) return;
       layout();
+      quality.pause(2000);
       /* what is worth drawing from afar depends on the size of the picture */
       far.renew();
       trip.snap = true;

@@ -41,5 +41,6 @@ export interface Engine {
   /** the things in the city that answer a touch */ pokes: Pokes;
   /** the way he faces at a stop, in radians */ stopYaw(i: number): number;
   /** at rest at a stop, free to react to the visitor */ settled(): boolean;
+  /** a scene is playing by itself where he is: the visitor's moves do not take his body */ scripted(): boolean;
   signal: AbortSignal;
 }

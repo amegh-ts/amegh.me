@@ -7,6 +7,7 @@ import {arc, part, prop} from '@/engine/lib/poke';
 import {cyl} from '@/engine/lib/props';
 import {im, mesh, shaded} from '@/engine/lib/shapes';
 import {darkness} from '@/engine/sky/day';
+import {WATER} from '@/engine/sky/water';
 
 /** the lighthouse at the beach, on the headland across the bay */
 export function makeLighthouse({scene, trip, motion, pokes}: Engine): CityExtra {
@@ -44,6 +45,8 @@ export function makeLighthouse({scene, trip, motion, pokes}: Engine): CityExtra 
     mesh(cone, light, 0, 0, 0, beam);
   }
   shaded(g);
+  /* mirrored in the bay */
+  WATER.uBeacon.value.set(-118, -284, 1.1, 20);
   /* what a touch adds on top of the slow turn */
   let spin = 0,
     bright = 0,

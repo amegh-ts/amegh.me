@@ -10,7 +10,7 @@ export default {
     position: [-18, 26, 1],
     stance: 'stand',
     pose: 'perch',
-    acts: ['shooters', 'ball', 'dance'],
+    acts: ['shooters', 'ball', 'dance', 'selfie', 'phone'],
     rest: 'string',
     threadPlay: true,
     turn: 30,

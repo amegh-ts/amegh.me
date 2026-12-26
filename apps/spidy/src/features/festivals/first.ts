@@ -46,8 +46,9 @@ const lettering = (lines: string[], look: Look) => (g: CanvasRenderingContext2D,
  * smaller near one beside him as well */
 export function headline(stage: Stage, slot: number, lines: string[], look: Look, near = true) {
   /* an upright phone's picture ends sooner on the left */
-  /* both belong to the first stop alone: from the beam of the next one the far banner would loom at the foot */
-  const at: [y: number, z: number, w: number, h: number][] = [[26.5 + slot * 7, -105, NARROW ? 9 : 11.6, 6]];
+  /* both belong to the first stop alone. The far one hangs behind the camera of the next stop: further down the avenue
+     it loomed at the foot of the beam, half behind the board there */
+  const at: [y: number, z: number, w: number, h: number][] = [[26.5 + slot * 7, -76, NARROW ? 7.4 : 9.4, 4.8]];
   if (near && NARROW) at.push([23 - slot * 5.6, -45, 6.8, 4.6]);
   /* one piece of cloth, hung once or twice: one drawing call */
   const [, , w, h] = at[0],

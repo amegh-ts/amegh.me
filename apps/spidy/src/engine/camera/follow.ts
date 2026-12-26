@@ -9,6 +9,8 @@ import {clamp, deg, lerpAngle, rad, smoothstep as ss, V} from '@/engine/lib/math
 import {TALL} from './framing';
 import {makeKeep} from './keep';
 import {tilt} from './tilt';
+import {WALL_VIEW} from './wall';
+import {overInlet} from './water';
 
 const angles = (v: THREE.Vector3) => [Math.atan2(v.x, v.z), Math.asin(clamp(v.y / v.length(), -1, 1)), v.length()];
 
@@ -78,6 +80,8 @@ export function makeFollow(e: Engine) {
     const feet = at !== null && !hangs(places[at]) ? A[1] : center.y - HIP,
       level = feet + between(middle(near), middle(far));
     look.y = level + (s.trick > 0 ? (center.y - HIP - A[1]) * 0.6 : 0);
+    /** how far the camera has stepped back for a web over water */
+    let wide = 0;
     if (at === null) {
       const l = legs[leg];
       l.rail(tau, tmp);
@@ -85,19 +89,24 @@ export function makeFollow(e: Engine) {
       look.set(tmp2.x, level + (tmp2.y - level) * air, tmp2.z);
       /* beside a wall the camera keeps to the open side and sees along it */
       let bias = Math.sin((tau / l.T) * Math.PI * 2) * 0.42;
-      if (l.wall) bias += (l.wall.side * Math.sign(l.left.x) * 0.5 - bias) * hug;
+      if (l.wall) bias += (l.wall.side * Math.sign(l.left.x) * WALL_VIEW.out - bias) * hug;
       tmp.copy(l.F).negate().addScaledVector(l.left, bias);
       azimuth = lerpAngle(azimuth, Math.atan2(tmp.x, tmp.z), air);
       elevation += (rad(1.5) - elevation) * air;
       distance += ((narrow ? 12.5 : 8.8) - distance) * air;
+      if (l.wall) distance += WALL_VIEW.back * hug * air;
       look.addScaledVector(l.F, 2.2 * air * dir);
-      if (l.wall) look.x += l.wall.side * 1.1 * hug * air;
+      if (l.wall) look.x += l.wall.side * WALL_VIEW.aside * hug * air;
+      const water = overInlet(l, tau, center, fov + 12, look);
+      wide = water.w;
+      distance += Math.max(0, water.back - distance) * wide;
     }
     if (s.snap) focus.copy(look);
     else focus.lerp(look, 1 - Math.exp(-dt * (9 + (3 + 16 * hug) * Math.min(1, air * 4))));
     /* in a deep dive or a high throw he stays inside the frame */
     if (at === null && air > 0) {
-      const room = distance * 0.3;
+      /* stepped back over water, he may be far below what it looks at */
+      const room = distance * (0.3 + 0.2 * wide);
       focus.y += (clamp(focus.y, center.y - room, center.y + room) - focus.y) * air;
     }
     /* a tilted phone peeks round him while he is at rest; flights have their own camera */

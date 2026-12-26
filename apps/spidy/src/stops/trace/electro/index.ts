@@ -18,7 +18,8 @@ import {CUE, makeAct} from './act';
 import {makeElectro} from '@/engine/villains/spark';
 
 /* on the ledger's own board: he stands on its top edge, beside the right cable */
-const SIZE = NARROW ? 1.02 : 1.2,
+/* the phone's board is smaller: he is made up for it, as far as the menu above lets him */
+const SIZE = NARROW ? 1.32 : 1.2,
   TOP = 2.5,
   AT = V(NARROW ? 1.18 : 1.1, TOP, -0.14),
   CABLE = 2;

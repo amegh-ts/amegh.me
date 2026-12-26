@@ -33,14 +33,14 @@ const DAWN = {
   dark: [0.84, 0.94, 1.2] as C,
 };
 const DUSK = {
-  hor: [1, 0.4, 0.1] as C,
-  mid: [0.64, 0.22, 0.46] as C,
-  top: [0.17, 0.09, 0.36] as C,
-  cloud: [1, 0.42, 0.3] as C,
-  edge: [1, 0.66, 0.3] as C,
-  fog: [0.56, 0.25, 0.36] as C,
-  lit: [1.3, 0.8, 0.66] as C,
-  dark: [0.82, 0.68, 1.06] as C,
+  hor: [1, 0.5, 0.18] as C,
+  mid: [0.68, 0.42, 0.56] as C,
+  top: [0.11, 0.15, 0.44] as C,
+  cloud: [1, 0.52, 0.34] as C,
+  edge: [1, 0.7, 0.36] as C,
+  fog: [0.48, 0.37, 0.52] as C,
+  lit: [1.18, 0.9, 0.7] as C,
+  dark: [0.74, 0.8, 1.12] as C,
 };
 
 export function applyNight(
@@ -53,7 +53,8 @@ export function applyNight(
     clear = 1 - U.uCover.value * 0.7,
     /* lamps the season has already lit leave less to lose */
     own = 1 - stopNight,
-    g = golden * own * clear,
+    /* the morning's low sun is a cool one: only a little of the warmth */
+    g = golden * own * clear * (morning > 0.5 ? 0.35 : 1),
     /* the colours of dawn and dusk show through broken cloud too */
     t = twilight * (1 - 0.6 * stopNight) * Math.max(0.35, clear);
   /* the low sun: warm walls on the side that faces it */
@@ -63,11 +64,11 @@ export function applyNight(
     tint(U.uHor.value, am ? [1, 0.8, 0.6] : [1, 0.58, 0.2], 0.7 * g, 0.35);
     tint(U.uMid.value, am ? [0.6, 0.72, 0.92] : [0.62, 0.56, 0.74], 0.35 * g, 0.5);
     tint(U.uGlow.value, am ? [1, 0.82, 0.5] : [1, 0.6, 0.18], 0.85 * g, 0.4);
-    tint(U.uFog.value, am ? [0.9, 0.82, 0.78] : [0.96, 0.62, 0.34], 0.55 * g, 0.5);
+    tint(U.uFog.value, am ? [0.9, 0.82, 0.78] : [0.88, 0.66, 0.52], 0.45 * g, 0.5);
     tint(U.uCloud.value, am ? [1, 0.9, 0.76] : [1, 0.74, 0.44], 0.55 * g, 0.5);
-    times(U.uLit.value, am ? [1.14, 0.98, 0.8] : [1.22, 0.9, 0.6], g);
+    times(U.uLit.value, am ? [1.14, 0.98, 0.8] : [1.12, 0.95, 0.76], g);
     times(U.uDark.value, [0.76, 0.76, 1.04], g);
-    times(U.uStreet.value, am ? [1.04, 0.95, 0.86] : [1.14, 0.84, 0.6], g);
+    times(U.uStreet.value, am ? [1.04, 0.95, 0.86] : [1.07, 0.91, 0.76], g);
     tint(key.color as THREE.Color, am ? [1, 0.82, 0.6] : [1, 0.62, 0.3], 0.75 * g, 0.5);
     U.uLow.value = Math.max(SEASON.look?.low ?? 0, g);
     U.uShade.value = Math.max(U.uShade.value, 1.5 * g);
@@ -121,8 +122,8 @@ export function applyNight(
     times(U.uStreet.value, c.lit, 0.7 * k * own);
     U.uShine.value = Math.max(U.uShine.value, (am ? 0.35 : 0.85) * k * clear * own);
     if (am) {
-      U.uMist.value = Math.max(U.uMist.value, (SEASON.look?.mist ?? 0) + 0.55 * t);
-      fog.density = U.uFogD.value = fog.density * (1 + 0.45 * t);
+      U.uMist.value = Math.max(U.uMist.value, (SEASON.look?.mist ?? 0) + 0.3 * t);
+      fog.density = U.uFogD.value = fog.density * (1 + 0.12 * t);
     } else U.uMist.value = SEASON.look?.mist ?? 0;
   } else U.uMist.value = SEASON.look?.mist ?? 0;
   /* one body in the sky: the sun fades out, then the moon comes, and the water's glitter goes over to it */

@@ -9,8 +9,8 @@ test('a clear day has dust, more of it in a low sun', () => {
   expect(at({golden: 1}).motes).toBeGreaterThan(at({}).motes);
 });
 
-test('fireflies come out on a dry night, and the dust is gone', () => {
-  expect(at({darkness: 1})).toMatchObject({motes: 0, fireflies: 1});
+test('a dry night has no dust and no fireflies', () => {
+  expect(at({darkness: 1})).toMatchObject({motes: 0, fireflies: 0});
   expect(at({darkness: 1, rain: 0.2}).fireflies).toBe(0);
 });
 

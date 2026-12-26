@@ -246,20 +246,16 @@ export const newyear: Dress = (stage, about) => {
   stage.lights(tankRim(stage, -0.7, 1.64), many, 0.16, 0.22);
   stage.lights(homeWall(stage), many, 0.42, 0.3);
   const at = (stop: number, x: number, y: number, z: number) => v(x, y, z).applyMatrix4(stage.stopFrame(stop));
-  for (const [stop, x, z] of [
-    [UNITIDE, -11, -3.4],
-    [UNITIDE, 5.4, -5],
-    [TRAVALET, -2.45, -2.25],
-    [TRAVALET, 2.45, -2.25],
+  /* the jetty's pole stands where December's star does: apart from the signpost */
+  const [px, high] = NARROW ? [-1.55, 3.2] : [2.45, 2.2];
+  for (const [stop, x, z, top] of [
+    [UNITIDE, -11, -3.4, 6],
+    [UNITIDE, 5.4, -5, 6],
+    [TRAVALET, px, -2.25, high],
   ])
-    stage.add(stop, rod(at(stop, x, 0, z), at(stop, x, stop === UNITIDE ? 6 : 4.3, z), 0.075, 0xb08a4a));
+    stage.add(stop, rod(at(stop, x, 0, z), at(stop, x, top, z), 0.075, 0xb08a4a));
   stage.lights([at(UNITIDE, -11, 5.9, -3.4), at(UNITIDE, -2.6, 5.9, -4.2), at(UNITIDE, 5.4, 5.9, -5)], many, 0.5, 0.36);
-  stage.lights(
-    [at(TRAVALET, -2.45, 4.25, -2.25), at(TRAVALET, 0, 4.2, -2.25), at(TRAVALET, 2.45, 4.25, -2.25)],
-    many,
-    0.3,
-    0.3,
-  );
+  stage.lights([at(TRAVALET, px, high - 0.05, -2.25), at(TRAVALET, NARROW ? -2.6 : 2.45, 0.8, 1.6)], many, 0.3, 0.3);
   yearSign(stage);
   headline(stage, claim(stage), ['HAPPY', 'NEW YEAR'], {bg: '#1b1440', fg: '#ffd76a', trim: '#ff6a9c'}, false);
   if (!stage.calm) fireworks(stage);

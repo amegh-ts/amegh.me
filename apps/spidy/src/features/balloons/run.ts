@@ -248,7 +248,7 @@ export function run(parts: Parts, {store, stops, still, watchHero, watchDeeds}: 
   const unwatch = watchHero(sight => {
     const card = store.get().shown,
       at = !covered() && !document.hidden && card !== null && sight.at === card ? card : null;
-    const line = director.step(now(), at);
+    const line = director.step(now(), at, sight.scripted);
     /* he flips: nothing hangs in his way, and nothing new goes up until he has landed */
     if (sight.flipping) dismiss();
     else if (line?.id !== shown?.id) {
