@@ -4,7 +4,8 @@ import { person } from "../data/person";
 import { pages } from "../data/pages";
 import type { Crumb, Page } from "../types";
 
-export const OG_IMAGE = `${SITE}/og-image.png`;
+// Change ?v= whenever og-image.png changes, so LinkedIn, WhatsApp and caches fetch the new one.
+export const OG_IMAGE = `${SITE}/og-image.png?v=2`;
 
 export const url = (route: string) => (route === "/" ? `${SITE}/` : SITE + route);
 
