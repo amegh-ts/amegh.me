@@ -40,7 +40,7 @@ describe('festivals', () => {
     expect(on('2030-08-15')).toEqual(['independence']);
   });
 
-  it('can be asked for in the address', () => {
+  it('can be forced by hand', () => {
     const today = {date: '2026-12-25', hour: 12};
     expect(festivalsOn(today, 'onam')).toEqual(['onam']);
     expect(festivalsOn(today, 'none')).toEqual([]);

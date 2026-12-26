@@ -12,7 +12,7 @@ import {onPage} from './page';
 const HELD = 350;
 
 export function listen(e: Engine) {
-  const {trip: s, view, camera, places, points, scenes, webs, pokes, toScreen, settled, signal} = e,
+  const {trip: s, motion, view, camera, places, points, scenes, webs, pokes, toScreen, settled, scripted, signal} = e,
     quiet = {passive: true, signal};
   const on = <K extends keyof WindowEventMap>(names: K[], f: (event: WindowEventMap[K]) => void) =>
     names.forEach(n => addEventListener(n, f, quiet));
@@ -36,7 +36,7 @@ export function listen(e: Engine) {
   const ray = new THREE.Raycaster(),
     pointer = new THREE.Vector2();
   /* where the last press began: a finger that travelled or lingered was not tapping a thing */
-  let down = {x: 0, y: 0, t: 0, finger: false, swiped: false};
+  let down = {x: 0, y: 0, t: 0, finger: false, swiped: false, scripted: false};
   const tapped = (event: MouseEvent) =>
     !down.finger ||
     (!down.swiped &&
@@ -45,6 +45,8 @@ export function listen(e: Engine) {
 
   function tap(event: MouseEvent, split: boolean) {
     if (!settled() || !onPage(event)) return;
+    /* while a scene plays his body is its own. A press begun in it is dropped, never kept for later */
+    const busy = scripted() || down.scripted;
     const found = pick(event);
     /* the stop's own things are picked, and let go by a tap beside them; a swipe is neither */
     if (tapped(event)) scenes[s.at!].press?.(found);
@@ -55,13 +57,18 @@ export function listen(e: Engine) {
     const thing = overHero(event, 0.6) || !tapped(event) ? null : pokes.find(event.clientX, event.clientY, down.finger);
     if (thing) {
       /* clinging he keeps his grip, and with his hands full the thing answers by itself */
-      if (thing.web && place.stance !== 'cling' && !webs.busy()) {
+      if (thing.web && place.stance !== 'cling' && !webs.busy() && !busy) {
         thing.wait();
         shoot(event, false, {at: thing.at, hit: thing.go});
       } else thing.go();
       return;
     }
     if (reduced) return;
+    /* the click is felt, and no more: his spider-sense tingles */
+    if (busy) {
+      motion.senseFor = 1.1;
+      return;
+    }
     if (overHero(event) && !hanging) {
       if (!webs.busy()) {
         s.trick = 0.001;
@@ -127,6 +134,7 @@ export function listen(e: Engine) {
         t: event.timeStamp,
         finger: event.pointerType === 'touch',
         swiped: false,
+        scripted: scripted(),
       };
     if (!event.isPrimary || event.button || !onPage(event)) return;
     press = {x: event.clientX, y: event.clientY, t: event.timeStamp};

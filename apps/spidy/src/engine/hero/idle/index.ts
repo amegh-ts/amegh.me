@@ -1,4 +1,4 @@
-/* while somebody reads, he keeps himself busy: every stop has its own few acts and they take turns */
+/* while somebody reads, he waits like a person: something now and then, plain idle in between. `pace.ts` says what */
 import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import type {Engine} from '@/engine/core/engine';
@@ -9,11 +9,8 @@ import {mix} from '../poseBlend';
 import type {Pose} from '../poses';
 import type {Act} from './act';
 import {ACTS, type ActName} from './acts';
+import {makePace} from './pace';
 import {makeProps} from './props';
-
-/** seconds after his arrival before the first one, and between two */
-const FIRST = 6,
-  PAUSE = 5.5;
 
 export type Idle = ReturnType<typeof makeIdle>;
 
@@ -21,7 +18,7 @@ export function makeIdle(e: Engine) {
   const {trip: s, motion: m, places, scenes, webs} = e,
     props = makeProps(e),
     tracks = new Map<Act, ReturnType<typeof track>>(),
-    turns = places.map(() => 0),
+    paces = places.map((p, i) => makePace(p.acts ?? [], p.stance, 101 + i * 37)),
     grips = {L: V(), R: V()},
     off = V(),
     last = V(),
@@ -32,12 +29,13 @@ export function makeIdle(e: Engine) {
   let act: Act | null = null,
     called: ActName | null = null,
     t = 0,
-    wait = FIRST,
+    arrived = false,
     here: number | null = null;
 
   function begin(name: ActName) {
     act = ACTS[name];
     called = name;
+    if (s.at !== null) paces[s.at].start(name);
     m.stow = false;
     t = 0;
     last.copy(m.center);
@@ -52,9 +50,12 @@ export function makeIdle(e: Engine) {
       act = null;
       s.act = 0;
       m.stow = false;
-      wait = FIRST;
+      arrived = false;
       return;
     }
+    const pace = paces[s.at];
+    if (!arrived) pace.arrive();
+    arrived = true;
     const free = s.goal === s.at && s.trick === 0 && s.charge === 0 && !webs.busy(),
       performer = scenes[s.at].performer,
       acts = places[s.at].acts;
@@ -65,17 +66,17 @@ export function makeIdle(e: Engine) {
           ? Math.min(1, s.act + s.dt / (act.fade ?? 0.75))
           : Math.max(0, s.act - s.dt / (free ? (act.fade ?? 0.8) : 0.25));
       if (s.act === 0) {
+        pace.end(t < act.length);
         act = null;
-        wait = PAUSE;
       }
       return;
     }
-    wait = free ? wait - s.dt : Math.max(wait, 3);
-    m.stow = wait <= 0 && !!acts?.length;
-    if (wait > 0 || !acts?.length || (performer && !performer.ready())) return;
+    pace.tick(s.dt, free);
+    m.stow = pace.due && !!acts?.length;
+    if (!m.stow || (performer && !performer.ready())) return;
     /* first the bangle goes back on his wrist */
     if (!e.threads.stowed) return;
-    begin(acts[turns[s.at]++ % acts.length]);
+    begin(pace.next());
   }
 
   /** nobody stands quite still: weight goes from leg to leg, chest and head answer, hands follow late */
@@ -148,7 +149,7 @@ export function makeIdle(e: Engine) {
     if (act.face !== undefined) m.yaw = lerpAngle(m.yaw, rad(places[i].azimuth + act.face), w);
     m.yaw += rad(act.turn?.(at) ?? 0);
     m.taut *= 1 - w;
-    if (!act.air && act.stance !== 'cling') hold(p, w);
+    if (!act.air && !act.still && act.stance !== 'cling') hold(p, w);
     const sign = act.sign?.(at);
     m.held.L.sign = (sign?.L ?? 0) * w;
     m.held.R.sign = (sign?.R ?? 0) * w;
@@ -165,6 +166,10 @@ export function makeIdle(e: Engine) {
     /** how far a foot belongs to the act instead of the floor */
     air(k: 'L' | 'R') {
       return (act?.air?.(Math.min(t, act.length))[k] ?? 0) * s.act;
+    },
+    /** how far what he is doing holds him to the floor */
+    get still() {
+      return act?.still ? s.act : 0;
     },
     get mood() {
       return (act?.mood ?? 0) * s.act;

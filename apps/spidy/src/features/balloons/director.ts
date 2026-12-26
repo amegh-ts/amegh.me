@@ -75,8 +75,9 @@ export function makeDirector(setting: Setting) {
   return {
     said: () => [...said],
     spoke: () => spoke,
-    /** every frame. `at` is the stop he rests at with its card up and nothing in the way, else null */
-    step(now: number, at: number | null): Line | null {
+    /** every frame. `at` is the stop he rests at with its card up and nothing in the way, else null. `playing`: a scene
+        is playing there by itself, and a balloon would lie over it */
+    step(now: number, at: number | null, playing = false): Line | null {
       if (at === null) {
         hush(now);
         if (stop !== null) previous = stop;
@@ -91,6 +92,11 @@ export function makeDirector(setting: Setting) {
         arrived = input = now;
         greeted = wondered = false;
         wish = null;
+      }
+      /* silent until it is over; what he had to say on arriving waits for that */
+      if (playing) {
+        hush(now);
+        return null;
       }
       if (current && now >= current.until) hush(now);
       if (current) return current;

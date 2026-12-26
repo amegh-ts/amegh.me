@@ -1,7 +1,7 @@
 import {useEffect} from 'react';
 import {devPort, warp} from '@/engine/core/devPort';
 import {watchHero} from '@/engine/core/watch';
-import {noteFlight} from './actions';
+import {noteFlight, playPending} from './actions';
 import {Drawing} from './Drawing';
 import {Panel} from './Panel';
 import {panel, usePanel} from './state';
@@ -15,6 +15,7 @@ export function DevTools() {
     warp.speed = open ? (paused ? 0 : speed) : 1;
   }, [open, paused, speed]);
   useEffect(() => watchHero(noteFlight), []);
+  useEffect(playPending, []);
   useEffect(() => {
     const info = devPort()?.renderer.info;
     if (!open && info) info.autoReset = true;
@@ -28,7 +29,7 @@ export function DevTools() {
         aria-label="Developer tools"
         aria-expanded={open}
         title="Developer tools (`)"
-        onClick={() => (open ? panel.close() : panel.set({open: true}))}
+        onClick={() => (open ? panel.close() : panel.open())}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14" />

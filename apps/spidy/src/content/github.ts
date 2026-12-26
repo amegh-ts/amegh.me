@@ -82,7 +82,7 @@ export function newsOf(deeds: readonly Deed[], now: number): Item[] {
     .map(({repo, verb, at}) => ({repo, verb, when: ago(now - at)}));
 }
 
-/** ?github=demo: made-up repositories, to look at without asking anybody */
+/** `demo` in the developer panel: made-up repositories, to look at without asking anybody */
 export function sample(now: number) {
   const event = (type: string, repo: string, hours: number, payload = {}) => ({
     type,

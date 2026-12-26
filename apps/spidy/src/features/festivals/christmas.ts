@@ -72,11 +72,11 @@ function tower(stage: Stage) {
         return at(Math.sin(a) * r, y, Math.cos(a) * r);
       });
   stage.lights(ring(-0.2, 1.62), LIGHTS, 0.1, 0.22);
-  /* on a cane leaning out from the rim, high enough to stay in the picture */
-  const a = NARROW ? -0.4 : -0.72,
-    p = at(Math.sin(a) * 2.05, 0.75, Math.cos(a) * 2.05);
+  /* on a cane out from the side of the rim: in front it stood over the tank and its ladder */
+  const a = NARROW ? -0.6 : -1.65,
+    p = at(Math.sin(a) * 2, 0.6, Math.cos(a) * 2);
   stage.add(COVER, rod(at(Math.sin(a) * 1.45, -0.12, Math.cos(a) * 1.45), p, 0.03, WOOD));
-  stage.star(p, NARROW ? 0.34 : 0.55, GOLD);
+  stage.star(p, NARROW ? 0.26 : 0.38, GOLD);
 }
 
 /** the first thing anybody sees: lines of lights over the street ahead, each with a star in the middle */
@@ -86,16 +86,11 @@ function overTheStreet(stage: Stage) {
     stage.lights([a, middle, b], LIGHTS, 0.8, 0.75);
     stage.star(middle.clone(), 1.1, [RED, CREAM, GOLD][i]);
   });
-  /* two big ones high on the walls, where the first camera looks up the avenue */
-  const wall = makeWalls(stage);
-  for (const [y, z, size, color] of [
-    [33, -30, 1.4, GOLD],
-    [36, -58, 1.45, RED],
-  ]) {
-    const side = wall(1, y, z) ? 1 : -1,
-      at = v(side * (AVE - 1.8), y, z);
-    if (wall(side, y, z)) onABracket(stage, side, at, size, color);
-  }
+  /* a big one high on a wall, where the first camera looks up the avenue */
+  const wall = makeWalls(stage),
+    [y, z] = [36, -58],
+    side = wall(1, y, z) ? 1 : -1;
+  if (wall(side, y, z)) onABracket(stage, side, v(side * (AVE - 1.8), y, z), 1.45, RED);
 }
 
 /** the steel beam at Oppam */
@@ -117,19 +112,21 @@ function beam(stage: Stage) {
 function ledger(stage: Stage) {
   const frame = stage.stopFrame(TRACE),
     at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(frame);
-  stage.lights([at(-5.9, -0.35, -4.2), at(-3.9, -0.35, -4.2), at(-1.9, -0.35, -4.2)], LIGHTS, 0.3, 0.34);
-  stage.star(at(-4.2, -0.4, -4.2), 0.62, GOLD);
+  /* from corner to corner of the board's foot (stops/trace/ledger.ts), so the wire is tied to something */
+  const {x, y, half} = NARROW ? {x: -1.75, y: -0.45, half: 1.35} : {x: -3.9, y: -0.6, half: 1.8};
+  stage.lights([at(x - half, y, -4.2), at(x, y, -4.2), at(x + half, y, -4.2)], LIGHTS, 0.3, 0.34);
+  stage.star(at(x - 0.3, y, -4.2), NARROW ? 0.4 : 0.5, GOLD);
 }
 
-/** two bamboo poles at the back of the jetty with a line between them */
+/** one bamboo pole at the back corner of the jetty, clear of the water */
 function jetty(stage: Stage) {
   const frame = stage.stopFrame(TRAVALET),
     at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(frame);
-  for (const x of [-2.45, 2.45]) stage.add(TRAVALET, rod(v(x, 0, -2.25), v(x, 4.3, -2.25), 0.07, 0xb08a4a), frame);
-  const line = [at(-2.45, 4.25, -2.25), at(0, 4.05, -2.25), at(2.45, 4.25, -2.25)];
-  stage.lights(line, LIGHTS, 0.42, 0.3);
-  stage.star(at(-1.75, 3.95, -2.2), 0.55, RED);
-  stage.star(at(1.7, 3.95, -2.2), 0.45, CREAM);
+  /* a wide screen: on the far right pile, apart from the signpost and under the ship. A phone sees only the left */
+  const [x, high, side, size] = NARROW ? [-1.55, 3.2, 0.3, 0.34] : [2.45, 2.2, 0.42, 0.42];
+  stage.add(TRAVALET, rod(v(x, 0, -2.25), v(x, high, -2.25), 0.07, 0xb08a4a), frame);
+  stage.add(TRAVALET, rod(v(x, high - 0.05, -2.25), v(x + side, high - 0.05, -2.25), 0.04, 0xb08a4a), frame);
+  stage.star(at(x + side, high - 0.1, -2.25), size, RED);
   stage.lights([at(-2.45, 0.78, -2.25), at(-2.6, 0.78, 1.6)], LIGHTS, 0.3, 0.3);
   stage.lights([at(2.45, 0.78, -2.25), at(2.45, 0.78, 1.6)], LIGHTS, 0.3, 0.3);
 }
@@ -187,9 +184,10 @@ function ledge(stage: Stage) {
     0.45,
   );
   /* a bamboo pole with a star, behind him */
-  stage.add(EXPERIENCE, rod(v(2.7, -0.5, -2.2), v(2.7, 4.2, -2.2), 0.07, 0xb08a4a), frame);
-  stage.add(EXPERIENCE, rod(v(2.7, 4.1, -2.2), v(1.7, 4.1, -2.2), 0.045, 0xb08a4a), frame);
-  stage.star(at(1.75, 4.1, -2.2), 0.6, GOLD);
+  /* near enough that the pole is in the picture with the star */
+  stage.add(EXPERIENCE, rod(v(2.25, -0.5, -2.2), v(2.25, 4.2, -2.2), 0.07, 0xb08a4a), frame);
+  stage.add(EXPERIENCE, rod(v(2.25, 4.1, -2.2), v(1.45, 4.1, -2.2), 0.045, 0xb08a4a), frame);
+  stage.star(at(1.5, 4.1, -2.2), 0.55, GOLD);
 }
 
 /** home: stars under the eave, lights round the roof */
@@ -207,7 +205,7 @@ function home(stage: Stage) {
   stage.lights([at(-1.06, 5.58, 0.06), at(1.06, 5.58, 0.06)], LIGHTS, 0.05, 0.27);
   /* one star for the house, by the window: clear of where he speaks from */
   /* an upright phone sees less of the eaves */
-  stage.star(at(NARROW ? 0.05 : -1.9, 3.5, 2.3), NARROW ? 0.45 : 0.62, RED);
+  stage.star(at(NARROW ? 0.05 : -1.45, 3.5, 2.3), NARROW ? 0.45 : 0.62, RED);
   /* the parapet on the street side */
   const r = roofOf(stage, CONTACT),
     x = r.street - r.side * 0.45;

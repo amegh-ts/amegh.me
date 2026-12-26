@@ -1,6 +1,6 @@
 import {word} from './forced';
 /* what the visitor chose in Options. Read before anything loads, so this file imports nothing */
-export type Graphics = 'auto' | 'low' | 'high';
+export type Graphics = 'auto' | 'low' | 'high' | 'cine';
 export type Choice = 'plain' | 'calm' | 'tilt' | 'quality';
 
 const key = (name: Choice) => `spidy-${name}`;
@@ -20,16 +20,13 @@ export function save(name: Choice, value: string) {
     return false;
   }
 }
-const asked = (name: Choice) => word(name);
+/* where storage refuses a choice, it still has to outlive the reload its switch makes: the tab's name carries it */
+const CARRIED = 'spidy-plain=';
 
-/** the city is left out altogether. ?plain=1 and ?plain=0 set it too */
+/** the city is left out altogether */
 export function wantsPlain() {
-  const url = asked('plain');
-  if (url === '1' || url === '0') {
-    save('plain', url);
-    return url === '1';
-  }
-  return stored('plain') === '1';
+  const carried = window.name.startsWith(CARRIED) ? window.name.slice(CARRIED.length) : null;
+  return (carried ?? stored('plain')) === '1';
 }
 
 export const systemCalm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -39,22 +36,19 @@ export function wantsCalm() {
   return own === '1' || (own !== '0' && systemCalm());
 }
 
-/** ?quality=low|high|auto wins for this page, to check each one */
+/** the developer panel's level wins while it is set. Cine is chosen in Options only */
 export function graphics(): Graphics {
-  const value = asked('quality') ?? stored('quality');
-  return value === 'low' || value === 'high' ? value : 'auto';
+  const forced = word('quality'),
+    value = forced ?? stored('quality');
+  return value === 'low' || value === 'high' || (value === 'cine' && forced === null) ? value : 'auto';
 }
 
 export const wantsTilt = () => stored('tilt') === '1';
 
 /** switches that only take effect from the start: keeps the choice and loads the same stop again */
 export function reloadWith(name: 'plain' | 'calm', on: boolean) {
-  const kept = save(name, on ? '1' : '0'),
-    url = new URL(location.href);
-  if (name === 'plain') {
-    if (kept) url.searchParams.delete('plain');
-    else url.searchParams.set('plain', on ? '1' : '0');
-  }
-  history.replaceState(history.state, '', url);
+  const value = on ? '1' : '0',
+    kept = save(name, value);
+  if (name === 'plain') window.name = kept ? '' : CARRIED + value;
   location.reload();
 }

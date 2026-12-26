@@ -50,7 +50,7 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 
 ## Seasons
 
-A season's light, sky, leaves and walls are numbers in `src/engine/sky/looks.ts`, laid on by `engine/sky/season.ts` from the first picture. `src/features/seasons/` only puts things out, and they fade in when they arrive. The order each frame is: `setLight` (the stop's own day), season, live weather, then the clock (`night.ts`). `darkness()` from `engine/sky/day.ts` (0 day, 1 night) is what anything that lights a lamp should read. Green parts of a material turn with the season when it is wrapped in `foliage()`. Things on roofs and pavements are placed from the stop cameras, so they are seen; they are instanced, one drawing call for each kind. Look at a change with `?season=`, at several hours and weathers, before and after.
+A season's light, sky, leaves and walls are numbers in `src/engine/sky/looks.ts`, laid on by `engine/sky/season.ts` from the first picture. `src/features/seasons/` only puts things out, and they fade in when they arrive. The order each frame is: `setLight` (the stop's colour mood of daytime), season, live weather, then the clock (`night.ts`). Only the clock says where the sun stands and how late it is, and the sky holds the sun or the moon, never both. `darkness()` from `engine/sky/day.ts` (0 day, 1 night) is what anything that lights a lamp should read. Green parts of a material turn with the season when it is wrapped in `foliage()`. Things on roofs and pavements are placed from the stop cameras, so they are seen; they are instanced, one drawing call for each kind. Look at a change in each season from the developer panel, at several hours and weathers, before and after.
 
 ## Rules the linter checks
 
@@ -80,8 +80,8 @@ A scene returns only the parts it needs: `update`, `performer` (he does somethin
 - Festival dates are written by hand. Once a year, update them from the Kerala government holiday list.
 - A window over the page is a field in `src/app/store.ts`. Add it to the city's rest check in `engine/core/city.ts` and to `behind()` in `features/balloons/run.ts`.
 - Weather comes from Open-Meteo through `src/content/weather.ts`, for the city, the news screens and the résumé. Without an answer, or with the visitor's switch off, they show none.
-- The city's live look: `src/features/weather/mood.ts` turns a reading into plain numbers, `src/engine/sky/weather.ts` lays them over each stop's light. Add `?weather=rain` (clear, cloud, overcast, mist, drizzle, heavy, storm) and `&hour=21` to the address to see any of them.
-- Open the page with `#test` to get `window.__test`: jump to a stop or into a flight and step frame by frame.
+- The city's live look: `src/features/weather/mood.ts` turns a reading into plain numbers, `src/engine/sky/weather.ts` lays them over each stop's light. Pick a weather and an hour in the developer panel to see any of them.
+- In `pnpm dev`, open the page with `#test` to get `window.__test`: jump to a stop or into a flight and step frame by frame.
 
 ## Before you push
 
@@ -93,10 +93,22 @@ Bump `version` in `package.json`; CI asks for it on the way to `main`.
 
 ## Developer panel
 
-In `pnpm dev` there is a round `</>` button tagged DEV, dressed like the camera and Options buttons: bottom right on a wide window, under the camera button on a phone held upright, above the Options button on a phone on its side. The backquote key opens and closes it, Escape closes it, and `?dev=0` leaves it out for clean screenshots.
+In `pnpm dev` there is a round `</>` button tagged DEV, dressed like the camera and Options buttons: bottom right on a wide window, under the camera button on a phone held upright, above the Options button on a phone on its side. The backquote key opens and closes it, Escape closes it.
 
-It offers: jumping between stops and replaying the last flight; opening the issues, credits, photo desk, cover maker, Options, the plain version and the other pages; forcing weather, hour, festival, GitHub headlines, graphics and less motion; pausing, single-stepping and slowing the city clock; a live read-out; making him talk, flip, shoot a web or set off a prop; debug overlays; an event log; and copying an address for the present state.
+At the top, always in sight, a status strip: stop, hour, weather, season, festival, graphics level and frame time. A forced value is red; pressing it releases that one. **Reset all** releases everything, the clock and the overlays too.
 
-Closing the panel puts the clock and the overlays back. Collapse it to keep them.
+Under it, five tabs (keys 1 to 5 while the panel has focus, arrows on the tab bar):
+
+- **Go**: stops, replaying the last flight, case studies, windows and pages, the plain version.
+- **World**: preset scenes, hour, weather, season, festival, GitHub headlines, and the animation clock (pause, step, speed).
+- **Graphics**: Auto, Low, High, Cine, or one level 0 to 4 held; less motion; debug overlays.
+- **Actions**: web shots, flip, lines, props, and the villain scenes (each plays once per load, so these load the page again).
+- **Inspect**: copy a plain link to the stop, read-out, console errors, events, forget saved preferences.
+
+The filter box searches every tab. **Compact** leaves only the status strip. On a wide window it can dock on either side; on a phone held upright it is a sheet over the lower half. The tab, compact and the side are kept for the browser tab.
+
+Closing the panel puts the clock and the overlays back. Make it compact to keep them.
+
+Tests set the state through this panel, never through the address: the site reads no switches from it, built or not. Controls carry `data-dev="..."` names for scripts to press.
 
 It lives in `src/features/dev/` and never ships: `main.tsx` imports it only when `import.meta.env.DEV` is true, and the few hooks it needs in the engine (`engine/core/devPort.ts`) are behind the same test.

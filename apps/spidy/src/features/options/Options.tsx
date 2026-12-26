@@ -11,11 +11,13 @@ const LEVELS: [Graphics, string][] = [
   ['auto', 'Auto'],
   ['low', 'Low'],
   ['high', 'High'],
+  ['cine', 'Cine'],
 ];
 const GRAPHICS: Record<Graphics, string> = {
   auto: 'Picks what this device can run smoothly.',
   low: 'Softer picture, lighter effects, easier on the battery.',
   high: 'Full detail, even if it stutters.',
+  cine: 'High, with depth shading and a soft focus. For strong machines.',
 };
 
 interface RowProps {

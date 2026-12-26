@@ -5,6 +5,7 @@ import {foliage, inkMat} from '@/engine/lib/materials';
 import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {SEASON} from '@/engine/sky/season';
+import {WATER} from '@/engine/sky/water';
 import {afloat} from '@/engine/sky/waves';
 import {wind, windIn} from '@/engine/sky/wind';
 import {hauled, moored} from './boats';
@@ -15,7 +16,7 @@ import {palm} from './palm';
 import {surf} from './surf';
 
 /* where they lie in the stop's own frame, -z is out to sea */
-const HEADLAND: Shape & {x: number; z: number} = {x: -17, z: -86, long: 44, deep: 27, high: 7.5, seed: 4, sand: 0.24},
+const HEADLAND: Shape & {x: number; z: number} = {x: -30, z: -86, long: 31, deep: 27, high: 7.5, seed: 4, sand: 0.24},
   HILLS: (Shape & {x: number; z: number})[] = [
     {x: 46, z: -205, long: 90, deep: 34, high: 24, seed: 9, sand: 0.04},
     {x: -95, z: -230, long: 80, deep: 34, high: 30, seed: 13, sand: 0.04},
@@ -29,6 +30,9 @@ const HEADLAND: Shape & {x: number; z: number} = {x: -17, z: -86, long: 44, deep
     seed: 21,
     sand: 0.5,
   };
+
+/* the city's lighthouse stands on the headland: the same point in the headland's own frame */
+const BEACON = {x: 8.7, z: -2.6};
 
 /** `yield` marks where the work can wait for the next quiet moment: all at once it stalls a weak phone for a second */
 export function* coast(group: THREE.Group, height: number): Generator<void, StopScene> {
@@ -64,7 +68,7 @@ export function* coast(group: THREE.Group, height: number): Generator<void, Stop
     const low = y < 2.6,
       k = low ? rnd(0.8, 1.25) : rnd(0.8, 1.7);
     /* the lighthouse has its clearing */
-    if (Math.hypot(x + 4.3, z + 2.6) < 5) continue;
+    if (Math.hypot(x - BEACON.x, z - BEACON.z) < 5) continue;
     if (low && rnd() < 0.5 && beach.length < (NARROW ? 60 : 110))
       beach.push(new THREE.Matrix4().compose(at.set(x, y - 0.1, z), turn, size.setScalar(k)));
     else if (y > 1.7 && wood.length < (NARROW ? 260 : 520))
@@ -121,7 +125,7 @@ export function* coast(group: THREE.Group, height: number): Generator<void, Stop
 
   yield;
   const boat = houseboat(group);
-  boat.scale.setScalar(1.15);
+  boat.scale.setScalar(0.95);
   boat.name = 'houseboat';
   boat.rotation.order = 'YXZ';
   /* and two lie tied up under their sheets, one each side of the jetty */
@@ -133,19 +137,19 @@ export function* coast(group: THREE.Group, height: number): Generator<void, Stop
           [-4.2, -4, 1.9],
         ]
       : [
-          /* far enough back that its bow does not poke up from the foot of the picture */
-          [9.6, -7.5, 1.25],
-          [-6.4, 1.6, 1.8],
+          /* out between the jetty and the ship, clear of the card; the other left of the signpost */
+          [7.4, -11, 1.25],
+          [-5.6, -8, 1.8],
         ],
   );
-  const fly = gulls(group, NARROW ? 5 : 9);
+  const fly = gulls(group, NARROW ? 2 : 4);
   return {
     update({time, calm}) {
       const t = calm ? 0 : time;
       /* a slow round on the bay, always bow first */
       const round = t * 0.045,
-        x = 13 - 8 * Math.sin(round),
-        z = -50 + 5 * Math.cos(round),
+        x = 66 - 8 * Math.sin(round),
+        z = -190 + 5 * Math.cos(round),
         heading = Math.atan2(5 * Math.sin(round), -8 * Math.cos(round)),
         way = windIn(group.rotation.y),
         cos = Math.cos(group.rotation.y),
@@ -161,6 +165,16 @@ export function* coast(group: THREE.Group, height: number): Generator<void, Stop
         /* a wind on the beam heels it a little */
         heel = 0.03 * wind.strength * (way.x * Math.sin(heading) + way.z * Math.cos(heading));
       boat.position.set(x, water.y + sea + 0.35, z);
+      /* its wake trails from the stern */
+      const way2 = heading + group.rotation.y,
+        dx = Math.cos(way2),
+        dz = -Math.sin(way2);
+      WATER.uWake.value.set(
+        group.position.x + x * cos + z * sin - dx * 6,
+        group.position.z - x * sin + z * cos - dz * 6,
+        calm ? 0 : dx,
+        calm ? 0 : dz,
+      );
       boat.rotation.set(water.roll + heel, heading, water.pitch);
       /* the palms give to the wind and spring back */
       for (const p of near) {

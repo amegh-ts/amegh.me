@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {heroData, heroPicture, onFullHero, PICTURES, wantsFullHero} from '@/engine/lib/heroFiles';
 import {inkMat, toon} from '@/engine/lib/materials';
 import {smoothstep} from '@/engine/lib/math';
+import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
 import {U} from '@/engine/sky/uniforms';
 
 /* The hero's body: Quaternius "Superhero Male" (CC0) painted with our own suit and fitted to the skeleton in skeleton.ts.
@@ -113,21 +114,31 @@ function spreadArm(kit: Kit, pos: Int16Array, index: Uint8Array, weight: Uint8Ar
 }
 
 /* After dark he is lit as a film lights a night scene: warm light thrown up off the street on the side we see, and a
-   soft cool edge from the sky. Both go by the clock and are nothing by day */
+   soft cool edge from the sky. A street lamp close by adds a warm edge on its side. All go by the clock and are nothing
+   by day */
 function nightLit<M extends THREE.MeshToonMaterial>(m: M) {
   const before = m.onBeforeCompile.bind(m),
     key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, renderer) => {
     before(s, renderer);
     s.uniforms.uNightFill = U.uDarkness;
+    Object.assign(s.uniforms, {uLamp: U.uLamp, uLampColor: U.uLampColor, uLampR: U.uLampR});
     s.fragmentShader =
       'uniform float uNightFill;\n' +
+      lampGlsl(lampSlots()) +
       s.fragmentShader.replace(
         '#include <opaque_fragment>',
         `if(uNightFill>0.){vec3 eyeward=normalize(vViewPosition);float edge=1.-clamp(abs(dot(normal,eyeward)),0.,1.);
           float under=smoothstep(.7,-.6,normal.y);
           outgoingLight+=(diffuseColor.rgb*vec3(1.,.83,.68)*(.74+.3*under)+vec3(.058,.038,.032))*uNightFill;
-          outgoingLight+=vec3(.34,.48,.8)*smoothstep(.42,.92,edge)*(.55+.45*smoothstep(-.5,.5,normal.x+normal.y))*.46*uNightFill;}
+          outgoingLight+=vec3(.34,.48,.8)*smoothstep(.42,.92,edge)*(.55+.45*smoothstep(-.5,.5,normal.x+normal.y))*.46*uNightFill;
+          float warm=0.,side=0.;
+          for(int i=0;i<LAMPS;i++){vec3 to=(viewMatrix*vec4(uLamp[i].xyz,1.)).xyz+vViewPosition;float d=max(length(to),.001);
+            float near_=uLamp[i].w*(1.-smoothstep(uLampR*.6,uLampR*1.3,d)),facing=dot(normal,to/d);
+            warm=max(warm,near_*smoothstep(0.,.2,facing));side=max(side,near_*smoothstep(.2,.35,facing));}
+          /* and the street's own glow from below: a clear gold edge against the cool one from the sky */
+          outgoingLight+=vec3(1.,.6,.2)*smoothstep(.55,.66,edge)*smoothstep(.3,-.3,normal.y)*.55*uNightFill;
+          outgoingLight+=diffuseColor.rgb*uLampColor*side*.16+uLampColor*warm*smoothstep(.5,.62,edge)*.32;}
         #include <opaque_fragment>`,
       );
   };

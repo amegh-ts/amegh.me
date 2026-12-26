@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {U} from '@/engine/sky/uniforms';
 
-/* One day over the whole trip: red dawn, clear day, crimson sunset, a rainy night, golden sunrise.
-   Every stop has its own light; between two stops the light changes with the flight */
+/* Every stop has its own colour mood of daytime; between two stops it changes with the flight. The time of day, the
+   sun and the moon are not a stop's to say: they come from the clock (`day.ts`, `night.ts`) */
 
 type C = [number, number, number];
 export interface Light {
@@ -14,9 +14,7 @@ export interface Light {
   edge: C;
   fog: C;
   haze: number;
-  /** where the sun stands, its glow, and how strong it is */ sun: C;
-  glow: C;
-  shine: number;
+  /** the warm of the light in the sky and on the water */ glow: C;
   /** walls away from the light and toward it, and the street */ dark: C;
   lit: C;
   street: C;
@@ -26,8 +24,7 @@ export interface Light {
   soft: number;
   key: C;
   hard: number;
-  /** 0 to 1 */ night: number;
-  rain: number;
+  /** 0 to 1: it rains here without a weather reading */ rain: number;
 }
 /** plain daylight; a stop changes what it needs */
 export const DAY: Light = {
@@ -39,9 +36,7 @@ export const DAY: Light = {
   edge: [0.48, 0.72, 0.96],
   fog: [0.52, 0.7, 0.93],
   haze: 0.0046,
-  sun: [0.0, 0.17, -1],
   glow: [1, 0.8, 0.48],
-  shine: 0,
   dark: [1, 1, 1],
   lit: [1, 1, 1],
   street: [1, 1, 1],
@@ -55,7 +50,6 @@ export const DAY: Light = {
   soft: 1.8,
   key: [1, 0.96, 0.87],
   hard: 2.1,
-  night: 0,
   rain: 0,
 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -87,16 +81,14 @@ export function setLight(
   blend(U.uLit.value, a.lit, b.lit, t);
   blend(U.uStreet.value, a.street, b.street, t);
   U.uSea.value.forEach((c, k) => blend(c, a.sea[k], b.sea[k], t));
-  U.uSun.value.set(mix(a.sun[0], b.sun[0], t), mix(a.sun[1], b.sun[1], t), mix(a.sun[2], b.sun[2], t)).normalize();
-  U.uShine.value = mix(a.shine, b.shine, t);
-  U.uNight.value = mix(a.night, b.night, t);
+  /* cleared here, set by the season and the clock */
+  U.uShine.value = U.uNight.value = U.uRimUp.value = U.uMoon.value = 0;
   U.uRain.value = mix(a.rain, b.rain, t);
   U.uFogD.value = fog.density = mix(a.haze, b.haze, t);
   fog.color.copy(U.uFog.value);
   blend(hemi.color, a.above, b.above, t);
   blend(hemi.groundColor, a.below, b.below, t);
   hemi.intensity = mix(a.soft, b.soft, t);
-  U.uRimUp.value = mix(a.night, b.night, t);
   blend(key.color, a.key, b.key, t);
   key.intensity = mix(a.hard, b.hard, t);
 }

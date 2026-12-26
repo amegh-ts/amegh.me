@@ -3,4 +3,6 @@
 import {graphics} from './prefs';
 
 export const smallHero = () =>
-  graphics() !== 'high' && matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 600;
+  !['high', 'cine'].includes(graphics()) &&
+  matchMedia('(pointer:coarse)').matches &&
+  Math.min(screen.width, screen.height) <= 600;

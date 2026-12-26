@@ -18,7 +18,8 @@ import {CUE, makeAct} from './act';
 import {makeElectro} from '@/engine/villains/spark';
 
 /* on the ledger's own board: he stands on its top edge, beside the right cable */
-const SIZE = NARROW ? 1.02 : 1.2,
+/* the phone's board is smaller: he is made up for it, as far as the menu above lets him */
+const SIZE = NARROW ? 1.32 : 1.2,
   TOP = 2.5,
   AT = V(NARROW ? 1.18 : 1.1, TOP, -0.14),
   CABLE = 2;
@@ -64,7 +65,13 @@ export function electro(ledger: Ledger): StopScene {
     steal = makeLightning(board, 0.026, 16),
     arcs = [0, 1, 2, 3].map(() => makeLightning(board, 0.015, 8)),
     arrival = makeBlast(board, {outer: '#ffc21e', inner: '#fff08a', smoke: 0xfff0c0, size: 1.05 * SIZE}),
-    blown = makeBlast(board, {outer: '#ffb400', inner: '#fff08a', smoke: 0x847d8e, size: 0.95 * SIZE}),
+    blown = makeBlast(board, {
+      outer: '#ffb400',
+      inner: '#fff08a',
+      smoke: 0x847d8e,
+      size: 0.95 * SIZE,
+      shards: [0xf7f9ff, 0xffc21e],
+    }),
     smoke = makeTrail(board, 10, 0.07, 0x847d8e),
     web = strand(board, 0xffffff, 18, 0.036),
     knot = new THREE.Group();

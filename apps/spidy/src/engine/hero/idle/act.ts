@@ -18,6 +18,7 @@ export interface Act {
   air?(t: number): Partial<Record<Side, number>>;
   /** the web-shooting hand, 0 to 1 */ sign?(t: number): Partial<Record<Side, number>>;
   /** small motion on top of the keys */ live?(p: Pose, t: number): void;
+  /** hands and feet carry him: no sway and no looking about on top */ still?: boolean;
   /** eyes, -1 narrow to 1 wide */ mood?: number;
   /** what he holds, in which hand, and from when to when */
   prop?: {

@@ -1,5 +1,5 @@
 /* the city dresses up on the festival days of Kozhikode. Only what today needs is fetched and built.
- * `?festival=onam` forces one, `?festival=none` shows an ordinary day */
+ * The developer panel may force one, or `none` for an ordinary day */
 import {query} from '@/app/forced';
 import * as THREE from 'three';
 import {reduced} from '@/app/store';
@@ -43,7 +43,7 @@ export async function festivals(): Promise<(engine: Engine) => CityExtra> {
     const chip = makeChip(
       engine,
       ids.map(id => {
-        /* `?hour=` shows the line of that hour, as it shows the light */
+        /* a forced hour shows the line of that hour, as it shows the light */
         const asked = new URLSearchParams(query()).get('hour');
         return lineFor(id, asked === null || !Number.isFinite(Number(asked)) ? today : {...today, hour: Number(asked)});
       }),

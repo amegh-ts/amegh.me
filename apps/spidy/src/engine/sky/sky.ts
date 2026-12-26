@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mesh} from '@/engine/lib/shapes';
 import {NOISE} from '@/engine/shaders';
+import {MOON} from '@/engine/sky/day';
 import {makeLampGlow} from '@/engine/sky/night';
 import {U} from '@/engine/sky/uniforms';
 
@@ -13,17 +14,18 @@ export function makeSky(scene: THREE.Scene) {
       side: THREE.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 vP;void main(){vP=position;/* the sky stays around the viewer however far the trip goes */gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
-      fragmentShader: `uniform vec3 uFog,uHor,uMid,uTop,uCloud,uInner,uEdge,uGlow,uSun;uniform float uTime,uShine,uNight,uRain,uCover,uSkyClear,uTower,uDust,uDarkness;varying vec3 vP;${NOISE}
+      fragmentShader: `uniform vec3 uFog,uHor,uMid,uTop,uCloud,uInner,uEdge,uGlow,uSun;uniform float uTime,uShine,uMoon,uNight,uRain,uCover,uSkyClear,uTower,uDust,uDarkness;varying vec3 vP;${NOISE}
     void main(){vec3 d=normalize(vP);float y=d.y;
       vec3 c=mix(uHor,uMid,smoothstep(.02,.22,y));c=mix(c,uTop,smoothstep(.22,.65,y));
-      /* stars, then a big moon behind the clouds */
+      /* stars after dark, then a big moon behind the clouds once the sun is gone */
       float dark=smoothstep(.6,1.,uNight);
       if(dark>0.){vec2 g=vec2(atan(d.x,-d.z)*34.,y*42.),id=floor(g),f=fract(g)-.5;float r=h(id);
         float s=step(.86,r)*(1.-smoothstep(.02,.07+.07*fract(r*31.),length(f-(vec2(h(id+3.),h(id+7.))-.5)*.6)));
         c+=s*dark*smoothstep(.1,.35,y)*(.6+.4*sin(uTime*2.+r*90.))*mix(vec3(1.,.82,.82),vec3(.86,.9,1.),uDarkness)*(1.-uRain*.7)*(1.-uCover);
-        vec3 moon=normalize(vec3(-.32,.36,-1.));float m=dot(d,moon);
-        c+=dark*pow(max(m,0.),90.)*mix(vec3(.55,.12,.16),vec3(.14,.18,.3),uDarkness);vec2 k=vec2(dot(d,normalize(cross(moon,vec3(0.,1.,0.)))),d.y-moon.y)*22.;
-        float disc=smoothstep(.99715,.99735,m),pit=smoothstep(.5,.54,n2(k*1.6+3.));c=mix(c,mix(vec3(1.,.93,.86),vec3(.93,.74,.70),pit*.7),disc*dark);}
+      }
+      if(uMoon>0.){vec3 moon=normalize(vec3(${MOON.map(n => n.toFixed(2)).join()}));float m=dot(d,moon);
+        c+=uMoon*pow(max(m,0.),90.)*mix(vec3(.55,.12,.16),vec3(.14,.18,.3),uDarkness);vec2 k=vec2(dot(d,normalize(cross(moon,vec3(0.,1.,0.)))),d.y-moon.y)*22.;
+        float disc=smoothstep(.99715,.99735,m),pit=smoothstep(.5,.54,n2(k*1.6+3.));c=mix(c,mix(vec3(1.,.93,.86),vec3(.93,.74,.70),pit*.7),disc*uMoon);}
       vec2 q=d.xz/(abs(y)+.22)*1.5+vec2(uTime*.02,uTime*.006);
       float cl=n2(q)*.55+n2(q*2.4)*.3+n2(q*5.3)*.15+uRain*.05+uCover*.1-uSkyClear*.17*(1.-uCover);
       float a=smoothstep(.52,.54,cl),b=smoothstep(.63,.65,cl),vis=smoothstep(.0,.1,y);

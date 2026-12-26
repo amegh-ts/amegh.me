@@ -12,7 +12,7 @@ export default {
     position: [21.5, 24, -383],
     stance: 'stand',
     pose: 'haul',
-    acts: ['kalari', 'stretch'],
+    acts: ['kalari', 'stretch', 'phone', 'selfie'],
     turn: -50,
     azimuth: 22,
     elevation: 7,

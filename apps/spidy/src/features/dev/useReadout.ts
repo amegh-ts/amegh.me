@@ -1,23 +1,40 @@
 /* the live numbers. Frames are timed on every paint; the words are only put together a few times a second */
-import {useEffect, useState} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
+import {query, word} from '@/app/forced';
 import {store} from '@/app/store';
 import {festivalsOn, kozhikodeToday} from '@/content/festivals';
+import {seasonShown} from '@/content/seasons';
 import {STOP_IDS} from '@/content/types';
 import {isLive, loadWeather, pretend} from '@/content/weather';
 import {devPort} from '@/engine/core/devPort';
 import {frameStats, speedOf, trim} from './meter';
+import {panel} from './state';
+import {statusItems, type Item} from './strip';
 
-export type Readout = [string, string][];
+export interface Readout {
+  status: Item[];
+  rows: [string, string][];
+}
 const EVERY = 250;
 
-export function useReadout() {
-  const [rows, setRows] = useState<Readout>([]);
+let latest: Readout = {status: [], rows: []};
+const listeners = new Set<() => void>();
+const subscribe = (f: () => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
+export const useReadout = () => useSyncExternalStore(subscribe, () => latest);
+
+/* kept between openings, so the panel does not open on a blank */
+let mood = '...';
+
+/** measures while the panel is open; mounted once, by the panel */
+export function useMeter() {
   useEffect(() => {
     const stamps: number[] = [],
       drawn = {calls: 0, triangles: 0};
     let raf = 0,
       told = 0,
-      mood = '...',
       asked = 0,
       before = {x: 0, y: 0, z: 0, t: 0};
     const tick = (now: number) => {
@@ -41,23 +58,29 @@ export function useReadout() {
         loadWeather().then(w => (mood = w ? w.kind : 'none'));
       }
       const {fps, worst} = frameStats(stamps),
-        out: Readout = [
+        frameMs = fps ? 1000 / fps : 0,
+        port = devPort(),
+        today = kozhikodeToday(),
+        festivals = festivalsOn(today, word('festival')),
+        rows: Readout['rows'] = [
+          ['frame time', frameMs ? `${frameMs.toFixed(1)} ms` : '...'],
           ['fps', String(fps)],
           ['worst frame', `${worst} ms`],
-        ],
-        port = devPort();
+        ];
+      let stop: string = STOP_IDS[store.get().current];
       if (port) {
         const {trip, motion, legs} = port.engine,
           {x, y, z} = motion.center,
           speed = before.t ? speedOf(before, motion.center, now - before.t) : 0;
         before = {x, y, z, t: now};
-        out.push(
+        stop = trip.at === null ? `to ${STOP_IDS[trip.goal]}` : STOP_IDS[trip.at];
+        rows.push(
           ['draw calls', String(drawn.calls)],
           ['triangles', String(drawn.triangles)],
           ['geometries', String(info!.memory.geometries)],
           ['textures', String(info!.memory.textures)],
           ['pixel ratio', `${port.renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`],
-          ['graphics', `${port.quality.mode}, level ${port.quality.level}`],
+          ['graphics', `${port.quality.mode}, level ${port.quality.level}${port.quality.extras ? ' + cine' : ''}`],
           ['stop', trip.at === null ? `in the air to ${STOP_IDS[trip.goal]}` : STOP_IDS[trip.at]],
           [
             'flight leg',
@@ -66,24 +89,45 @@ export function useReadout() {
           ['hero', `${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`],
           ['hero speed', `${speed.toFixed(2)} /s`],
         );
-      } else out.push(['city', 'not running'], ['stop', STOP_IDS[store.get().current]]);
-      const source = !isLive() ? 'switch off' : pretend(location.search) ? 'forced' : 'live';
-      out.push(
+      } else rows.push(['city', 'not running'], ['stop', stop]);
+      const source = !isLive() ? 'switch off' : pretend(query()) ? 'forced' : 'live';
+      rows.push(
         ['viewport', `${innerWidth} x ${innerHeight}`],
         ['weather', `${isLive() ? mood : 'none'} (${source})`],
-        [
-          'festival',
-          festivalsOn(kozhikodeToday(), new URLSearchParams(location.search).get('festival')).join(', ') || 'none',
-        ],
+        ['festival', festivals.join(', ') || 'none'],
       );
-      setRows(out);
+      const {paused, speed, areas, markers, box} = panel.get();
+      latest = {
+        rows,
+        status: statusItems({
+          words: query(),
+          stop,
+          hour: today.hour,
+          weather: isLive() ? mood : 'off',
+          season: seasonShown(today.date, word('season')).main,
+          festivals,
+          graphics: port
+            ? {
+                mode: port.quality.mode,
+                level: port.quality.level,
+                extras: port.quality.extras,
+                held: port.quality.held?.() ?? null,
+              }
+            : null,
+          frameMs,
+          paused,
+          speed,
+          overlays: [areas, markers, box].filter(Boolean).length,
+        }),
+      };
+      listeners.forEach(f => f());
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
+      latest = {status: [], rows: []};
       const info = devPort()?.renderer.info;
       if (info) info.autoReset = true;
     };
   }, []);
-  return rows;
 }

@@ -13,7 +13,7 @@ export default {
     position: [14.6, 26.5, -573],
     stance: 'stand',
     pose: 'ledge',
-    acts: ['phone', 'meditate'],
+    acts: ['phone', 'meditate', 'selfie'],
     rest: 'ledgeB',
     turn: -26,
     azimuth: -13,

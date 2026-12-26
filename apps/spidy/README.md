@@ -45,23 +45,15 @@ A comic issue opens at `#issue-<id>` and the end credits at `#credits`. The city
 
 ## What the visitor can choose
 
-Options (bottom left on a desktop, under the menu on a phone) holds the plain version (no 3D, just the pages), less motion, tilt to look on a phone, sound, live weather and the graphics level. `src/app/prefs.ts` keeps the choices. These words in the address help when checking:
-
-| Address                            | Shows                                            |
-| ---------------------------------- | ------------------------------------------------ |
-| `?plain=1`, `?plain=0`             | the plain version on or off (the choice is kept) |
-| `?quality=low`, `high`, `auto`     | that graphics level, for this page only          |
-| `?weather=rain`, with `&hour=21`   | a made-up weather at that hour, asking nobody    |
-| `?festival=onam`, `?festival=none` | a festival's dressing, or an ordinary day        |
-| `?github=demo`, `?github=off`      | made-up recent activity, or none                 |
+Options (bottom left on a desktop, under the menu on a phone) holds the plain version (no 3D, just the pages), less motion, tilt to look on a phone, sound, live weather and the graphics level. `src/app/prefs.ts` keeps the choices. The address changes none of them. To check a made-up weather and hour, a season, a festival, GitHub headlines or a graphics level, use the developer panel in `pnpm dev` (see [CONTRIBUTING.md](CONTRIBUTING.md#developer-panel)).
 
 ## Seasons
 
-The city follows Kozhikode's year, by the date in India: dry season (December to February), summer (March to May), the southwest monsoon (June to September) and Thulavarsham (October and November). A season sets the light, sky, leaves, walls, sea and what is put out on roofs and pavements; the live weather still decides whether it is raining. Two seasons blend over the five days either side of a boundary. Dates are in `src/content/seasons.ts`; `?season=winter`, `summer`, `monsoon`, `thulavarsham`, `off` or `auto` forces one.
+The city follows Kozhikode's year, by the date in India: dry season (December to February), summer (March to May), the southwest monsoon (June to September) and Thulavarsham (October and November). A season sets the light, sky, leaves, walls, sea and what is put out on roofs and pavements; the live weather still decides whether it is raining. Two seasons blend over the five days either side of a boundary. Dates are in `src/content/seasons.ts`; The developer panel forces one.
 
 ## Day and night
 
-Each stop's own light is its look by day. Dawn, golden hour, dusk and night are laid over it by the clock in Kozhikode, with today's sunrise and sunset from the weather reading, or typical ones for the season. `?hour=18.5` forces a time.
+Each stop's own light is its look by day. Dawn, golden hour, dusk and night are laid over it by the clock in Kozhikode, with today's sunrise and sunset from the weather reading, or typical ones for the season. The developer panel forces an hour.
 
 ## Outside services
 

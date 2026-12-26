@@ -1,6 +1,7 @@
 /* small clay lamps. Thrikkarthika is the festival of lamps here: rows of them along every ledge, wall and roof
  * edge. Deepavali is small in north Kerala: a few lamps at a door, a box of sweets, a fountain on a far roof */
 import * as THREE from 'three';
+import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {GRAVITY} from '@/engine/sky/wind';
 import {softDot} from './stage';
@@ -137,8 +138,12 @@ function inTheirPicture(stage: Stage) {
 
   /* a shelf under the ledger */
   const frame = stage.stopFrame(TRACE);
-  stage.soft(TRACE, box(4.6, 0.12, 0.4, -3.9, -0.3, -4.1, 0xb9a48e), frame);
-  const [a, b] = points(frame, [-6.1, -0.24, -4.05], [-1.7, -0.24, -4.05]);
+  /* under the board, which is smaller and nearer to him on an upright phone (stops/trace/ledger.ts) */
+  const x = NARROW ? -1.75 : -3.9,
+    w = NARROW ? 3.2 : 4.6;
+  const y = NARROW ? -0.9 : -0.3;
+  stage.soft(TRACE, box(w, 0.12, 0.4, x, y, -4.1, 0xb9a48e), frame);
+  const [a, b] = points(frame, [x - w / 2 + 0.1, y + 0.06, -4.05], [x + w / 2 - 0.1, y + 0.06, -4.05]);
   stage.lampRow(a, b, 0.34);
 }
 
@@ -182,6 +187,9 @@ export const karthika: Dress = stage => {
     const a = -0.84 + i * 0.12;
     stage.lamp(v(Math.sin(a) * 1.43, 0, Math.cos(a) * 1.43).applyMatrix4(tower), 0.9);
   }
+  /* sparks off the end of the tank's row, beside him, and off the lamps on the step at home */
+  stage.embers(v(Math.sin(0.84) * 1.43, 0.1, Math.cos(0.84) * 1.43).applyMatrix4(tower));
+  stage.embers(points(house, [1, 0.25, 2.3])[0]);
   /* the edges of the jetty */
   const jetty = stage.stopFrame(TRAVALET);
   for (const jx of [-2.35, 2.35]) {
@@ -427,7 +435,9 @@ function firstStop(stage: Stage, others: THREE.Vector3[]) {
 function elsewhere(stage: Stage) {
   const fires: THREE.Vector3[] = [];
   for (const stop of [1, TRACE, TRAVALET, UNITIDE, 5, EXPERIENCE]) {
-    const sills = seenAt(stage, stop, 3, ...picks(stage, stop), undefined, {near: 9, far: 85, apart: 5});
+    /* only well behind him: a ledge of lamps between him and the camera reads as a shelf hung in the air */
+    const near = (stage.engine.view.shots[stop]?.offset.length() ?? 6) + 10,
+      sills = seenAt(stage, stop, 3, ...picks(stage, stop), undefined, {near, far: 85, apart: 5});
     for (const seen of sills) {
       const frame = frameOf(stage, stop, seen),
         /* out from a wall on a sill; straight on a floor */
@@ -459,6 +469,7 @@ export const deepavali: Dress = stage => {
   lamp(-0.15, 0.32, 1.84);
   lamp(0.3, 0.32, 1.84);
   for (const x of [0.35, 0.7, 1.62]) stage.lamp(points(house, [x, 0.16, 2.3])[0], 1, false);
+  stage.embers(points(house, [0.65, 0.25, 2.3])[0], false);
   sweets(
     stage,
     house

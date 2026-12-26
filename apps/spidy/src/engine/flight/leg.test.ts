@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {V} from '@/engine/lib/math';
 import {stops} from '@/stops/scenes';
-import {arrival, HIP, makeLeg, PERIOD, type Leg} from './leg';
+import {arrival, CATCH, HIP, makeLeg, PERIOD, RELEASE, type Leg} from './leg';
 import {G} from './pendulum';
 import {SOLVED} from './solved';
 
@@ -89,6 +89,23 @@ describe('the physics of a flight', () => {
         [t0, t1],
         [t2, t3],
       ];
+
+    it(`${name} never swings so far out that the line lies flat`, () => {
+      const p = V();
+      swings.forEach(([from, to], n) => {
+        for (let t = from; t <= to; t += 0.02) {
+          if (!free(leg, t)) continue;
+          leg.at(t, p);
+          p.sub(leg.anchors[n]);
+          /* how far ahead of hanging straight down, behind it when negative */
+          const angle = Math.atan2(p.dot(leg.F), -p.y);
+          /* a few degrees are given where it is that or missing the stop */
+          expect(angle).toBeGreaterThan(-CATCH - 0.09);
+          expect(angle).toBeLessThan(RELEASE + 0.09);
+          expect(p.y).toBeLessThan(0);
+        }
+      });
+    });
 
     it(`${name} swings on lines of constant length`, () => {
       const p = V();

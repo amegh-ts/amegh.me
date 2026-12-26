@@ -111,7 +111,11 @@ export function makeResting(e: Engine) {
       p.hd[2] += 6 * w;
     }
     e.idle.apply(i, p);
-    alive(i, p, (performer ? (performer.active ? 0.35 : 0.8) : ss(0.7, 1.8, since)) * (1 - 0.5 * s.act));
+    alive(
+      i,
+      p,
+      (performer ? (performer.active ? 0.35 : 0.8) : ss(0.7, 1.8, since)) * (1 - 0.5 * s.act) * (1 - e.idle.still),
+    );
     return turn;
   }
   return stopPose;

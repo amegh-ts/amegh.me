@@ -89,7 +89,7 @@ export const times = (c: THREE.Color, [r, g, b]: C, t: number) => {
   c.b *= 1 + (b - 1) * t;
 };
 
-/** `dark` is the hour of the clock; a stop may be a night by itself */
+/** `dark` is the hour of the clock */
 export function applySeason(
   hemi: THREE.HemisphereLight,
   key: THREE.DirectionalLight,
@@ -106,26 +106,21 @@ export function applySeason(
     grade.set(1, 1, 0);
     return;
   }
-  const stopNight = U.uNight.value,
-    /* 0 once either the stop or the clock says night */
-    day = (1 - stopNight) * (1 - dark),
+  /* 0 once the clock says night */
+  const day = 1 - dark,
     lift = s.lift * day,
     soft = 0.55 + 0.45 * day;
-  const sky: [THREE.Color, C, C, number][] = [
-    [U.uHor.value, s.hor, s.nightHor, 1],
-    [U.uMid.value, s.mid, s.nightMid, 1],
-    [U.uTop.value, s.top, s.nightTop, 1],
-    [U.uCloud.value, s.cloud, s.nightHor, 1],
-    [U.uInner.value, s.inner, s.nightMid, 1],
-    [U.uEdge.value, s.cloud, s.nightHor, 0.7],
-    [U.uFog.value, s.fog, s.nightFog, 1],
-    [U.uGlow.value, s.glow, s.nightHor, 0.8],
+  const sky: [THREE.Color, C, number][] = [
+    [U.uHor.value, s.hor, 1],
+    [U.uMid.value, s.mid, 1],
+    [U.uTop.value, s.top, 1],
+    [U.uCloud.value, s.cloud, 1],
+    [U.uInner.value, s.inner, 1],
+    [U.uEdge.value, s.cloud, 0.7],
+    [U.uFog.value, s.fog, 1],
+    [U.uGlow.value, s.glow, 0.8],
   ];
-  for (const [c, byDay, byNight, share] of sky) {
-    tint(c, byDay, s.skyMix * share * day, lift);
-    /* the same sky at a stop that is night by itself: still the season's own */
-    tint(c, byNight, 0.8 * stopNight * share, 0.5);
-  }
+  for (const [c, byDay, share] of sky) tint(c, byDay, s.skyMix * share * day, lift);
   for (const c of [U.uLit.value, U.uDark.value, U.uStreet.value]) wash(c, s.neutral * (0.4 + 0.6 * day));
   times(U.uLit.value, s.lit, soft);
   times(U.uDark.value, s.dark, soft);
@@ -134,7 +129,6 @@ export function applySeason(
   tint(hemi.color, s.hor, s.skyMix * 0.35 * soft, lift);
   key.intensity *= 1 + (s.keyPower - 1) * soft;
   hemi.intensity *= 1 + (s.fill - 1) * soft;
-  U.uShine.value = Math.min(1, U.uShine.value * (1 + (s.shine - 1) * day));
   for (let i = 0; i < 3; i++) tint(U.uSea.value[i], s.sea[i], s.seaMix * (i === 2 ? 0.7 : 1), 0.3 * day);
   fog.density = U.uFogD.value = fog.density * s.haze;
   fog.color.copy(U.uFog.value);

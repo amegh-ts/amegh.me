@@ -65,3 +65,16 @@ test('takes the line down when he flips, and has one for the flip after', () => 
   expect(after[1].id).not.toBe(first[1].id);
   expect(after[0]).toBeGreaterThanOrEqual(4.3);
 });
+test('is silent while a scene plays by itself, and greets once it is over', () => {
+  const d = makeDirector(setting());
+  for (let t = 0; t < 12; t += 0.1) expect(d.step(t, 2, t > 1)).toBeNull();
+  d.poke(12, 'bird');
+  expect(d.step(12.1, 2, true)).toBeNull();
+  const after = listen(d, 12.2, 14, 2);
+  expect(arrivals.trace).toContainEqual(expect.objectContaining({text: after[0][1].text}));
+});
+test('takes down what is up when a scene starts', () => {
+  const d = makeDirector(setting());
+  expect(listen(d, 0, 3)).toHaveLength(1);
+  expect(d.step(3.1, 1, true)).toBeNull();
+});

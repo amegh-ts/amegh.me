@@ -1,59 +1,50 @@
-/* the words of the address that force a value: season, weather, hour and the like. In development the panel may set
- * them too, for this tab only and without navigating; the site as built only ever reads the address */
+/* the words that force a value: season, weather, hour and the like. Only the developer panel sets them, for this tab and
+ * without navigating. The site as built has none, and nothing is ever read from the address */
 
-const KEY = 'spidy-forced';
-
-/** a word the panel set; null takes it off even where the address has it */
-type Words = Record<string, string | null>;
+type Words = Record<string, string>;
+/** null takes a word off */
+type Changes = Record<string, string | null>;
 
 let kept: Words | null = null;
-const address = () => (typeof location === 'undefined' ? '' : location.search);
 
 function held(): Words {
   if (kept) return kept;
   kept = {};
   try {
-    kept = JSON.parse(sessionStorage.getItem(KEY) ?? '{}') as Words;
+    kept = JSON.parse(sessionStorage.getItem('spidy-forced') ?? '{}') as Words;
   } catch {
     /* private mode, or something else wrote there */
   }
-  /* what the address says wins for the load it arrived with */
-  for (const name of new URLSearchParams(address()).keys()) delete kept[name];
   return kept;
 }
 
-/** the address's query, with what the panel has set laid over it */
+/** what is forced, written like a query (`?weather=rain&hour=21`); empty in the site as built */
 export function query(): string {
-  const url = address();
-  if (!import.meta.env.DEV) return url;
-  const words = Object.entries(held());
-  if (!words.length) return url;
-  const all = new URLSearchParams(url);
-  for (const [name, value] of words)
-    if (value === null) all.delete(name);
-    else all.set(name, value);
-  return `?${all.toString().replace(/%2C/gi, ',')}`;
+  if (!import.meta.env.DEV) return '';
+  const words = new URLSearchParams(held()).toString();
+  return words && `?${words.replace(/%2C/gi, ',')}`;
 }
 
-export const word = (name: string) => new URLSearchParams(query()).get(name);
+export const word = (name: string) => (import.meta.env.DEV ? new URLSearchParams(query()).get(name) : null);
 
 function keep(words: Words) {
   kept = words;
   try {
-    if (Object.keys(words).length) sessionStorage.setItem(KEY, JSON.stringify(words));
-    else sessionStorage.removeItem(KEY);
+    if (Object.keys(words).length) sessionStorage.setItem('spidy-forced', JSON.stringify(words));
+    else sessionStorage.removeItem('spidy-forced');
   } catch {
     /* it lasts as long as the page then */
   }
 }
 
 /** development only: set words for this tab */
-export const force = (changes: Words) => keep({...held(), ...changes});
-
-/** development only: back to the real date, the live weather and automatic graphics, whatever the address says */
-export function unforce() {
-  const off: Words = {};
-  for (const name of new URLSearchParams(address()).keys())
-    if (['season', 'weather', 'hour', 'festival', 'github', 'quality'].includes(name)) off[name] = null;
-  keep(off);
+export function force(changes: Changes) {
+  const words = {...held()};
+  for (const [name, value] of Object.entries(changes))
+    if (value === null) delete words[name];
+    else words[name] = value;
+  keep(words);
 }
+
+/** development only: back to the real date, the live weather and automatic graphics */
+export const unforce = () => keep({});

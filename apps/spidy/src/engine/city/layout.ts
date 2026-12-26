@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type {StopPlace} from '@/engine/core/types';
-import type {Leg} from '@/engine/flight/leg';
+import {arrival, makeLeg, type Leg} from '@/engine/flight/leg';
+import {SURVEYED} from './surveyed';
 import {rad, V} from '@/engine/lib/math';
 
 /* Big-city avenue: a grid of lots along z, tall on both sides, with room cut out for flights and cameras */
@@ -21,6 +22,9 @@ const BANDS = [
   [122, 138],
 ];
 
+/** an anchor out over the inlet, between the city's two shores */
+export const overWater = (a: {x: number; z: number}) => a.x < 0 && a.z > INLET[0] && a.z < INLET[1];
+
 /** one building plot */
 export interface Lot {
   x: number;
@@ -39,11 +43,14 @@ export interface Lot {
 export function plan(places: StopPlace[], legs: Leg[], mobile: boolean) {
   /* points of every flight; roofs stay clear of them */
   const path: THREE.Vector3[] = [];
-  for (const l of legs)
+  for (const [n, {wall, web}] of legs.entries()) {
+    const [a, b] = [places[n], places[n + 1]],
+      l = makeLeg(a.position, b.position, n, wall, web, [arrival(a), arrival(b)], SURVEYED[n]);
     for (let i = 0; i <= 120; i++) {
       const p = V();
       if (l.at((l.T * i) / 120, p).near < 0.02) path.push(p);
     }
+  }
   const lots: Lot[] = [];
   for (let k = 0; k < NB; k++)
     for (let j = 0; j < 5; j++)

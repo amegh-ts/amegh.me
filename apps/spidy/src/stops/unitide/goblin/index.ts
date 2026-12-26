@@ -79,7 +79,13 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
     bomb = makePumpkin(group, 0.24 * SIZE),
     fuse = glow(0xffb040, 0.9, 0.7, group),
     trail = makeTrail(group, 14, 0.055, 0x8d7480),
-    blast = makeBlast(group, {outer: '#ff7a1e', inner: '#ffd23f', smoke: 0xa07a80, size: 1.15 * SIZE}),
+    blast = makeBlast(group, {
+      outer: '#ff7a1e',
+      inner: '#ffd23f',
+      smoke: 0xa07a80,
+      size: 1.15 * SIZE,
+      shards: [0xff8a1e, 0x3f6b2a],
+    }),
     star = glow(0xffffff, 1, 1, group),
     line = strand(group, 0xffffff, 16, 0.036);
   shaded(flyer);

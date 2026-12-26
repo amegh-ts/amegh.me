@@ -228,9 +228,6 @@ export const national: Dress = stage => {
     [5.4, -5],
   ])
     stage.add(UNITIDE, rod(at(UNITIDE, x, 0, z), at(UNITIDE, x, 6, z), 0.08, 0xb08a4a));
-  /* on bamboo poles at the back of the jetty */
-  for (const x of [-2.45, 2.45])
-    stage.add(TRAVALET, rod(at(TRAVALET, x, 0, -2.25), at(TRAVALET, x, 4.3, -2.25), 0.07, 0xb08a4a));
   /* every string in one go, so all of them are one drawing call */
   bunting(stage, [
     /* the tank is the first dressing's when two share the day */
@@ -238,6 +235,7 @@ export const national: Dress = stage => {
     ...STREET_LINES.map((line, i): [THREE.Vector3[], number] => [streetLine(line, i), 0.9]),
     [homeWall(stage), 0.3],
     [[at(UNITIDE, -11, 5.9, -3.4), at(UNITIDE, -2.6, 5.9, -4.2), at(UNITIDE, 5.4, 5.9, -5)], 0.5],
-    [[at(TRAVALET, -2.45, 4.25, -2.25), at(TRAVALET, 0, 4.2, -2.25), at(TRAVALET, 2.45, 4.25, -2.25)], 0.3],
+    /* low along the jetty's side, so nothing hangs across the water */
+    [[at(TRAVALET, -2.45, 0.8, -2.25), at(TRAVALET, -2.6, 0.8, 1.6)], 0.3],
   ]);
 };

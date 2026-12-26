@@ -1,4 +1,36 @@
-uniform sampler2D tD,tOld;uniform vec2 uRes;uniform vec3 uGradeLow,uGradeHigh,uGrade;uniform float uWipe,uPull,uPortal,uSide,uSplit,uR,uSpeed,uTime;uniform vec2 uFocus;varying vec2 vUv;
+uniform sampler2D tD,tOld;uniform vec2 uRes;uniform vec3 uGradeLow,uGradeHigh,uGrade;uniform float uWipe,uPull,uPortal,uSide,uSplit,uR,uSpeed,uTime;uniform vec2 uFocus;uniform float uTilt;uniform vec3 uShaft,uShaftC;varying vec2 vUv;
+/* three builds of this pass. LITE, for weak machines: the finish alone, one read of the picture. CINE, the top tier:
+   the same pass with the picture's depth, for shading in corners, air over the
+   far city and longer shafts of light */
+#ifdef CINE
+#define SHAFT 20
+#define SHAFT_GAIN 1.45
+uniform sampler2D tDepth;uniform vec2 uClip;uniform vec3 uHead;uniform float uProj;uniform vec3 uAir;
+/* distance from the camera. The sky writes no depth and reads as the far plane */
+float Z(vec2 u){return uClip.x*uClip.y/(uClip.y-texture2D(tDepth,u).x*(uClip.y-uClip.x));}
+/* corners and feet: pairs of reads across the point, at fixed angles (turned by chance they left grain on walls). On a
+   flat face, however slanted, a pair averages to the point itself; in a corner it comes out nearer. `size`: how far
+   out it looks, in units; `deep`: how much nearer counts as a full corner */
+float creases(float zc,float size,float most,float deep){
+  float reach=clamp(size*uProj/zc,3.,most*uR),occ=0.;
+  for(int i=0;i<6;i++){float a=(float(i)+.5)*.5236;vec2 o=vec2(cos(a),sin(a))*reach*(mod(float(i),2.)>.5?.55:1.)/uRes;
+    float z1=Z(vUv+o),z2=Z(vUv-o);
+    /* something far in front is not a corner: it shades nothing behind it */
+    if(zc-z1>size*3.||zc-z2>size*3.)continue;
+    float dz=zc-2./(1./min(z1,zc+size*3.)+1./min(z2,zc+size*3.));
+    occ+=smoothstep(.02+zc*.002,deep+zc*.004,dz);}
+  return occ/6.;}
+/* two clean steps of cool shade in creases, under eaves and ledges and where a thing meets what it stands on. A wider
+   second look was tried: it smeared copies of outlines over walls and roofs, so it is not taken */
+float corners(float zc){
+  if(zc>110.)return 0.;
+  float occ=creases(zc,.3,13.,.16);
+  return (smoothstep(.14,.4,occ)+smoothstep(.4,.75,occ))*.5*(1.-smoothstep(55.,105.,zc));}
+#endif
+#ifndef CINE
+#define SHAFT 8
+#define SHAFT_GAIN 1.
+#endif
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
 float oval(vec2 p,vec2 r){float k=length(p/r);return (k-1.)*min(r.x,r.y);}
@@ -53,26 +85,57 @@ vec3 portal(vec3 c){float t=uPull,tick=floor(uTime*12.),band=floor(vUv.y*34.),n=
     c=mix(c,h(vec2(floor(vUv.x*22.),band+tick))<.5?vec3(1.,.2,.32):vec3(.12,.85,.95),step(.965,h(vec2(floor(vUv.x*22.),band-tick)))*near);}
   return c;}
 void main(){vec3 c=texture2D(tD,vUv).rgb;
+  vec2 px=gl_FragCoord.xy/uR;
+#ifndef LITE
   /* badly aligned print: red and blue slip apart */
   if(uSplit>.05){vec2 o=vec2(uSplit,-uSplit*.45)*uR/uRes;c.r=texture2D(tD,vUv+o).r;c.b=texture2D(tD,vUv-o).b;}
-  vec2 px=gl_FragCoord.xy/uR;
-  vec3 gl=vec3(0.);for(int i=0;i<12;i++){float a=float(i)*2.4,r=3.+float(i)*1.5;gl+=max(texture2D(tD,vUv+vec2(cos(a),sin(a))*r*uR/uRes).rgb-.80,0.);}
+#ifdef CINE
+  float zc=Z(vUv);
+  /* his face is left alone */
+  float shade=corners(zc)*smoothstep(.7,1.4,length((vUv-uHead.xy)*vec2(uRes.x/uRes.y,1.))/max(uHead.z,.001));
+  c*=mix(vec3(1.),vec3(.56,.52,.76),shade);
+  /* air between the eye and the far city, so that it stands back from the near one. The sky is left as it is */
+  c=mix(c,uAir,.3*smoothstep(45.,240.,zc)*step(zc,uClip.y*.9));
+#endif
+  vec3 gl=vec3(0.),near=vec3(0.);for(int i=0;i<12;i++){float a=float(i)*2.4,r=3.+float(i)*1.5;vec3 tap=texture2D(tD,vUv+vec2(cos(a),sin(a))*r*uR/uRes).rgb;gl+=max(tap-.80,0.);if(i<6)near+=tap;}
+  /* tilt-shift: soft toward the top and foot of the screen, untouched in a band that follows his height. It reuses the six
+     nearest taps of the glow, so it reads nothing more */
+  float tilt=uTilt*smoothstep(.22,.5,abs(vUv.y-clamp(uFocus.y,.35,.65)));
+  if(tilt>0.)c=mix(c,(c+near)/7.,tilt);
   c+=gl*vec3(1.,.9,.78)*.09;
+  /* light through the air: walk toward the sun or the moon and count how much of the bright sky round it is in sight
+     on the way, so that whatever stands before it cuts a shaft. uShaft: its place on screen, and the strength */
+  if(uShaft.z>.01){vec2 wide=vec2(uRes.x/uRes.y,1.),way=uShaft.xy-vUv;float far_=length(way*wide),lit=0.;
+    float reach=1.-smoothstep(.12,.9,far_);
+    if(reach>0.){float jit=h(floor(gl_FragCoord.xy/(2.*uR)));
+      for(int i=0;i<SHAFT;i++){vec2 at=vUv+way*(float(i)+jit)/float(SHAFT);vec3 tap=texture2D(tD,at).rgb;
+        lit+=smoothstep(.7,.92,dot(tap,vec3(.45,.45,.1)))*(1.-smoothstep(.08,.34,length((at-uShaft.xy)*wide)));}
+      lit=min(1.,lit/(float(SHAFT)*.4375))*reach;
+      /* flat bands with soft joins, broken into rays */
+      float ray=.6+.4*smoothstep(-.2,.6,sin(atan(way.y,way.x*wide.x)*17.+uTime*.13)+.5*sin(atan(way.y,way.x*wide.x)*7.));
+      float v=lit*ray*4.;v=(floor(v)+smoothstep(.35,.65,fract(v)))/4.;
+      /* dark and deep-coloured things keep their own: he is never washed out when the sun stands behind him */
+      float own_=dot(c,vec3(.3,.56,.14));c+=uShaftC*v*uShaft.z*SHAFT_GAIN*smoothstep(.16,.5,own_)*(1.-.6*own_);}}
+#endif
   float l=dot(c,vec3(.3,.56,.14));
   /* halftone screen in the shadows */
   vec2 q=mat2(.707,-.707,.707,.707)*px/5.2;float dist=length(fract(q)-.5);
   float sh=smoothstep(.36,.1,l);float dt=1.-smoothstep(sh*.46-.09,sh*.46+.09,dist);
   c=mix(c,c*.7,dt*step(.01,sh)*.55);c=mix(vec3(dot(c,vec3(.3,.56,.14))),c,1.12);
   float hi=smoothstep(.3,.45,l)*smoothstep(.7,.5,l);c+=(1.-smoothstep(.12,.22,length(fract(q*.999+.5)-.5)))*hi*.035;
+#ifndef LITE
   if(uSpeed>.01){vec2 d=(vUv-uFocus)*vec2(uRes.x/uRes.y,1.);float a=atan(d.y,d.x),r=length(d);
     float id=floor(a*46.),n=h(vec2(id,floor(uTime*14.)));float line=step(.8,n)*smoothstep(.5,.1,abs(fract(a*46.)-.5));
     float m=line*smoothstep(.34+n*.2,.85,r)*uSpeed;c=mix(c,h(vec2(id,3.))<.5?vec3(1.,.95,.85):vec3(.05,.04,.1),m*.85);}
+#endif
   c+=(h(px+fract(uTime)*7.)-.5)*.018;
   vec2 v=vUv-.5;c*=1.-dot(v,v)*.28;
   /* the season's tone over the whole drawing. Strong reds keep their strength: his suit is never washed out */
   { c=max((c-.42)*uGrade.y+.42+uGrade.z*(1.-c),0.);float g=dot(c,vec3(.3,.56,.14));
     float red=smoothstep(.12,.34,c.r-max(c.g,c.b));c=max(mix(vec3(g),c,mix(uGrade.x,max(uGrade.x,1.),red)),0.);
     c*=mix(mix(uGradeLow,uGradeHigh,smoothstep(.12,.72,g)),vec3(1.),red*.6); }
+#ifndef LITE
   if(uPull>0.)c=uPortal>.5?portal(c):pull(c);
   if(uWipe>0.)c=web(c);
+#endif
   gl_FragColor=vec4(c,1.);}

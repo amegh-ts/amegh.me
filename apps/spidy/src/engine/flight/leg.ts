@@ -28,6 +28,10 @@ const TH = Math.PI / 4,
   SINK = 8,
   /** the share of an arc a helping line is at work */
   PULL = 0.55;
+/** how far from hanging straight down the line may be: behind its anchor at the catch, ahead of it at the release.
+    Further than this he stalls high up on a line that lies almost flat, and its anchor is behind the camera */
+export const CATCH = (62 * Math.PI) / 180,
+  RELEASE = (55 * Math.PI) / 180;
 /* wall: runs along a facade instead of the first swing. x is the facade, y the height, side which way it faces */
 export interface Wall {
   x: number;
@@ -110,7 +114,7 @@ export function makeLeg(
   const pendulum = (length: number, speed: number, side: number) => {
     const key = `${length} ${speed} ${side}`;
     let made = swings.get(key);
-    if (!made) swings.set(key, (made = swing(length, speed, side * TILT, 1.22)));
+    if (!made) swings.set(key, (made = swing(length, speed, side * TILT, 1.42)));
     return made;
   };
 
@@ -181,16 +185,21 @@ export function makeLeg(
       /* about as long as a flight should be */
       (f.p[1] + c1 + r1 + t1 + c2 + r2 + f.p[9] - long) * 0.4,
       ...(edge ? [short * 0.3] : []),
+      /* no swing reaches further round its anchor than a swing looks right */
+      ...[f.catch1, f.catch2].map(q => Math.max(0, Math.atan2(-q[0], -q[1]) - CATCH) * 4),
+      ...[f.free1, f.free2].map(q => Math.max(0, Math.atan2(q[0], -q[1]) - RELEASE) * 4),
     ];
   };
   /* a climb wants a long leap and a short fall, a drop the other way round. Where the first guess leads nowhere,
      the next one is tried */
   const half = airT * 0.65,
     T2: [number, number] = [0.4, 2.2],
-    S: [number, number] = [0.15, 1.2],
+    S: [number, number] = [0.15, 1.4],
     U: [number, number] = [v0 * 0.6, fast * 1.7],
     LINE: [number, number] = [L * 0.65, L * 1.5];
-  const off2 = (p: number[]) => Math.hypot(...errors(p).slice(0, 8));
+  /* how far from ending on the stops, and how well the whole of it does */
+  const off2 = (p: number[]) => Math.hypot(...errors(p).slice(0, 8)),
+    score = (p: number[]) => Math.hypot(off2(p) * 20, ...errors(p));
   /* the stored numbers are only trusted while they still end on the stops: a stop that has been moved is solved
      here and now, and the test for them fails until they are written again */
   let found: number[] = known && off2(known) < 0.03 ? known : [];
@@ -204,7 +213,9 @@ export function makeLeg(
       [1.15, 0.8, 0.8, 0],
     ]) {
       const lean = Math.sign(climb) * tip,
-        next = solve(
+        loose = [0.08, 0.2, 0.15, 0.15, 4, 0.2, 0.15, 0.15, 4, 0.2, 1.5, 1.5],
+        bounds: [number, number][] = [[-0.4, 0.4], T2, S, S, U, T2, S, S, U, T2, LINE, LINE],
+        eased = solve(
           [
             (sides[0] * 4 * airT) / D,
             web ? 1.3 : airT * (1 + lean),
@@ -219,12 +230,14 @@ export function makeLeg(
             L * l1,
             L * l2,
           ],
-          [0.08, 0.2, 0.15, 0.15, 4, 0.2, 0.15, 0.15, 4, 0.2, 1.5, 1.5],
-          [[-0.4, 0.4], T2, S, S, U, T2, S, S, U, T2, LINE, LINE],
+          loose,
+          bounds,
           errors,
-        );
-      if (!found.length || off2(next) < off2(found)) found = next;
-      if (off2(found) < 1e-4) break;
+        ),
+        /* the stops and the speeds there come first: the angles give a little where the two pull apart */
+        next = off2(eased) < 0.02 ? eased : solve(eased, loose, bounds, p => errors(p).slice(0, 10));
+      if (!found.length || score(next) < score(found)) found = next;
+      if (score(found) < 1e-4) break;
     }
   swings.clear();
   const f = fly(found),

@@ -6,6 +6,7 @@ export interface Sight {
   /** size of his head on the screen */ radius: number;
   /** stop he rests at and is not about to leave, or null */ at: number | null;
   /** he is in the middle of a backflip */ flipping: boolean;
+  /** a scene is playing by itself where he is */ scripted: boolean;
 }
 /** what the visitor did to him or to the city */
 export type Deed = 'flip' | 'web' | 'poke';

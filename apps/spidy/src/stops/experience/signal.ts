@@ -4,6 +4,7 @@ import {canvasTex, glow} from '@/engine/lib/canvas';
 import {flat, toon} from '@/engine/lib/materials';
 import {NARROW} from '@/engine/lib/props';
 import {im, mesh} from '@/engine/lib/shapes';
+import {darkness} from '@/engine/sky/day';
 
 /* the round light with his spider in it, and the searchlight on a far roof that throws it up there */
 
@@ -17,8 +18,12 @@ function makeLamp(scene: THREE.Scene, x: number, y: number, z: number, way: THRE
   g.userData.far = true;
   scene.add(g);
   im(new THREE.CylinderGeometry(1.9, 2.3, 0.7, 20), dark, 0, 0.35, 0, g, 1);
-  for (const s of [-1, 1]) im(new THREE.BoxGeometry(0.35, 3.4, 1), steel, s * 2.25, 2.1, 0, g, 1);
-  im(new THREE.BoxGeometry(4.8, 0.45, 1.2), steel, 0, 0.85, 0, g, 1);
+  for (const s of [-1, 1]) im(new THREE.BoxGeometry(0.4, 3.4, 1), steel, s * 2.5, 2.1, 0, g, 1);
+  im(new THREE.BoxGeometry(5.4, 0.45, 1.2), steel, 0, 0.85, 0, g, 1);
+  /* the trunnions: through the middle of the drum, so fork and drum stay joined however it is turned */
+  im(new THREE.CylinderGeometry(0.32, 0.32, 5.4, 12).rotateZ(Math.PI / 2), dark, 0, 3.5, 0, g, 1);
+  for (const s of [-1, 1])
+    im(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 16).rotateZ(Math.PI / 2), dark, s * 2.82, 3.5, 0, g, 1);
   drum.position.y = 3.5;
   drum.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
   g.add(drum);
@@ -110,8 +115,12 @@ export function makeSignal(scene: THREE.Scene, stop: number[], roofs: Roof[]) {
   scene.add(light);
   return (away: number, time: number) => {
     const near = Math.max(0, 1 - away * 1.5),
-      on = near * near * (3 - 2 * near);
-    disc.visible = light.visible = lamp.g.visible = on > 0.01;
+      shown = near * near * (3 - 2 * near),
+      /* the lamp stands there all day, but a lit disc in a day sky reads as a second sun */
+      on = shown * darkness();
+    lamp.g.visible = shown > 0.01;
+    disc.visible = light.visible = on > 0.01;
+    lamp.shine.material.opacity = 0;
     if (!disc.visible) return;
     /* an old lamp: steady, with a small shiver */
     const shiver = 1 - 0.05 * Math.max(0, Math.sin(time * 9) * Math.sin(time * 2.7));

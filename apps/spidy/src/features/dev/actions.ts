@@ -1,21 +1,24 @@
 /* what the panel's buttons do to the site, through the same doors the site uses */
-import {force, unforce} from '@/app/forced';
+import {force, query, unforce} from '@/app/forced';
 import {graphics, reloadWith} from '@/app/prefs';
 import {bridge, reduced, rethinkCalm, store} from '@/app/store';
+import type {StopId} from '@/content/types';
 import type {Quip} from '@/content/quips';
 import type {IssueId} from '@/content/issues/types';
-import {loadWeather} from '@/content/weather';
+import {isLive, loadWeather, setLive} from '@/content/weather';
 import {setMood} from '@/engine/sky/mood';
 import {moodOf} from '@/features/weather/mood';
 import {STOP_IDS} from '@/content/types';
 import {devPort, type Port} from '@/engine/core/devPort';
+import type {Held} from '@/engine/core/quality';
 import {tell} from '@/engine/core/watch';
 import {hangs} from '@/engine/core/state';
 import {PERIOD} from '@/engine/flight/clock';
 import {V} from '@/engine/lib/math';
 import * as THREE from 'three';
-import {setParams, type Changes} from './address';
-import {KEY} from './state';
+import type {Preset} from './presets';
+import type {Word} from './strip';
+import {panel, KEY} from './state';
 
 export const goTo = (stop: number) => bridge.goTo(Math.max(0, Math.min(STOP_IDS.length - 1, stop)));
 
@@ -56,16 +59,6 @@ export function openIssue(id: IssueId) {
   store.set({issue: id});
 }
 
-/** changes words of the address without loading the page again */
-export function rewrite(changes: Changes) {
-  history.replaceState(history.state, '', setParams(location.href, changes));
-}
-/** for what is only read at the start */
-export function reload(changes: Changes) {
-  rewrite(changes);
-  location.reload();
-}
-
 export const setCalm = (on: boolean) => reloadWith('calm', on);
 export const setPlain = (on: boolean) => reloadWith('plain', on);
 
@@ -75,7 +68,7 @@ export function forgetPreferences() {
     Object.keys(kept)
       .filter(name => name.startsWith('spidy-') && name !== KEY)
       .forEach(name => kept.removeItem(name));
-  reload({plain: null, quality: null});
+  location.reload();
 }
 
 export function sayLine(line: Quip) {
@@ -145,6 +138,21 @@ function freeze() {
 
 let queue = Promise.resolve();
 
+/* so that pressed buttons and the status strip read the forced words again once a change is made */
+let turn = 0;
+const watching = new Set<() => void>();
+const told = () => {
+  turn++;
+  watching.forEach(f => f());
+};
+export const changes = {
+  get: () => turn,
+  subscribe(f: () => void) {
+    watching.add(f);
+    return () => void watching.delete(f);
+  },
+};
+
 /**
  * Changes what is forced without loading anything again. The old picture dissolves into the new one over `seconds`;
  * `rebuild` puts the city's extras out again, for what they are made from at the start
@@ -155,6 +163,7 @@ function change(write: () => void, {seconds = 1.5, rebuild = false} = {}) {
       const still = freeze();
       try {
         write();
+        told();
         rethinkCalm();
         store.set({graphics: graphics()});
         const port = devPort();
@@ -165,6 +174,7 @@ function change(write: () => void, {seconds = 1.5, rebuild = false} = {}) {
         port?.step();
         port?.step();
       } finally {
+        told();
         if (still) {
           const fade = still.animate([{opacity: 1}, {opacity: 0}], {duration: seconds * 1000, easing: 'ease-in-out'});
           void fade.finished.then(() => still.remove());
@@ -177,4 +187,90 @@ function change(write: () => void, {seconds = 1.5, rebuild = false} = {}) {
 
 export const apply = (words: Record<string, string | null>, how?: {seconds?: number; rebuild?: boolean}) =>
   change(() => force(words), how);
-export const reset = () => change(unforce, {rebuild: true});
+export const reset = () =>
+  change(
+    () => {
+      devPort()?.quality.hold?.(null);
+      unforce();
+    },
+    {rebuild: true},
+  );
+
+/** a choice of graphics, as Options makes it: whatever was held is let go */
+export const chooseGraphics = (level: 'auto' | 'low' | 'high') =>
+  change(
+    () => {
+      devPort()?.quality.hold?.(null);
+      force({quality: level === 'auto' ? null : level});
+    },
+    {seconds: 0.5},
+  );
+
+/** holds one level or the top tier, whatever the frames say */
+export const holdGraphics = (held: Held) =>
+  change(
+    () => {
+      force({quality: null});
+      /* a change of choice lets go of what is held, so the choice goes first */
+      store.set({graphics: graphics()});
+      devPort()?.quality.hold?.(held);
+    },
+    {seconds: 0.5},
+  );
+
+/** forces something about the sky. A made-up one only shows while the visitor's weather switch is on */
+export function sky(changes: Record<string, string | null>, how: {seconds?: number; rebuild?: boolean} = {}) {
+  if (!isLive()) setLive(true);
+  return apply(changes, how);
+}
+
+/** a preset: the same words the controls force, in one change */
+export const scene = (words: Preset['words']) => sky({...words}, {rebuild: !!words.festival});
+
+/** festival, season and headlines are made into the city at the start, so its extras are put out again */
+export const dress = (changes: Record<string, string | null>) => apply(changes, {seconds: 0.5, rebuild: true});
+
+/** an hour needs a made-up sky: the one already forced, or else the one outside */
+export async function setHour(hour: number) {
+  const forced = new URLSearchParams(query()).get('weather'),
+    weather = forced ?? (await loadWeather())?.kind ?? 'clear';
+  return sky({weather, hour: String(hour)}, {seconds: 0.5});
+}
+
+/** takes one forced value off, as its mark in the status strip does */
+export function release(word: Word) {
+  if (word === 'graphics') return chooseGraphics('auto');
+  if (word === 'clock') return panel.set({paused: false, speed: 1});
+  if (word === 'overlays') return panel.set({areas: false, markers: false, box: false});
+  if (word === 'weather') return apply({weather: null, hour: null});
+  if (word === 'hour') return apply({hour: null}, {seconds: 0.5});
+  return dress({[word]: null});
+}
+
+/** everything back to live and automatic */
+export function resetAll() {
+  panel.set({paused: false, speed: 1, areas: false, markers: false, box: false});
+  return reset();
+}
+
+/* a villain's scene plays once each time the page loads, so seeing it again takes a fresh load */
+const SCENE = 'spidy-dev-scene';
+
+export function playScene(stop: StopId) {
+  sessionStorage.setItem(SCENE, stop);
+  location.reload();
+}
+
+/** after that load: goes to the stop asked for, once the city can take him there */
+export function playPending() {
+  const stop = sessionStorage.getItem(SCENE);
+  if (!stop) return;
+  const timer = window.setInterval(() => {
+    const port = devPort();
+    if (!port?.engine.settled()) return;
+    clearInterval(timer);
+    sessionStorage.removeItem(SCENE);
+    goTo((STOP_IDS as readonly string[]).indexOf(stop));
+  }, 200);
+  return () => clearInterval(timer);
+}

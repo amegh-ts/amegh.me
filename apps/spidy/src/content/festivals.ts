@@ -99,7 +99,7 @@ export function ringsOn(date: string) {
   return 1 + Math.round((RINGS - 1) * Math.min(1, days(span.from, date) / days(span.from, span.full!)));
 }
 
-/** at most two dressings at once. `asked` is the `?festival=` of the address */
+/** at most two dressings at once. `asked` is what the developer panel forces */
 export function festivalsOn(today: Today, asked?: string | null): FestivalId[] {
   if (asked === 'none') return [];
   const forced = (asked ?? '').split(',').filter((id): id is FestivalId => FESTIVAL_IDS.includes(id as FestivalId));

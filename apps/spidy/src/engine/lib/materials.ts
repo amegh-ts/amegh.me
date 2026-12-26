@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {reduced} from '@/app/store';
+import {air} from '@/engine/sky/wind';
 
 /* cel-shaded paint and the ink outline around it */
 export const PAL = {
@@ -62,10 +64,54 @@ export function toon(color: THREE.ColorRepresentation, o: ToonLook = {}) {
   m.customProgramCacheKey = () => (rim ? 'rim' : 'toon');
   return m;
 }
+/* trees give to the wind, in the vertex shader. The same lines move a crown and its ink line, so they stay together */
+const GIVE = {uAir: {value: air}, uGive: {value: 1}};
+/* feet planted, the top moves most: a lean with the wind, a slow swing about it, a shiver in a gale. Each tree has its
+   own time, from where it stands. A tree scaled away to nothing does not move at all */
+const BEND = `uniform vec4 uAir;uniform float uGive;
+vec3 bend(vec3 p){
+  mat4 M=modelMatrix;
+  #ifdef USE_INSTANCING
+  M=modelMatrix*instanceMatrix;
+  #endif
+  float s=uAir.z,t=uAir.w,own=M[3].x*.37+M[3].z*.23;
+  vec2 d=uAir.xy*(s*(.1+.3*s)+.11*s*sin(t*1.3+own))+vec2(-uAir.y,uAir.x)*(.05*s*sin(t*1.9+own*1.7));
+  d+=.045*s*s*sin(vec2(t*6.3,t*5.4)+own+dot(p,vec3(3.1,2.3,4.7)));
+  return vec3(d.x,0.,d.y)*(smoothstep(1.,4.4,p.y)*length(M[1].xyz)*uGive);
+}
+`;
+/** call when a swaying shape is about to be drawn: notes it, so that its ink line sways too */
+function gives(geometry: THREE.BufferGeometry) {
+  geometry.userData.sways = true;
+  GIVE.uGive.value = reduced ? 0 : 1;
+}
+function bent(s: THREE.WebGLProgramParametersWithUniforms) {
+  Object.assign(s.uniforms, GIVE);
+  s.vertexShader =
+    BEND +
+    s.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      mvPosition.xyz+=mat3(viewMatrix)*bend(transformed);
+      gl_Position=projectionMatrix*mvPosition;`,
+    );
+}
+/** a painted tree that sways, with no other change to its look. Its foot is at y 0 */
+export function swaying<M extends THREE.Material>(m: M) {
+  const before = m.onBeforeCompile.bind(m),
+    key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, renderer) => {
+    before(s, renderer);
+    bent(s);
+  };
+  m.onBeforeRender = (_r, _s, _c, geometry) => gives(geometry);
+  m.customProgramCacheKey = () => key + '-sway';
+  return m;
+}
 /* what the season does to leaves, set by engine/sky/season */
 export const LEAF = {uLeaf: {value: new THREE.Color(0x3f8f52)}, uLeafMix: {value: 0}, uBloom: {value: 0}};
 /** green parts of a vertex or instance coloured material turn with the season; wood and stone stay. Of the street's
-    trees, which are many copies of one toon shape, some come out red or yellow in summer */
+    trees, which are many copies of one toon shape, some come out red or yellow in summer, and all sway in the wind */
 export function foliage<M extends THREE.Material>(m: M) {
   const before = m.onBeforeCompile.bind(m),
     street = m.type === 'MeshToonMaterial';
@@ -74,6 +120,7 @@ export function foliage<M extends THREE.Material>(m: M) {
     /* toon() has dimmed its own already */
     if (!street) dimmed(s);
     Object.assign(s.uniforms, LEAF);
+    if (street) bent(s);
     if (street)
       s.vertexShader =
         'varying float vKind;varying vec3 vLeaf;\n' +
@@ -101,6 +148,7 @@ export function foliage<M extends THREE.Material>(m: M) {
         }}`,
       );
   };
+  if (street) m.onBeforeRender = (_r, _s, _c, geometry) => gives(geometry);
   m.customProgramCacheKey = () => (street ? 'foliage-street' : 'foliage');
   return m;
 }
@@ -112,13 +160,13 @@ export const INK_HAZE = {uHaze: {value: new THREE.Color()}, uHazeD: {value: 0}};
 const inks = new Map();
 export function inkMat(width = 1, color = PAL.ink) {
   const key = width + '_' + color;
-  if (!inks.has(key))
-    inks.set(
-      key,
-      new THREE.ShaderMaterial({
+  if (!inks.has(key)) {
+    const uSways = {value: 0},
+      ink = new THREE.ShaderMaterial({
         side: THREE.BackSide,
-        uniforms: {uK: inkK, uW: {value: width}, uC: {value: new THREE.Color(color)}, ...INK_HAZE},
-        vertexShader: `uniform float uK,uW;varying float vD;
+        uniforms: {uK: inkK, uW: {value: width}, uC: {value: new THREE.Color(color)}, uSways, ...GIVE, ...INK_HAZE},
+        vertexShader: `uniform float uK,uW,uSways;varying float vD;
+    ${BEND}
     #include <skinning_pars_vertex>
     void main(){vec4 p=vec4(position,1.);vec3 n=normal;
       #ifdef USE_SKINNING
@@ -132,9 +180,19 @@ export function inkMat(width = 1, color = PAL.ink) {
       p=instanceMatrix*p;n=mat3(instanceMatrix)*n;
       #endif
       vec4 mv=modelViewMatrix*p;vec3 vn=normalize(normalMatrix*n);
+      mv.xyz+=mat3(viewMatrix)*bend(position)*uSways;
       vD=-mv.z;mv.xyz+=vn*uW*uK*min(-mv.z,60.);gl_Position=projectionMatrix*mv;}`,
         fragmentShader: `uniform vec3 uC,uHaze;uniform float uHazeD;varying float vD;void main(){gl_FragColor=vec4(mix(uC,uHaze,1.-exp(-uHazeD*uHazeD*vD*vD)),1.);}`,
-      }),
-    );
+      });
+    /* one material inks many shapes, so whether this one sways is said as it is drawn */
+    ink.onBeforeRender = (_r, _s, _c, geometry) => {
+      const sways = geometry.userData.sways ? 1 : 0;
+      if (sways) gives(geometry);
+      if (uSways.value === sways) return;
+      uSways.value = sways;
+      ink.uniformsNeedUpdate = true;
+    };
+    inks.set(key, ink);
+  }
   return inks.get(key);
 }

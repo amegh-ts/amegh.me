@@ -213,7 +213,8 @@ function dressBooks(stage: Stage, rains: boolean) {
     for (const x of [-2.05, 2.05]) stage.soft(TRAVALET, rod(v(x, -3, 0), v(x, 4.95, 0), 0.07, 0xb08a4a), at);
   } else {
     /* none on the stage's tent: the card would cut it in half */
-    banner(stage, TRAVALET, stall, 4.9, 0.95, EAVE - 0.55, BAY / 2 + 0.1);
+    /* up on the roof's front, or the signpost stands across the words */
+    banner(stage, TRAVALET, stall, 4.9, 0.95, EAVE + 1.2, BAY / 2 + 0.1);
   }
   shelve(stage, TRAVALET, shelf);
 

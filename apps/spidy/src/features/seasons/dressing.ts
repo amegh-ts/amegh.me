@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type {SeasonId, Weights} from '@/content/seasons';
 import type {Engine} from '@/engine/core/engine';
-import {inkMat, toon} from '@/engine/lib/materials';
+import {inkMat, swaying, toon} from '@/engine/lib/materials';
 import {makeRandom} from '@/engine/lib/random';
 import {U} from '@/engine/sky/uniforms';
 import {pavementSpots, roofSpots, teamRoof, treeSpots, type Spot} from './places';
@@ -33,7 +33,9 @@ export function dress(engine: Engine, weights: Weights) {
   const M = new THREE.Matrix4(),
     Q = new THREE.Quaternion(),
     S = new THREE.Vector3();
-  const painted = toon(0xffffff, {vertexColors: true, side: THREE.DoubleSide});
+  const painted = toon(0xffffff, {vertexColors: true, side: THREE.DoubleSide}),
+    /* the season's trees give to the wind as the ones they stand in for do */
+    leafy = swaying(toon(0xffffff, {vertexColors: true, side: THREE.DoubleSide}));
 
   /** places `list` of one thing; ink round it on a desktop. All of them stay drawn: taking the far ones out and
       putting them back could be watched */
@@ -118,7 +120,7 @@ export function dress(engine: Engine, weights: Weights) {
     }
     many(
       geo,
-      painted,
+      leafy,
       list.map(t => ({
         /* a little toward the road, clear of the walls */
         at: t.at.clone().setX(t.at.x - Math.sign(t.at.x) * 0.9),

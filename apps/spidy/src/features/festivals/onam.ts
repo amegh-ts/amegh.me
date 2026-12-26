@@ -132,25 +132,25 @@ const hangHeads = (stage: Stage, key: Zone, list: Placed[]) => many(stage, key, 
 /** an oonjal from a stout limb of a tree on the sand: two long ropes and a plank, a little flower wound at the ends */
 function swing(stage: Stage) {
   const frame = stage.stopFrame(TRAVALET),
-    /* an upright phone has room past the signpost, a wide screen between him and the card */
-    x = NARROW ? 3.3 : 6.8,
-    z = NARROW ? -7.5 : -15,
+    /* to the left of him: the ferry and the card have the right of the picture */
+    x = NARROW ? -2.9 : -7.5,
+    z = NARROW ? -13 : -18,
     rope = 5.2,
     top = SAND_TOP + 0.8 + rope,
     bark = 0x6b4a32;
-  sandbank(stage, TRAVALET, frame, x + 1, z - 0.4, 4.4, 3);
+  sandbank(stage, TRAVALET, frame, x - 1, z - 0.4, 4.4, 3);
 
-  const foot = v(x + 2.3, SAND_TOP - 0.2, z - 0.6),
-    fork = v(x + 1.9, top + 0.1, z - 0.3);
+  const foot = v(x - 2.3, SAND_TOP - 0.2, z - 0.6),
+    fork = v(x - 1.9, top + 0.1, z - 0.3);
   stage.add(TRAVALET, rod(foot, fork, 0.46, bark, 8), frame);
-  stage.add(TRAVALET, rod(fork, v(x - 1.6, top + 0.15, z), 0.24, bark, 7), frame);
-  stage.add(TRAVALET, rod(fork, v(x + 2.2, top + 2.2, z - 0.8), 0.3, bark, 6), frame);
-  stage.add(TRAVALET, rod(v(x + 2.1, top - 1.6, z - 0.4), v(x + 4, top + 1, z), 0.18, bark, 5), frame);
+  stage.add(TRAVALET, rod(fork, v(x + 1.6, top + 0.15, z), 0.24, bark, 7), frame);
+  stage.add(TRAVALET, rod(fork, v(x - 2.2, top + 2.2, z - 0.8), 0.3, bark, 6), frame);
+  stage.add(TRAVALET, rod(v(x - 2.1, top - 1.6, z - 0.4), v(x - 4, top + 1, z), 0.18, bark, 5), frame);
   const rnd = makeRandom(91),
     leaf = [0x2f6b34, 0x3f8040, 0x4f8f3a];
   for (let i = 0; i < 13; i++) {
     const g = paint(new THREE.IcosahedronGeometry(rnd(0.85, 1.35), 1), leaf[i % 3]);
-    g.scale(1, 0.72, 1).translate(x + (1.7 + rnd(-2.4, 2.6)), top + 2.1 + rnd(-0.7, 1.2), z - 0.8 + rnd(-1.2, 1));
+    g.scale(1, 0.72, 1).translate(x - (1.7 + rnd(-2.4, 2.6)), top + 2.1 + rnd(-0.7, 1.2), z - 0.8 + rnd(-1.2, 1));
     stage.add(TRAVALET, g, frame);
   }
 
@@ -176,8 +176,8 @@ function swing(stage: Stage) {
   moving.add(mesh);
   moving.name = 'oonjal';
   const pivot = new THREE.Group(),
-    turn = 0.3;
-  pivot.applyMatrix4(inFrame(frame, x - 0.4, top + 0.05, z, turn));
+    turn = -0.3;
+  pivot.applyMatrix4(inFrame(frame, x + 0.4, top + 0.05, z, turn));
   pivot.add(moving);
   stage.mesh(TRAVALET, pivot);
   /* nobody on it: the wind stirs it, at the rate its ropes give */

@@ -30,7 +30,7 @@ describe('sunTimes', () => {
 });
 
 describe('forcedMinute', () => {
-  it('reads the hour of the address, noon for a made-up weather alone', () => {
+  it('reads the forced hour, noon for a made-up weather alone', () => {
     expect(forcedMinute('?hour=18.5')).toBe(1110);
     expect(forcedMinute('?weather=rain')).toBe(720);
     expect(forcedMinute('?season=summer')).toBeNull();

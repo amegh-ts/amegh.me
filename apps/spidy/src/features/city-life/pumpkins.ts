@@ -5,6 +5,7 @@ import {glow} from '@/engine/lib/canvas';
 import {flat, toon} from '@/engine/lib/materials';
 import {rad} from '@/engine/lib/math';
 import {arc, shiner} from '@/engine/lib/poke';
+import {NARROW} from '@/engine/lib/props';
 import {im, mesh, shaded} from '@/engine/lib/shapes';
 
 /** somebody left these on the roof of the team board */
@@ -16,10 +17,12 @@ export function makePumpkins({scene, stops, trip, pokes}: Engine): CityExtra {
   g.rotation.y = rad(stop.place.azimuth);
   g.userData.far = true;
   scene.add(g);
+  /* a desktop sees them whole. An upright phone has no free floor in its picture, so it has none */
+  if (NARROW) return {update() {}};
   const lights = [
-    [2.6, -2.6, 0.42],
-    [3.35, -2.2, 0.32],
-    [3.0, -3.3, 0.28],
+    [1.6, -2.3, 0.42],
+    [2.2, -2, 0.32],
+    [1.95, -3, 0.28],
   ].map(([x, z, r], i) => {
     const p = new THREE.Group();
     p.position.set(x, r * 0.8, z);

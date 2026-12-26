@@ -10,7 +10,7 @@ export default {
     position: [-14.6, 30.5, -669],
     stance: 'stand',
     pose: 'perch',
-    acts: ['namaste', 'salute'],
+    acts: ['namaste', 'salute', 'selfie', 'phone'],
     rest: 'perchB',
     waves: true,
     turn: 38,

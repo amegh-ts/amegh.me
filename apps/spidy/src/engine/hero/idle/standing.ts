@@ -4,7 +4,7 @@ import type {Pose} from '../poses';
 import {during, pose, type Act} from './act';
 
 /* weight on a straight left leg, right knee loose: hip up on that side, shoulders the other way */
-const easy = pose({
+export const easy = pose({
   hips: [0.075, 1.07, 0.015],
   hr: [2, 5, 4],
   sp: [0, 0, -5],
@@ -297,83 +297,6 @@ const stretch: Act = {
   ],
 };
 
-/* ---- push-ups ---- */
-const plank = pose({
-  hips: [0, 0.53, -0.07],
-  hr: [66, 0, 0],
-  hd: [-38, 0, 0],
-  lh: [0.27, 0.13, 0.38],
-  le: [0.8, 0.3, -0.8],
-  rh: [-0.27, 0.13, 0.38],
-  re: [-0.8, 0.3, -0.8],
-  lf: [0.12, 0.13, -0.93],
-  lk: [0.1, -1, 0.3],
-  lfp: [66, 0],
-  rf: [-0.12, 0.13, -0.93],
-  rk: [-0.1, -1, 0.3],
-  rfp: [66, 0],
-});
-const low = pose({hips: [0, 0.31, -0.01], hr: [80, 0, 0], hd: [-48, 0, 0]}, plank);
-const squat = pose({
-  hips: [0, 0.45, -0.2],
-  hr: [40, 0, 0],
-  sp: [16, 0, 0],
-  ch: [6, 0, 0],
-  hd: [-44, 0, 0],
-  lh: [0.27, 0.13, 0.4],
-  le: [0.9, 0.3, -0.4],
-  rh: [-0.27, 0.13, 0.4],
-  re: [-0.9, 0.3, -0.4],
-  lf: [0.18, 0.1, -0.12],
-  lk: [0.4, 0.3, 1],
-  lfp: [16, 14],
-  rf: [-0.18, 0.1, -0.12],
-  rk: [-0.4, 0.3, 1],
-  rfp: [16, -14],
-});
-const REPS = 5,
-  REP = 1.1;
-/* feet jump back and forth, they never drag through the floor */
-const jump = pose(
-  {
-    hips: [0, 0.6, -0.12],
-    hr: [58, 0, 0],
-    lf: [0.16, 0.24, -0.5],
-    lk: [0.3, 0, 1],
-    lfp: [50, 6],
-    rf: [-0.16, 0.24, -0.5],
-    rk: [-0.3, 0, 1],
-    rfp: [50, -6],
-  },
-  plank,
-);
-const DOWN = 1.95,
-  UP_AGAIN = DOWN + REPS * REP;
-const pushUps: Act = {
-  stance: 'stand',
-  length: UP_AGAIN + 1.4,
-  face: 68,
-  air: t => {
-    const jumps = Math.max(during(t, 0.72, 1.5, 0.12), during(t, UP_AGAIN + 0.05, UP_AGAIN + 0.8, 0.12));
-    return {L: jumps, R: jumps};
-  },
-  keys: [
-    [0, squat],
-    [0.75, squat],
-    [1.12, jump],
-    [1.5, plank],
-    ...Array.from({length: REPS}, (_, i): [number, typeof plank][] => [
-      [DOWN + i * REP, plank],
-      /* down with control, up with a push */
-      [DOWN + (i + 0.58) * REP, low],
-    ]).flat(),
-    [UP_AGAIN, plank],
-    [UP_AGAIN + 0.4, jump],
-    [UP_AGAIN + 0.8, squat],
-    [UP_AGAIN + 1.4, squat],
-  ],
-};
-
 /* ---- Kalaripayattu, the martial art of Kerala ---- */
 const palms = {
   lh: [0.034, 1.3, 0.25],
@@ -464,7 +387,8 @@ const kalari: Act = {
     [9.1, greet],
     [10.1, greet],
   ],
-  air: t => ({R: Math.max(during(t, 2.85, 4.5, 0.2), during(t, 5, 6.6, 0.25))}),
+  /* in the sweep the standing foot leaves the floor's hold too, so that it pivots with him instead of hopping round */
+  air: t => ({L: during(t, 5.1, 6.6, 0.15), R: Math.max(during(t, 2.85, 4.5, 0.2), during(t, 5, 6.6, 0.25))}),
   turn: t => 360 * ss(5.2, 6.5, t),
   mood: -0.5,
 };
@@ -634,9 +558,9 @@ const lotus = pose({
 /* one hand after the other goes to the ground behind him and lets him down */
 const lower = pose(
   {
-    hips: [0, 0.34, -0.16],
-    hr: [-8, 0, 0],
-    sp: [10, 0, 0],
+    hips: [0, 0.22, -0.16],
+    hr: [-16, 0, 0],
+    sp: [4, 0, 0],
     hd: [8, 0, 0],
     lh: [0.42, 0.13, -0.36],
     le: [0.6, 0.3, -1],
@@ -684,4 +608,4 @@ const meditate: Act = {
   mood: -1,
 };
 
-export const standing = {phone, selfie, ball, shooters, stretch, pushUps, kalari, namaste, dance, salute, meditate};
+export const standing = {phone, selfie, ball, shooters, stretch, kalari, namaste, dance, salute, meditate};

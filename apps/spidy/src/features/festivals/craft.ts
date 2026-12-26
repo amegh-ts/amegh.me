@@ -83,25 +83,38 @@ export interface Glow {
   /** strength, 1 is a full light */ power: number;
   /** an open flame: out in rain */ open: boolean;
   /** never drawn smaller than this many pixels in radius */ least: number;
+  /** a paper shade: its own beat, so that the light round it flickers with it. It has no white core */
+  beat?: number;
 }
+
+/** a slow, small unsteadiness, each light on its own beat `p` */
+export const FLICKER = /* glsl */ `
+  float flicker(float t,float p){return 1.+.06*sin(t*2.3+p)+.04*sin(t*3.7+p*1.9);}`;
 
 /** soft lights that face the camera: a white core, a warm body, a wide faint halo. Two triangles each, added light.
  * Shows only when `sky.lit` */
-export function makeGlows(list: Glow[], sky: Sky) {
+export function makeGlows(list: Glow[], sky: Sky, calm: boolean) {
   const quad = new THREE.PlaneGeometry(2, 2),
     lit = {value: 0},
     wet = {value: 0},
     half = {value: 450},
-    each = new Float32Array(list.length * 3);
-  list.forEach((g, i) => each.set([g.power, g.open ? 1 : 0, g.least], i * 3));
+    time = {value: 0},
+    each = new Float32Array(list.length * 3),
+    own = new Float32Array(list.length * 2);
+  list.forEach((g, i) => {
+    each.set([g.power, g.open ? 1 : 0, g.least], i * 3);
+    own.set([g.beat ?? g.at.x * 1.7 + g.at.y * 2.3 + g.at.z * 1.3, g.beat === undefined ? 1 : 0], i * 2);
+  });
   quad.setAttribute('iGlow', new THREE.InstancedBufferAttribute(each, 3));
+  quad.setAttribute('iOwn', new THREE.InstancedBufferAttribute(own, 2));
   const material = new THREE.ShaderMaterial({
-      uniforms: {uLit: lit, uWet: wet, uHalf: half, uFogD: U.uFogD},
+      uniforms: {uLit: lit, uWet: wet, uHalf: half, uT: time, uStir: {value: calm ? 0 : 1}, uFogD: U.uFogD},
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
-      attribute vec3 iGlow;uniform float uLit,uWet,uHalf,uFogD;varying vec2 vUv;varying vec3 vC;varying float vA;
+      attribute vec3 iGlow;attribute vec2 iOwn;uniform float uLit,uWet,uHalf,uFogD,uT,uStir;
+      varying vec2 vUv;varying vec3 vC;varying float vA,vCore;${FLICKER}
       void main(){
         vec4 mv=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
         float s=length(instanceMatrix[0].xyz),far=max(.1,-mv.z),px=s*projectionMatrix[1][1]*uHalf/far;
@@ -112,14 +125,15 @@ export function makeGlows(list: Glow[], sky: Sky) {
         gl_Position=projectionMatrix*mv;
         vUv=position.xy;vC=instanceColor;
         float haze=uFogD*far*.6;
-        vA=iGlow.x*uLit*(1.-uWet*iGlow.y)*exp(-haze*haze)/sqrt(grow);
+        vA=iGlow.x*uLit*(1.-uWet*iGlow.y)*exp(-haze*haze)/sqrt(grow)*mix(1.,flicker(uT,iOwn.x),uStir);
+        vCore=iOwn.y;
       }`,
       fragmentShader: /* glsl */ `
-      varying vec2 vUv;varying vec3 vC;varying float vA;
+      varying vec2 vUv;varying vec3 vC;varying float vA,vCore;
       void main(){
         float r=length(vUv);
         if(r>1.||vA<.004)discard;
-        vec3 c=vec3(1.,.93,.78)*smoothstep(.17,0.,r)+vC*(exp(-r*r*11.)*.7+pow(1.-r,3.)*.3);
+        vec3 c=vec3(1.,.93,.78)*smoothstep(.17,0.,r)*vCore+vC*(exp(-r*r*11.)*.7+pow(1.-r,3.)*.3);
         gl_FragColor=vec4(c*vA,1.);
         #include <colorspace_fragment>
       }`,
@@ -134,7 +148,8 @@ export function makeGlows(list: Glow[], sky: Sky) {
   mesh.frustumCulled = false;
   return {
     mesh,
-    update() {
+    update(now: number) {
+      time.value = now;
       lit.value = sky.lit;
       wet.value = sky.wet;
       half.value = (window.innerHeight * Math.min(2, window.devicePixelRatio)) / 2;
