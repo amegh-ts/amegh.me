@@ -1,10 +1,17 @@
 import {useEffect, useState} from 'react';
-import {store} from '@/app/store';
-import {STOP_IDS} from '@/content/types';
+import {reduced, store} from '@/app/store';
+import {STOP_IDS, type StopId} from '@/content/types';
 import {devPort} from '@/engine/core/devPort';
-import {flip, sayLine, webShot} from './actions';
+import {flip, playScene, sayLine, webShot} from './actions';
 import {lineGroups, pickLine} from './lines';
-import {Btn, Row, Section, useNote} from './parts';
+import {Btn, Row, useNote} from './parts';
+
+const SCENES: [StopId, string][] = [
+  ['oppam', 'Doc Ock (Oppam)'],
+  ['trace', 'Electro blast (Trace)'],
+  ['travalet', 'Ferry (Travalet)'],
+  ['unitide', 'Goblin blast (UniTide)'],
+];
 
 /** props arrive a moment after the city, so the list is read again now and then */
 function useProps() {
@@ -18,7 +25,7 @@ function useProps() {
   return names ? names.split(' ') : [];
 }
 
-export function Triggers() {
+export function ActionsTab() {
   const [group, setGroup] = useState(''),
     {note, say} = useNote(),
     props = useProps();
@@ -31,22 +38,40 @@ export function Triggers() {
       store.get().shown === null ? 'He only talks while he rests at a stop.' : `Said, if there is room: ${line.text}`,
     );
   };
+  const web = (split: boolean) =>
+    say(webShot(split) ? (split ? 'Split web shot.' : 'Web shot.') : 'No web: he has to be at rest at a stop.');
   return (
-    <Section title="Triggers">
-      <Row label="Say a line">
-        <select aria-label="Line category" value={group} onChange={e => setGroup(e.target.value)}>
+    <>
+      {/* first and kept in sight, so that the answer to a press is never off the screen */}
+      <div className="dv-said">{note}</div>
+      <Row label="Hero">
+        <Btn id="web" do={() => web(false)}>
+          Web shot
+        </Btn>
+        <Btn id="web-split" do={() => web(true)}>
+          Split web
+        </Btn>
+        <Btn id="flip" do={() => say(flip() ? 'Flip.' : 'No flip here (hanging, moving or less motion).')}>
+          Flip
+        </Btn>
+      </Row>
+      <Row label="Say a line" find="talk">
+        <select aria-label="Line category" data-dev="line" value={group} onChange={e => setGroup(e.target.value)}>
           <option value="">random</option>
           {lineGroups(stop()).map(([name]) => (
             <option key={name}>{name}</option>
           ))}
         </select>
-        <Btn do={speak}>Say it</Btn>
+        <Btn id="say" do={speak}>
+          Say it
+        </Btn>
       </Row>
-      <Row label="Props">
+      <Row label="Set off a prop">
         {props.length === 0 && <span>none yet</span>}
         {props.map(id => (
           <Btn
             key={id}
+            id={`prop-${id}`}
             do={() => {
               const how = devPort()?.engine.pokes.fire(id);
               say(
@@ -58,14 +83,13 @@ export function Triggers() {
           </Btn>
         ))}
       </Row>
-      <Row label="Hero">
-        <Btn do={() => say(webShot(false) ? 'Web shot.' : 'No web: he has to be at rest at a stop.')}>Web shot</Btn>
-        <Btn do={() => say(webShot(true) ? 'Split web shot.' : 'No web: he has to be at rest at a stop.')}>
-          Split web
-        </Btn>
-        <Btn do={() => say(flip() ? 'Flip.' : 'No flip here (hanging, moving or less motion).')}>Flip</Btn>
+      <Row label="Villain scenes (loads the page again)" find="blast show replay">
+        {SCENES.map(([id, name]) => (
+          <Btn key={id} id={`scene-${id}`} off={reduced} do={() => playScene(id)}>
+            {name}
+          </Btn>
+        ))}
       </Row>
-      {note}
-    </Section>
+    </>
   );
 }

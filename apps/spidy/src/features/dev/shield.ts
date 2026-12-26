@@ -48,7 +48,7 @@ export function shield(host: HTMLElement) {
       if (panel.get().open) {
         if (host.contains(document.activeElement)) host.querySelector<HTMLElement>('.dv-button')?.focus();
         panel.close();
-      } else panel.set({open: true});
+      } else panel.open();
     },
     {capture: true},
   );

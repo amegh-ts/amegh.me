@@ -46,3 +46,17 @@ describe('lines', () => {
     expect(pickLine('cover', '', () => 0)).not.toBeNull();
   });
 });
+
+describe('the tab', () => {
+  it('is kept, and an unknown one falls back to the first', () => {
+    expect(parseState('{"tab":"world","collapsed":true}')).toMatchObject({tab: 'world', collapsed: true});
+    expect(parseState('{"tab":"nine"}').tab).toBe('go');
+  });
+  it('survives closing, along with compact', () => {
+    expect(closed({...START, open: true, tab: 'inspect', collapsed: true})).toEqual({
+      ...START,
+      tab: 'inspect',
+      collapsed: true,
+    });
+  });
+});
