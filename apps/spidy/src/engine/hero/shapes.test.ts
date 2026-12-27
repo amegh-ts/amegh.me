@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type {Kit} from '@/engine/hero/suit';
 import {dress} from '@/engine/hero/suit.base';
 import {V} from '@/engine/lib/math';
+import {TROUSERS} from './drape';
 import {POSES} from './poses';
 import {ARM, L, LEG, TRUNK, type Capsule, type Stretch} from './shapes';
 import {makeRunner} from './skeleton';
@@ -24,7 +25,11 @@ const kit = {
   mask: new THREE.Texture(),
 } as Kit;
 
-type Vertex = {at: THREE.Vector3; part: string; bone: string; skin: [string, number][]};
+/* the pleats, the sash and its tails hang free: a hand may go through them, as through his hair */
+const {kind, n: many} = kit.parts.cloth!,
+  kinds = new Uint8Array(data, kit.base + kind!, many);
+
+type Vertex = {at: THREE.Vector3; part: string; free: boolean; bone: string; skin: [string, number][]};
 function vertices() {
   const bones = Object.fromEntries(kit.names.map(n => [n, new THREE.Bone()])),
     root = new THREE.Group(),
@@ -39,16 +44,26 @@ function vertices() {
         .map(j => [kit.names[skinIndex!.getComponent(i, j)]!, skinWeight!.getComponent(i, j)] as [string, number])
         .filter(s => s[1] > 0);
       const bone = skin.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-      out.push({at: V().fromBufferAttribute(position as THREE.BufferAttribute, i), part: parts[n]!, bone, skin});
+      const part = parts[n]!,
+        free = part === 'hair' || (part === 'cloth' && kinds[i] !== TROUSERS);
+      out.push({at: V().fromBufferAttribute(position as THREE.BufferAttribute, i), part, free, bone, skin});
     }
   }
   return out;
 }
 const mesh = vertices(),
   rest = (n: string) => V(...kit.rest[n]!);
+/** points of the dhoti, and how far it gives when a hand is laid on it */
+const soft = new Set<THREE.Vector3>(),
+  GIVE = 0.045;
+const seen = (v: Vertex, from: THREE.Vector3) => {
+  const p = v.at.clone().sub(from);
+  if (v.part === 'cloth') soft.add(p);
+  return p;
+};
 /** the vertices a bone moves most, seen from the joint `from` */
 const of = (bones: string[], from: string) =>
-  mesh.filter(v => bones.includes(v.bone)).map(v => v.at.clone().sub(rest(from)));
+  mesh.filter(v => !v.free && bones.includes(v.bone)).map(v => seen(v, rest(from)));
 
 type Solid = {a: THREE.Vector3; b: THREE.Vector3; r: number};
 const solid = (c: Capsule, at = V()): Solid => ({
@@ -64,7 +79,7 @@ const outside = (p: THREE.Vector3, set: Solid[]) =>
   Math.min(...set.map(c => line.set(c.a, c.b).closestPointToPoint(p, true, near).distanceTo(p) - c.r));
 /** share of the points inside the capsules or no further out than `by` */
 const covered = (points: THREE.Vector3[], set: Solid[], by: number) =>
-  points.filter(p => outside(p, set) <= by).length / points.length;
+  points.filter(p => outside(p, set) <= (soft.has(p) ? GIVE : by)).length / points.length;
 /** share of the capsules' outer surface that has mesh close by */
 function filled(points: THREE.Vector3[], set: Solid[], by: number) {
   let all = 0,
@@ -119,8 +134,7 @@ describe('the measured shapes', () => {
   ])('cover the %s', (_, bones) => {
     expect(
       covered(
-        /* his hair is loose: a hand may go through it */
-        mesh.filter(v => v.part !== 'hair' && bones.includes(v.bone)).map(v => v.at),
+        mesh.filter(v => !v.free && bones.includes(v.bone)).map(v => seen(v, V())),
         trunk,
         0.012,
       ),

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {type Kit, dress} from '@/engine/hero/suit';
 import {smoothstep as smooth, V} from '@/engine/lib/math';
 import {type Chain, makeCollider} from './collide';
+import type {Drape} from './drape';
 import {L} from './shapes';
 
 /* Nool, the thread-runner: our own hero. This file is his skeleton and how poses drive it; the body he wears is in suit.ts */
@@ -169,7 +170,7 @@ export function makeRunner(kit: Kit) {
   };
   const legL = leg(1),
     legR = leg(-1);
-  const {mood} = dress(kit, bones, body),
+  const {mood, drape} = dress(kit, bones, body) as ReturnType<typeof dress> & {drape?: Drape},
     still = new THREE.Quaternion();
 
   /* pose with two-bone IK */
@@ -391,6 +392,7 @@ export function makeRunner(kit: Kit) {
       stance(P, t, look, hold, breathe, dt);
     }
     stance(P, t, look, hold, breathe, dt);
+    drape?.update(root, dt);
   }
   function stance(P: Pose, t: number, look: {x: number; y: number}, hold: Holds, breathe: number, dt: number) {
     /* in quicker than out */
@@ -646,5 +648,5 @@ export function makeRunner(kit: Kit) {
       c.turn.copy(lQ).multiply(A.hand.quaternion);
     }
   }
-  return {root, body, bones, chest, head, hair, mood, pose, arms: {L: armL, R: armR}, solid};
+  return {root, body, bones, drape, chest, head, hair, mood, pose, arms: {L: armL, R: armR}, solid};
 }

@@ -39,7 +39,8 @@ src/ui/  src/styles/  menu, rail, card; css by part
 src/app/              start-up, store, one gesture one stop, the visitor's choices (prefs.ts)
 worker/index.ts       Cloudflare Worker: http to https redirect
 public/               copied as-is: _headers, link preview picture, icon
-hero-source/          files the hero was made from; ignored by git
+hero-build/           makes the hero's model, cloth and pictures
+hero-source/          files the first hero was made from; ignored by git
 ```
 
 A comic issue opens at `#issue-<id>` and the end credits at `#credits`. The city rests while either is open, and while the cover desk or photo desk is.
@@ -69,7 +70,7 @@ Update the festival dates in `src/content/festivals.ts` from the Kerala governme
 
 Adding or changing something? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-The hero's body is "Superhero Male" from the Universal Base Characters by Quaternius (CC0), repainted.
+The hero's body is "Superhero Male" from the Universal Base Characters by Quaternius (CC0), reshaped and repainted. His costume and hair are made by the scripts in [hero-build](hero-build/README.md).
 
 ## Release and deploy
 

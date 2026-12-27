@@ -70,7 +70,7 @@ In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` hol
 ## Loading
 
 - The hero's files are asked for once, in `engine/lib/heroFiles.ts`, and `main.tsx` starts them before the city's code has arrived. The build ships `hero.bin` gzipped (`?gz`, in `vite.config.ts`).
-- Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. After changing `hero.webp`, `wrap.webp` or `mask.webp`, make the copies again and update the sums in `heroFiles.test.ts`: `cwebp -q 86 -m 6 -sharp_yuv -resize 1024 1024 hero.webp -o hero-1k.webp` (the same for `wrap`; `-resize 1024 512` for `mask`).
+- Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. `hero-build/` makes them all, the small ones too; after a change update the sums in `heroFiles.test.ts`.
 - Programs compile off the frame. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do. On WebGPU a frame does not wait for a program still being made: that part is left out until it is ready.
 - `engine/core/still.ts` shows a picture of the cover while the city loads, except where his entrance plays (every opening on the first stop) and on links to other places. The pictures in `engine/core/stills/` are taken from the live site; take them again after the look changes.
 
@@ -107,6 +107,7 @@ A scene returns only the parts it needs: `update`, `performer` (he does somethin
 - The corner controls (camera, Options, weather chip) stand at fixed places set in `src/features/options/dock.css` and never move. Cards are kept clear of them; balloons and captions yield to them.
 - A balloon never lies on his face or body. When there is no room beside his head it gets narrower, and only then stays silent (`src/features/balloons/place.ts`).
 - His limbs keep out of his own body: `engine/hero/collide.ts` moves an elbow, wrist, knee or ankle the pose would put inside him, with thicknesses from `shapes.ts` (measured on `hero.bin`, checked by `shapes.test.ts`). A hand that holds a line keeps its place; set `free` on a `Hold` when he only points or shoots along it.
+- His dhoti is real cloth (`engine/hero/drape.ts`), worked out on the processor each frame: it follows his bones, may stray as far as `hero.bin` allows each point, and is kept out of his legs. A pose put on him with `dt` 0 lets it hang at once.
 - Things that answer a touch are balls in the world, not meshes: give `engine.pokes.add` a place, a size, a light and one or more moves. Lines for them go in `pokes` in `src/content/quips.ts`, by the same id.
 - Festival dates are written by hand. Once a year, update them from the Kerala government holiday list.
 - A window over the page is a field in `src/app/store.ts`. Add it to the city's rest check in `engine/core/city.ts` and to `behind()` in `features/balloons/run.ts`.

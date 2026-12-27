@@ -25,6 +25,7 @@ import {
   vec4,
   vertexColor,
 } from 'three/tsl';
+import {LENS, lens} from '@/engine/hero/lens';
 import {inkK, NIGHT_RIM, PAL} from '@/engine/lib/materials';
 import {U} from '@/engine/sky/uniforms';
 
@@ -61,22 +62,6 @@ export function setMood(m: number) {
   mood.value = Math.max(-1, Math.min(1, m));
 }
 
-/** the outline of one lens of his mask, as suit.ts draws it */
-function lens() {
-  const a = [0.0225, 1.69],
-    b = [0.0715, 1.7435],
-    out: [number, number][] = [];
-  const curve = (from: number[], by: number[], to: number[]) => {
-    for (let i = 0; i < 8; i++) {
-      const t = i / 8,
-        q = (k: number) => (1 - t) ** 2 * from[k]! + 2 * t * (1 - t) * by[k]! + t * t * to[k]!;
-      out.push([q(0), q(1)]);
-    }
-  };
-  curve(a, [0.057, 1.6945], b);
-  curve(b, [0.045, 1.7195], a);
-  return out;
-}
 /** signed distance to that outline */
 function eye(p: THREE.Node<'vec2'>) {
   const rim = lens();
@@ -104,8 +89,8 @@ function eye(p: THREE.Node<'vec2'>) {
 function maskColor(map: THREE.Texture) {
   const face = attribute<'vec3'>('face', 'vec3'),
     q = vec2(face.x.abs(), face.y),
-    c = vec2(0.043, 1.7105),
-    a = vec2(0.72, 0.69).normalize(),
+    c = vec2(...LENS.middle),
+    a = vec2(...LENS.slant).normalize(),
     b = vec2(a.y.negate(), a.x),
     d = q.sub(c),
     k = mood.lessThan(0).select(mood.mul(0.5).add(1), mood.mul(0.2).add(1)),
@@ -114,7 +99,7 @@ function maskColor(map: THREE.Texture) {
     e = eye(open),
     w = fwidth(o).max(0.0002),
     on = face.z.greaterThan(0.5).and(face.y.greaterThan(1.64)).and(face.y.lessThan(1.78)).select(1, 0),
-    ring = o.sub(0.0022).smoothstep(w.negate(), w).oneMinus().mul(on),
+    ring = o.sub(LENS.rim).smoothstep(w.negate(), w).oneMinus().mul(on),
     glass = e.smoothstep(w.negate(), w).oneMinus().mul(on),
     base = sRGBTransferOETF(texture(map).rgb as unknown as THREE.Node<'vec3'>) as unknown as THREE.Node<'vec3'>;
   return mix(mix(base, vec3(0.045, 0.035, 0.055), ring), vec3(1), glass);

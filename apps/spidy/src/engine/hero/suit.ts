@@ -1,5 +1,5 @@
-/* the site's own hero, unchanged in shape, dressed in physical materials. The original builds the skinned parts; here
-   only their materials are changed, so every pose and flight works as before */
+/* the site's own hero dressed in physical materials. suit.base.ts builds the skinned parts, here they get their surfaces,
+   and his dhoti becomes cloth that hangs by itself (drape.ts) */
 import {NARROW} from '@/engine/lib/props';
 import * as THREE from 'three/webgpu';
 import {
@@ -19,6 +19,8 @@ import {
 import {bumpNormal} from 'three/examples/jsm/generators/city/CityGeneratorUtils.js';
 import {dress as cut, loadKit as load, type Kit} from '@/engine/hero/suit.base';
 import {U} from '@/engine/sky/uniforms';
+import {makeDrape, type Drape} from '@/engine/hero/drape';
+import {LENS, lens} from '@/engine/hero/lens';
 import {wetten} from '@/realistic/rain';
 import {live, NOISE} from '@/engine/core/shared';
 
@@ -27,25 +29,10 @@ export type {Kit};
 export async function loadKit(small = false): Promise<Kit> {
   const kit = await load(small);
   for (const t of [kit.skin, kit.cloth, kit.mask]) t.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [kit.skinRelief, kit.clothRelief, kit.maskRelief]) if (t) t.colorSpace = THREE.NoColorSpace;
   return kit;
 }
 
-/** the outline of one lens of his mask, as suit.ts draws it */
-function lens() {
-  const a = [0.0225, 1.69],
-    b = [0.0715, 1.7435],
-    out: [number, number][] = [];
-  const curve = (from: number[], by: number[], to: number[]) => {
-    for (let i = 0; i < 8; i++) {
-      const t = i / 8,
-        q = (k: number) => (1 - t) ** 2 * from[k]! + 2 * t * (1 - t) * by[k]! + t * t * to[k]!;
-      out.push([q(0), q(1)]);
-    }
-  };
-  curve(a, [0.057, 1.6945], b);
-  curve(b, [0.045, 1.7195], a);
-  return out;
-}
 /** signed distance to that outline, worked out once into a small picture: sixteen edges walked for each pixel, twice,
     made the mask's program the largest in the site */
 const WIDE = 0.12,
@@ -98,25 +85,42 @@ const worn = () =>
     .add(0.7)
     .mul(dye(0.6).r.mul(0.3).add(0.85))
     .mul(dye(3.4).g.mul(0.24).add(0.88));
-/** fine threads, fading out before they get smaller than a pixel */
-function weave() {
-  const p = positionGeometry.mul(720),
-    far = fwidth(positionGeometry.x.add(positionGeometry.y)).mul(720).smoothstep(0.6, 2.2).oneMinus();
-  return bumpNormal(sin(p.x.add(p.z)).mul(sin(p.y)).mul(0.0014).mul(far));
+/** a fine knit, fading out before it gets smaller than a pixel, on top of the relief of the picture: raised webs and
+    embroidery */
+const RELIEF = 0.0011;
+function threads(relief?: THREE.Texture) {
+  const p = positionGeometry.mul(2600),
+    far = fwidth(positionGeometry.x.add(positionGeometry.y).add(positionGeometry.z))
+      .mul(2600)
+      .smoothstep(0.5, 1.6)
+      .oneMinus(),
+    knit = sin(p.x.add(p.z)).mul(sin(p.y)).mul(0.00012).mul(far);
+  return bumpNormal(relief ? texture(relief).r.mul(RELIEF).add(knit) : knit);
 }
 /** after dark a film lights him a little, warm from the street */
 const night = uniform(0);
 
-function fabric(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
+interface Cloth {
+  relief?: THREE.Texture;
+  side?: THREE.Side;
+  /** dull cloth or a taut, slightly shiny suit */ rough: number;
+  sheen: number;
+}
+/** how much of a point is gold thread */
+const golden = (relief?: THREE.Texture) => (relief ? texture(relief).g.smoothstep(0.35, 0.75) : float(0));
+function fabric(map: THREE.Texture, {relief, side = THREE.FrontSide, rough, sheen}: Cloth) {
   const m = new THREE.MeshPhysicalNodeMaterial({side});
-  const base = texture(map).rgb.pow(1.1).mul(worn());
-  m.colorNode = base;
-  m.roughness = 0.72;
-  m.sheen = 0.55;
-  m.sheenRoughness = 0.55;
-  m.sheenColor = new THREE.Color(0x8a3c3a);
-  m.specularIntensity = 0.35;
-  m.normalNode = weave();
+  const gold = golden(relief),
+    base = texture(map).rgb.pow(1.08).mul(worn());
+  m.colorNode = mix(base, base.mul(1.25), gold);
+  m.roughnessNode = mix(float(rough), float(0.36), gold);
+  /* zari is metal wound round silk: half of each */
+  m.metalnessNode = gold.mul(0.72);
+  m.sheen = sheen;
+  m.sheenRoughness = 0.5;
+  m.sheenColor = new THREE.Color(0x6d4a63);
+  m.specularIntensity = 0.45;
+  m.normalNode = threads(relief);
   m.emissiveNode = base.mul(night);
   return m;
 }
@@ -126,16 +130,20 @@ function fabric(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
 function locks() {
   const m = new THREE.MeshPhysicalNodeMaterial({side: THREE.DoubleSide}),
     at = uv(),
-    band = at.y.step(0.95),
+    band = at.y.greaterThan(0.95).select(1, 0),
     deep = at.y.smoothstep(0, 0.3).mul(0.6).add(0.4),
     /* light only over the crest of a lock, not along all of it */
-    crest = at.y.smoothstep(0.08, 0.26).mul(at.y.smoothstep(0.38, 0.68).oneMinus()),
+    crest = at.y.smoothstep(0.1, 0.34).mul(at.y.smoothstep(0.5, 0.86).oneMinus()),
     base = mix(
-      mix(color(0x060408), color(0x120c18), at.x.smoothstep(0, 0.4)),
-      color(0x33243f),
+      mix(color(0x07060a), color(0x120f16), at.x.smoothstep(0, 0.4)),
+      color(0x2c2632),
       at.x.smoothstep(0.35, 1).mul(crest.mul(0.85).add(0.15)),
     );
-  m.colorNode = mix(base.mul(deep), color(0x1f56a8).mul(dye(5).r.mul(0.5).add(0.75)), band);
+  m.colorNode = mix(
+    base.mul(deep),
+    mix(color(0xc8892a), color(0x1b3fa4), at.y.smoothstep(0.958, 0.966)).mul(dye(5).r.mul(0.4).add(0.8)),
+    band,
+  );
   m.roughnessNode = mix(float(0.52), float(0.8), band);
   m.specularIntensity = 0.45;
   return m;
@@ -217,12 +225,12 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
   const added = root.children.filter(o => !before.has(o)) as THREE.SkinnedMesh[];
 
   const mood = uniform(0);
-  const mask = fabric(kit.mask);
+  const mask = fabric(kit.mask, {relief: kit.maskRelief, rough: 0.6, sheen: 0.35});
   {
     const face = attribute<'vec3'>('face', 'vec3'),
       q = vec2(face.x.abs(), face.y),
-      c = vec2(0.043, 1.7105),
-      a = vec2(0.72, 0.69).normalize(),
+      c = vec2(...LENS.middle),
+      a = vec2(...LENS.slant).normalize(),
       b = vec2(a.y.negate(), a.x),
       d = q.sub(c),
       k = mood.lessThan(0).select(mood.mul(0.5).add(1), mood.mul(0.2).add(1)),
@@ -231,19 +239,21 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
       e = eye(open),
       w = fwidth(o).max(0.0002),
       on = face.z.greaterThan(0.5).and(face.y.greaterThan(1.64)).and(face.y.lessThan(1.78)).select(1, 0),
-      black = color(new THREE.Color(0.0035, 0.003, 0.0045)),
+      black = color(new THREE.Color(0.004, 0.006, 0.024)),
       white = color(0xdfe4ea),
-      ring = o.sub(0.0022).smoothstep(w.negate(), w).oneMinus().mul(on),
+      ring = o.sub(LENS.rim).smoothstep(w.negate(), w).oneMinus().mul(on),
       glass = e.smoothstep(w.negate(), w).oneMinus().mul(on),
-      base = texture(kit.mask).rgb.pow(1.1).mul(worn());
+      base = mask.colorNode as THREE.Node<'vec3'>,
+      gold = golden(kit.maskRelief).mul(ring.oneMinus()).mul(glass.oneMinus());
     mask.colorNode = mix(mix(base, black, ring), white, glass);
-    mask.roughnessNode = mix(float(0.72), float(0.14), glass);
+    mask.roughnessNode = mix(mix(float(0.6), float(0.36), gold), float(0.16), glass);
+    mask.metalnessNode = gold.mul(0.72);
     mask.emissiveNode = mix(base.mul(night), white.mul(night).mul(1.6), glass);
   }
   const mats: Record<string, THREE.Material> = {
     mask,
-    body: fabric(kit.skin),
-    cloth: fabric(kit.cloth, THREE.DoubleSide),
+    body: fabric(kit.skin, {relief: kit.skinRelief, rough: 0.6, sheen: 0.35}),
+    cloth: fabric(kit.cloth, {relief: kit.clothRelief, side: THREE.DoubleSide, rough: 0.78, sheen: 0.6}),
     gold: new THREE.MeshPhysicalNodeMaterial({color: 0xe0a640, metalness: 1, roughness: 0.28}),
     hair: locks(),
   };
@@ -261,11 +271,43 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     o.userData.noRainMap = true;
     o.onBeforeRender = () => void (night.value = U.uDarkness.value * 0.09);
   });
+  const kept = added.filter((_, i) => i % 2 === 0);
+  /* the cloth leaves his skeleton: it is told each frame where it hangs */
+  const cloth = kept.find(o => o.userData.part === 'cloth'),
+    cut_ = kit.parts.cloth;
+  let drape: Drape | undefined;
+  if (cloth && cut_.far !== undefined && cut_.kind !== undefined) {
+    const loose = new THREE.Mesh(cloth.geometry, cloth.material);
+    Object.assign(loose, {
+      castShadow: true,
+      receiveShadow: true,
+      frustumCulled: false,
+      onBeforeRender: cloth.onBeforeRender,
+    });
+    Object.assign(loose.userData, cloth.userData);
+    /* what is said of skinned meshes elsewhere holds for it too: the sea mirrors it, and nothing is laid on it */
+    loose.userData.mirrored = true;
+    loose.raycast = () => {};
+    root.remove(cloth);
+    root.add(loose);
+    drape = makeDrape(
+      cloth.geometry,
+      {
+        far: new Uint8Array(kit.data, kit.base + cut_.far, cut_.n),
+        kind: new Uint8Array(kit.data, kit.base + cut_.kind, cut_.n),
+      },
+      kit.names,
+      kit.rest,
+      bones,
+      root,
+    );
+  }
   castCoarsely(
-    added.filter((_, i) => i % 2 === 0),
+    kept.filter(o => !drape || o !== cloth),
     root,
   );
   return {
+    drape,
     mood(m: number) {
       mood.value = Math.max(-1, Math.min(1, m));
     },

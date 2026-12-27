@@ -2,13 +2,26 @@ import * as THREE from 'three';
 import {heroData, heroPicture, onFullHero, PICTURES, wantsFullHero} from '@/engine/lib/heroFiles';
 import {inkMat, toon} from '@/engine/lib/materials';
 import {smoothstep} from '@/engine/lib/math';
+import {LENS, lens} from '@/engine/hero/lens';
 import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
 import {U} from '@/engine/sky/uniforms';
 
 /* The hero's body: Quaternius "Superhero Male" (CC0) painted with our own suit and fitted to the skeleton in skeleton.ts.
    hero.bin holds every part with its bone weights; the scripts that make it are in hero-source/ */
 
-type Part = {n: number; m: number; p: number; nr: number; uv: number; si: number; sw: number; i: number; f?: number};
+type Part = {
+  n: number;
+  m: number;
+  p: number;
+  nr: number;
+  uv: number;
+  si: number;
+  sw: number;
+  i: number;
+  f?: number;
+  far?: number;
+  kind?: number;
+};
 export type Kit = {
   names: string[];
   rest: Record<string, [number, number, number]>;
@@ -18,6 +31,10 @@ export type Kit = {
   skin: THREE.Texture;
   cloth: THREE.Texture;
   mask: THREE.Texture;
+  /** relief in red, gold thread in green */
+  skinRelief?: THREE.Texture;
+  clothRelief?: THREE.Texture;
+  maskRelief?: THREE.Texture;
 };
 
 /** `small`: half-size pictures, swapped for the full ones when a large picture of him is wanted */
@@ -30,11 +47,14 @@ export async function loadKit(small = false): Promise<Kit> {
     t.needsUpdate = true;
     return t;
   };
-  const [data, a, b, c] = await Promise.all([heroData(), ...PICTURES[small ? 'small' : 'full'].map(picture)] as const);
+  const [data, a, b, c, d, e, f] = await Promise.all([
+    heroData(),
+    ...PICTURES[small ? 'small' : 'full'].map(picture),
+  ] as const);
   if (small) {
     onFullHero(async () => {
       const full = await Promise.all(PICTURES.full.map(heroPicture));
-      [a, b, c].forEach((t, i) => {
+      [a, b, c, d, e, f].forEach((t, i) => {
         /* a new size needs new room on the card */
         t.dispose();
         t.image = full[i];
@@ -50,26 +70,14 @@ export async function loadKit(small = false): Promise<Kit> {
     skin: a,
     cloth: b,
     mask: c,
+    skinRelief: d,
+    clothRelief: e,
+    maskRelief: f,
   };
 }
 
 /* the white of the eyes is drawn live over the painted black, so he can narrow and widen them: -1 to 1 */
-const RIM = (() => {
-  const a = [0.0225, 1.69],
-    b = [0.0715, 1.7435],
-    n = 8,
-    p: string[] = [];
-  const curve = (from: number[], by: number[], to: number[]) => {
-    for (let i = 0; i < n; i++) {
-      const t = i / n,
-        q = (k: number) => ((1 - t) ** 2 * from[k] + 2 * t * (1 - t) * by[k] + t * t * to[k]).toFixed(5);
-      p.push(`vec2(${q(0)},${q(1)})`);
-    }
-  };
-  curve(a, [0.057, 1.6945], b);
-  curve(b, [0.045, 1.7195], a);
-  return p;
-})();
+const RIM = lens().map(p => `vec2(${p.map(v => v.toFixed(5)).join()})`);
 const EYES = `
 const vec2 E[${RIM.length}]=vec2[${RIM.length}](${RIM.join(',')});
 float eye(vec2 p){float d=1e9;bool s=false;for(int i=0,j=${RIM.length - 1};i<${RIM.length};j=i++){vec2 e=E[j]-E[i],w=p-E[i];vec2 b=w-e*clamp(dot(w,e)/dot(e,e),0.,1.);d=min(d,dot(b,b));
@@ -172,9 +180,9 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
       s.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-      if(vFace.z>.5&&vFace.y>1.64&&vFace.y<1.78){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(.043,1.7105),a=normalize(vec2(.72,.69)),b=vec2(-a.y,a.x),d=q-c;
+      if(vFace.z>.5&&vFace.y>1.64&&vFace.y<1.78){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(${LENS.middle.join()}),a=normalize(vec2(${LENS.slant.join()})),b=vec2(-a.y,a.x),d=q-c;
         float o=eye(q),k=uMood<0.?1.+uMood*.5:1.+uMood*.2;q=c+a*dot(d,a)+b*dot(d,b)/k;float e=eye(q),w=max(fwidth(o),.0002);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-.0022));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`,
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-${LENS.rim}));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`,
       );
   };
   mask.customProgramCacheKey = () => 'mask';

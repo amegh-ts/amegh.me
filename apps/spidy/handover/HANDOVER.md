@@ -116,9 +116,7 @@ Not proven or not done. The first three matter most.
    an error); marigold garlands close up; hover glow of tiffin, chai and autorickshaws; villains at night; which roofs
    get wet; less motion; the still level; his new simple shadow close up; the edge of his eyes close up; sound of rain
    and thunder has never been heard by anyone.
-6. **Stills** in `engine/core/stills/*.jpg` (the picture before the live Cover) are older than the last light and tree
-   changes. Take them again at the end (`tools/stills.mjs`).
-7. **Look:** villains still have cartoon shapes; better materials cannot change that, new models are a job of their own.
+6. **Look:** villains still have cartoon shapes; better materials cannot change that, new models are a job of their own.
    Facades repeat at a distance. Wet ground mirrors lamps and sky, not him.
 8. **Ask the owner:** the caption "It rains. It always rains at this part." (`src/content/captions.ts`) also shows on dry
    days. They decided that live weather, not the stop, decides the rain, and have not chosen a line for dry days.
@@ -129,7 +127,7 @@ Not proven or not done. The first three matter most.
   `develop` and `main` only; never bypass the hooks; no Claude co-author or attribution anywhere.
 - pnpm, never npm. Never deploy from the laptop.
 - Live weather decides the rain, at every stop. Never force it.
-- Keep: the hero's model and suit, places, flight paths, timing, texts, click areas, and the seeded row of random numbers
+- Keep: places, flight paths, timing, texts, click areas, and the seeded row of random numbers
   in the city layout (a new draw in the middle moves every later building). The cover maker and photo desk keep their
   comic look.
 - No new downloads, packages or URL parameters without asking. Tests drive the developer menu.

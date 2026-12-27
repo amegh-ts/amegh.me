@@ -47,7 +47,8 @@ export const ARM = {
 } satisfies {along: Stretch[]; end: Capsule[]};
 
 export const LEG = {
-  /* hip to knee, knee to ankle: the shorts are widest at the hem, the calf is high up */
+  /* hip to knee, knee to ankle: the dhoti stands off the leg and gives way when touched, so these are what
+     is left when it is pressed in; the calf is high up */
   along: [
     [0, 0.14, 0.58, 0.108],
     [0, 0.58, 0.84, 0.114],

@@ -631,7 +631,8 @@ export function createCity(
   }
   /* his pictures go to the card one at a time, the programs compile off the frame, and only then the first picture */
   async function prime() {
-    for (const texture of [kit.skin, kit.cloth, kit.mask]) {
+    for (const texture of [kit.skin, kit.cloth, kit.mask, kit.skinRelief, kit.clothRelief, kit.maskRelief]) {
+      if (!texture) continue;
       renderer.initTexture(texture);
       await new Promise(done => setTimeout(done));
       if (signal.aborted) return;

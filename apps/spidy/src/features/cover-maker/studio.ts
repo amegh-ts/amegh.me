@@ -110,16 +110,16 @@ async function build() {
   /* his parts come in the order of the kit; each says how it is drawn as a comic, with the original's ink widths and
      rim light. The mask keeps its own colour: the eyes are drawn live in it */
   const looksOf: Record<keyof Kit['parts'], Cel> = {
-      mask: {width: 0.75, rim: 0.22, rimColor: 0xff7a68, map: suit.mask, mask: true, hero: true},
-      body: {width: 0.75, rim: 0.24, rimColor: 0xff6a62, map: suit.skin, hero: true},
-      cloth: {width: 0.75, rim: 0, map: suit.cloth, hero: true},
-      gold: {width: 0.4, rim: 0.5, rimColor: 0xfff0c0, hero: true},
-      hair: {width: 0.45, rim: 0.45, rimColor: 0x6d4a5c, hero: true},
-    },
-    skinned = hero.body.children.filter(o => (o as THREE.SkinnedMesh).isSkinnedMesh);
-  (Object.keys(suit.parts) as (keyof Kit['parts'])[]).forEach((k, i) => {
-    if (skinned[i]) skinned[i].userData.cel = looksOf[k];
-  });
+    mask: {width: 0.75, rim: 0.22, rimColor: 0xff7a68, map: suit.mask, mask: true, hero: true},
+    body: {width: 0.75, rim: 0.24, rimColor: 0xff6a62, map: suit.skin, hero: true},
+    cloth: {width: 0.75, rim: 0, map: suit.cloth, hero: true},
+    gold: {width: 0.4, rim: 0.5, rimColor: 0xfff0c0, hero: true},
+    hair: {width: 0.45, rim: 0.45, rimColor: 0x6d4a5c, hero: true},
+  };
+  for (const o of hero.body.children) {
+    const part = o.userData.part as keyof Kit['parts'] | undefined;
+    if (part) o.userData.cel = looksOf[part];
+  }
   hero.root.updateMatrixWorld(true);
   const worn = {L: makeBangle(scene, 1), R: makeBangle(scene, 1)},
     thread = [makeLine(scene, 0xffffff), makeLine(scene, 0xffffff)];
