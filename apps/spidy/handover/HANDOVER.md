@@ -118,7 +118,7 @@ Not proven or not done. The first three matter most.
    and thunder has never been heard by anyone.
 6. **Look:** villains still have cartoon shapes; better materials cannot change that, new models are a job of their own.
    Facades repeat at a distance. Wet ground mirrors lamps and sky, not him.
-8. **Ask the owner:** the caption "It rains. It always rains at this part." (`src/content/captions.ts`) also shows on dry
+7. **Ask the owner:** the caption "It rains. It always rains at this part." (`src/content/captions.ts`) also shows on dry
    days. They decided that live weather, not the stop, decides the rain, and have not chosen a line for dry days.
 
 ## Rules of this repo and this owner
