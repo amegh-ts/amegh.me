@@ -74,3 +74,5 @@ The hero's body is "Superhero Male" from the Universal Base Characters by Quater
 ## Release and deploy
 
 Worker `amegh-spidy`, custom domain `spidy.amegh.me` (`wrangler.jsonc`); the address in the head tags is `VITE_SITE_URL` in `.env`. Bump `version` in `package.json` and merge `develop` into `main`; see [docs/releasing.md](../../docs/releasing.md).
+
+**Preview:** every push to `develop` that changes Spidy also deploys Worker `amegh-spidy-preview` (`wrangler.preview.jsonc`, `.github/workflows/preview-spidy.yml`) on its own `workers.dev` address, hidden from search engines. Anyone with the link can open it. Merging Spidy into `main` removes it; the next push to `develop` makes it again.
