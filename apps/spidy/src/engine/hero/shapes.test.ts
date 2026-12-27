@@ -24,21 +24,22 @@ const kit = {
   mask: new THREE.Texture(),
 } as Kit;
 
-type Vertex = {at: THREE.Vector3; bone: string; skin: [string, number][]};
+type Vertex = {at: THREE.Vector3; part: string; bone: string; skin: [string, number][]};
 function vertices() {
   const bones = Object.fromEntries(kit.names.map(n => [n, new THREE.Bone()])),
     root = new THREE.Group(),
     out: Vertex[] = [];
   dress(kit, bones, root);
   /* every part is drawn twice, the second time as its outline */
-  for (const mesh of root.children.filter((_, i) => i % 2 === 0) as THREE.Mesh[]) {
+  const parts = Object.keys(kit.parts);
+  for (const [n, mesh] of (root.children.filter((_, i) => i % 2 === 0) as THREE.Mesh[]).entries()) {
     const {position, skinIndex, skinWeight} = mesh.geometry.attributes;
     for (let i = 0; i < position!.count; i++) {
       const skin = [0, 1, 2, 3]
         .map(j => [kit.names[skinIndex!.getComponent(i, j)]!, skinWeight!.getComponent(i, j)] as [string, number])
         .filter(s => s[1] > 0);
       const bone = skin.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-      out.push({at: V().fromBufferAttribute(position as THREE.BufferAttribute, i), bone, skin});
+      out.push({at: V().fromBufferAttribute(position as THREE.BufferAttribute, i), part: parts[n]!, bone, skin});
     }
   }
   return out;
@@ -114,11 +115,12 @@ describe('the measured shapes', () => {
     ['belly', ['spine']],
     ['hips', ['hips', 'buttL', 'buttR']],
     ['neck', ['neck']],
-    ['head', ['head', 'hair']],
+    ['head', ['head']],
   ])('cover the %s', (_, bones) => {
     expect(
       covered(
-        mesh.filter(v => bones.includes(v.bone)).map(v => v.at),
+        /* his hair is loose: a hand may go through it */
+        mesh.filter(v => v.part !== 'hair' && bones.includes(v.bone)).map(v => v.at),
         trunk,
         0.012,
       ),

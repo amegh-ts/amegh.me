@@ -13,6 +13,7 @@ import {
   sin,
   texture,
   uniform,
+  uv,
   vec2,
 } from 'three/tsl';
 import {bumpNormal} from 'three/examples/jsm/generators/city/CityGeneratorUtils.js';
@@ -120,6 +121,26 @@ function fabric(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
   return m;
 }
 
+/** carved locks: near black, a little plum on the faces turned up. uv.x is how light a face is painted,
+    uv.y runs from root to tip; 1 is the headband */
+function locks() {
+  const m = new THREE.MeshPhysicalNodeMaterial({side: THREE.DoubleSide}),
+    at = uv(),
+    band = at.y.step(0.95),
+    deep = at.y.smoothstep(0, 0.3).mul(0.6).add(0.4),
+    /* light only over the crest of a lock, not along all of it */
+    crest = at.y.smoothstep(0.08, 0.26).mul(at.y.smoothstep(0.38, 0.68).oneMinus()),
+    base = mix(
+      mix(color(0x060408), color(0x120c18), at.x.smoothstep(0, 0.4)),
+      color(0x33243f),
+      at.x.smoothstep(0.35, 1).mul(crest.mul(0.85).add(0.15)),
+    );
+  m.colorNode = mix(base.mul(deep), color(0x1f56a8).mul(dye(5).r.mul(0.5).add(0.75)), band);
+  m.roughnessNode = mix(float(0.52), float(0.8), band);
+  m.specularIntensity = 0.45;
+  return m;
+}
+
 /** what his shadow is drawn from is on a layer of its own: the sun's camera looks at it, the picture's does not */
 /* not 1, which the site has for its fine things */
 const SHADOW_ONLY = 29;
@@ -224,7 +245,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     body: fabric(kit.skin),
     cloth: fabric(kit.cloth, THREE.DoubleSide),
     gold: new THREE.MeshPhysicalNodeMaterial({color: 0xe0a640, metalness: 1, roughness: 0.28}),
-    hair: new THREE.MeshPhysicalNodeMaterial({color: 0x120d10, roughness: 0.55, side: THREE.DoubleSide}),
+    hair: locks(),
   };
   for (const k of ['mask', 'body', 'cloth']) wetten(mats[k] as THREE.MeshPhysicalNodeMaterial, {porosity: 0.6});
   /* the original adds each part followed by its ink outline, in the order of the parts */
