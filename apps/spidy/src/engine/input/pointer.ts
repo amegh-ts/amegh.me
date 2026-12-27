@@ -18,7 +18,8 @@ export function listen(e: Engine) {
     names.forEach(n => addEventListener(n, f, quiet));
 
   on(['wheel', 'touchmove', 'pointerdown', 'keydown'], () => {
-    s.hurry = true;
+    /* a touch on the portal is not a wish to skip the entrance, which nobody has seen yet */
+    if (!document.getElementById('arrival')) s.hurry = true;
   });
   on(['pointermove'], ({clientX: x, clientY: y}) => {
     s.pointer.x = (x / innerWidth) * 2 - 1;

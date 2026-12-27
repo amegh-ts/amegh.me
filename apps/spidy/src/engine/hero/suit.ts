@@ -1,223 +1,249 @@
-import * as THREE from 'three';
-import {heroData, heroPicture, onFullHero, PICTURES, wantsFullHero} from '@/engine/lib/heroFiles';
-import {inkMat, toon} from '@/engine/lib/materials';
-import {smoothstep} from '@/engine/lib/math';
-import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
+/* the site's own hero, unchanged in shape, dressed in physical materials. The original builds the skinned parts; here
+   only their materials are changed, so every pose and flight works as before */
+import {NARROW} from '@/engine/lib/props';
+import * as THREE from 'three/webgpu';
+import {
+  attribute,
+  color,
+  float,
+  fwidth,
+  mix,
+  normalWorld,
+  positionGeometry,
+  sin,
+  texture,
+  uniform,
+  vec2,
+} from 'three/tsl';
+import {bumpNormal} from 'three/examples/jsm/generators/city/CityGeneratorUtils.js';
+import {dress as cut, loadKit as load, type Kit} from '@/engine/hero/suit.base';
 import {U} from '@/engine/sky/uniforms';
+import {wetten} from '@/realistic/rain';
+import {live, NOISE} from '@/engine/core/shared';
 
-/* The hero's body: Quaternius "Superhero Male" (CC0) painted with our own suit and fitted to the skeleton in skeleton.ts.
-   hero.bin holds every part with its bone weights; the scripts that make it are in hero-source/ */
+export type {Kit};
 
-type Part = {n: number; m: number; p: number; nr: number; uv: number; si: number; sw: number; i: number; f?: number};
-export type Kit = {
-  names: string[];
-  rest: Record<string, [number, number, number]>;
-  parts: Record<'mask' | 'body' | 'cloth' | 'gold' | 'hair', Part>;
-  data: ArrayBuffer;
-  base: number;
-  skin: THREE.Texture;
-  cloth: THREE.Texture;
-  mask: THREE.Texture;
-};
-
-/** `small`: half-size pictures, swapped for the full ones when a large picture of him is wanted */
 export async function loadKit(small = false): Promise<Kit> {
-  small &&= !wantsFullHero();
-  const picture = async (url: string) => {
-    const t = new THREE.Texture(await heroPicture(url));
-    t.flipY = false;
-    t.anisotropy = 8;
-    t.needsUpdate = true;
-    return t;
-  };
-  const [data, a, b, c] = await Promise.all([heroData(), ...PICTURES[small ? 'small' : 'full'].map(picture)] as const);
-  if (small) {
-    onFullHero(async () => {
-      const full = await Promise.all(PICTURES.full.map(heroPicture));
-      [a, b, c].forEach((t, i) => {
-        /* a new size needs new room on the card */
-        t.dispose();
-        t.image = full[i];
-        t.needsUpdate = true;
-      });
-    });
-  }
-  const size = new Uint32Array(data, 0, 1)[0];
-  return {
-    ...JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size))),
-    data,
-    base: 4 + size,
-    skin: a,
-    cloth: b,
-    mask: c,
-  };
+  const kit = await load(small);
+  for (const t of [kit.skin, kit.cloth, kit.mask]) t.colorSpace = THREE.SRGBColorSpace;
+  return kit;
 }
 
-/* the white of the eyes is drawn live over the painted black, so he can narrow and widen them: -1 to 1 */
-const RIM = (() => {
+/** the outline of one lens of his mask, as suit.ts draws it */
+function lens() {
   const a = [0.0225, 1.69],
     b = [0.0715, 1.7435],
-    n = 8,
-    p: string[] = [];
+    out: [number, number][] = [];
   const curve = (from: number[], by: number[], to: number[]) => {
-    for (let i = 0; i < n; i++) {
-      const t = i / n,
-        q = (k: number) => ((1 - t) ** 2 * from[k] + 2 * t * (1 - t) * by[k] + t * t * to[k]).toFixed(5);
-      p.push(`vec2(${q(0)},${q(1)})`);
+    for (let i = 0; i < 8; i++) {
+      const t = i / 8,
+        q = (k: number) => (1 - t) ** 2 * from[k]! + 2 * t * (1 - t) * by[k]! + t * t * to[k]!;
+      out.push([q(0), q(1)]);
     }
   };
   curve(a, [0.057, 1.6945], b);
   curve(b, [0.045, 1.7195], a);
-  return p;
-})();
-const EYES = `
-const vec2 E[${RIM.length}]=vec2[${RIM.length}](${RIM.join(',')});
-float eye(vec2 p){float d=1e9;bool s=false;for(int i=0,j=${RIM.length - 1};i<${RIM.length};j=i++){vec2 e=E[j]-E[i],w=p-E[i];vec2 b=w-e*clamp(dot(w,e)/dot(e,e),0.,1.);d=min(d,dot(b,b));
-  if((E[i].y>p.y)!=(E[j].y>p.y)&&p.x<(E[j].x-E[i].x)*(p.y-E[i].y)/(E[j].y-E[i].y)+E[i].x)s=!s;}return (s?-sqrt(d):sqrt(d))-.0012;}`;
-
-/* The model came with the whole turn of an upper arm squeezed into a short ring at the biceps, and a shoulder cap that
-   reached far down the arm, so raised arms looked bent there. Both are laid out again: a cap that fades out softly, then the
-   turn spread evenly down to the elbow */
-function spreadArm(kit: Kit, pos: Int16Array, index: Uint8Array, weight: Uint8Array) {
-  for (const e of ['L', 'R']) {
-    const [cap, half, full] = ['delt', 'upS', 'up'].map(n => kit.names.indexOf(n + e)),
-      from = new THREE.Vector3(...kit.rest['up' + e]),
-      arm = new THREE.Vector3(...kit.rest['fore' + e]).sub(from),
-      at = new THREE.Vector3();
-    for (let i = 0; i < index.length; i += 4) {
-      let sum = 0;
-      const free: number[] = [];
-      for (let j = i; j < i + 4; j++) {
-        const mine = weight[j] > 0 && (index[j] === cap || index[j] === half || index[j] === full);
-        if (mine) sum += weight[j];
-        if (mine || weight[j] === 0) free.push(j);
+  return out;
+}
+/** signed distance to that outline, worked out once into a small picture: sixteen edges walked for each pixel, twice,
+    made the mask's program the largest in the site */
+const WIDE = 0.12,
+  LOW = 1.63,
+  HIGH = 1.79,
+  ACROSS = 256,
+  DOWN = 320;
+function eyeField() {
+  const rim = lens(),
+    data = new Uint16Array(ACROSS * DOWN);
+  for (let j = 0; j < DOWN; j++) {
+    const py = LOW + ((j + 0.5) / DOWN) * (HIGH - LOW);
+    for (let i = 0; i < ACROSS; i++) {
+      const px = ((i + 0.5) / ACROSS) * WIDE;
+      let near = Infinity,
+        inside = false;
+      for (let k = 0, last = rim.length - 1; k < rim.length; last = k++) {
+        const [x, y] = rim[k]!,
+          [ox, oy] = rim[last]!,
+          ex = ox - x,
+          ey = oy - y,
+          wx = px - x,
+          wy = py - y,
+          t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey)));
+        near = Math.min(near, Math.hypot(wx - ex * t, wy - ey * t));
+        if (y > py !== oy > py && px < (ex / ey) * wy + x) inside = !inside;
       }
-      if (!sum || free.length < 2) continue;
-      const v = (i / 4) * 3,
-        along =
-          at
-            .set(pos[v], pos[v + 1], pos[v + 2])
-            .divideScalar(15000)
-            .sub(from)
-            .dot(arm) / arm.lengthSq(),
-        near = along < 0.36,
-        second = Math.round(
-          sum * (near ? smoothstep(-0.12, 0.36, along) : THREE.MathUtils.clamp((along - 0.36) / 0.52, 0, 1)),
-        );
-      for (const j of free) weight[j] = 0;
-      index[free[0]] = near ? cap : half;
-      weight[free[0]] = sum - second;
-      index[free[1]] = near ? half : full;
-      weight[free[1]] = second;
+      data[j * ACROSS + i] = THREE.DataUtils.toHalfFloat((inside ? -near : near) - 0.0012);
     }
   }
+  const t = new THREE.DataTexture(data, ACROSS, DOWN, THREE.RedFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
+let field: THREE.DataTexture | null = null;
+const eye = (p: THREE.Node<'vec2'>) =>
+  texture((field ??= eyeField()), vec2(p.x.div(WIDE), p.y.sub(LOW).div(HIGH - LOW))).level(float(0)).r;
 
-/* After dark he is lit as a film lights a night scene: warm light thrown up off the street on the side we see, and a
-   soft cool edge from the sky. A street lamp close by adds a warm edge on its side. All go by the clock and are nothing
-   by day */
-function nightLit<M extends THREE.MeshToonMaterial>(m: M) {
-  const before = m.onBeforeCompile.bind(m),
-    key = m.customProgramCacheKey();
-  m.onBeforeCompile = (s, renderer) => {
-    before(s, renderer);
-    s.uniforms.uNightFill = U.uDarkness;
-    Object.assign(s.uniforms, {uLamp: U.uLamp, uLampColor: U.uLampColor, uLampR: U.uLampR});
-    s.fragmentShader =
-      'uniform float uNightFill;\n' +
-      lampGlsl(lampSlots()) +
-      s.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `if(uNightFill>0.){vec3 eyeward=normalize(vViewPosition);float edge=1.-clamp(abs(dot(normal,eyeward)),0.,1.);
-          float under=smoothstep(.7,-.6,normal.y);
-          outgoingLight+=(diffuseColor.rgb*vec3(1.,.83,.68)*(.74+.3*under)+vec3(.058,.038,.032))*uNightFill;
-          outgoingLight+=vec3(.34,.48,.8)*smoothstep(.42,.92,edge)*(.55+.45*smoothstep(-.5,.5,normal.x+normal.y))*.46*uNightFill;
-          float warm=0.,side=0.;
-          for(int i=0;i<LAMPS;i++){vec3 to=(viewMatrix*vec4(uLamp[i].xyz,1.)).xyz+vViewPosition;float d=max(length(to),.001);
-            float near_=uLamp[i].w*(1.-smoothstep(uLampR*.6,uLampR*1.3,d)),facing=dot(normal,to/d);
-            warm=max(warm,near_*smoothstep(0.,.2,facing));side=max(side,near_*smoothstep(.2,.35,facing));}
-          /* and the street's own glow from below: a clear gold edge against the cool one from the sky */
-          outgoingLight+=vec3(1.,.6,.2)*smoothstep(.55,.66,edge)*smoothstep(.3,-.3,normal.y)*.55*uNightFill;
-          outgoingLight+=diffuseColor.rgb*uLampColor*side*.16+uLampColor*warm*smoothstep(.5,.62,edge)*.32;}
-        #include <opaque_fragment>`,
-      );
-  };
-  m.customProgramCacheKey = () => 'night-' + key;
+/* cloth takes less light where it folds under, and its dye is never flat */
+const dye = (scale: number) =>
+  texture(
+    NOISE,
+    vec2(positionGeometry.x.add(positionGeometry.z.mul(0.7)), positionGeometry.y.add(positionGeometry.z)).mul(scale),
+  );
+const worn = () =>
+  normalWorld.y
+    .smoothstep(-0.8, 0.5)
+    .mul(0.3)
+    .add(0.7)
+    .mul(dye(0.6).r.mul(0.3).add(0.85))
+    .mul(dye(3.4).g.mul(0.24).add(0.88));
+/** fine threads, fading out before they get smaller than a pixel */
+function weave() {
+  const p = positionGeometry.mul(720),
+    far = fwidth(positionGeometry.x.add(positionGeometry.y)).mul(720).smoothstep(0.6, 2.2).oneMinus();
+  return bumpNormal(sin(p.x.add(p.z)).mul(sin(p.y)).mul(0.0014).mul(far));
+}
+/** after dark a film lights him a little, warm from the street */
+const night = uniform(0);
+
+function fabric(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
+  const m = new THREE.MeshPhysicalNodeMaterial({side});
+  const base = texture(map).rgb.pow(1.1).mul(worn());
+  m.colorNode = base;
+  m.roughness = 0.72;
+  m.sheen = 0.55;
+  m.sheenRoughness = 0.55;
+  m.sheenColor = new THREE.Color(0x8a3c3a);
+  m.specularIntensity = 0.35;
+  m.normalNode = weave();
+  m.emissiveNode = base.mul(night);
   return m;
 }
 
-export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THREE.Object3D) {
-  const list = kit.names.map(n => bones[n]);
-  const skeleton = new THREE.Skeleton(
-    list as THREE.Bone[],
-    kit.names.map(n => {
-      const [x, y, z] = kit.rest[n];
-      return new THREE.Matrix4().makeTranslation(-x, -y, -z);
-    }),
-  );
-  const mood = {value: 0};
-  const suit = toon(0xffffff, {map: kit.skin, rim: 0.24, rimColor: 0xff6a62}),
-    mask = toon(0xffffff, {map: kit.mask, rim: 0.22, rimColor: 0xff7a68}),
-    rim = mask.onBeforeCompile;
-  mask.onBeforeCompile = (s, r) => {
-    rim.call(mask, s, r);
-    s.uniforms.uMood = mood;
-    s.vertexShader =
-      'attribute vec3 face;varying vec3 vFace;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace=face;');
-    s.fragmentShader =
-      'uniform float uMood;varying vec3 vFace;' +
-      EYES +
-      '\n' +
-      s.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-      if(vFace.z>.5&&vFace.y>1.64&&vFace.y<1.78){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(.043,1.7105),a=normalize(vec2(.72,.69)),b=vec2(-a.y,a.x),d=q-c;
-        float o=eye(q),k=uMood<0.?1.+uMood*.5:1.+uMood*.2;q=c+a*dot(d,a)+b*dot(d,b)/k;float e=eye(q),w=max(fwidth(o),.0002);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-.0022));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`,
-      );
-  };
-  mask.customProgramCacheKey = () => 'mask';
-  const mats = {
-    mask: nightLit(mask),
-    body: nightLit(suit),
-    cloth: nightLit(toon(0xffffff, {map: kit.cloth, side: THREE.DoubleSide})),
-    gold: nightLit(toon(0xe6a93a, {rim: 0.5, rimColor: 0xfff0c0})),
-    hair: nightLit(toon(0x2b2027, {rim: 0.45, rimColor: 0x6d4a5c, side: THREE.DoubleSide})),
-  };
-  const widths = {mask: 0.75, body: 0.75, cloth: 0.75, gold: 0.4, hair: 0.45};
-  for (const k of Object.keys(kit.parts) as (keyof typeof mats)[]) {
-    const q = kit.parts[k],
-      at = (o: number) => kit.base + o,
-      g = new THREE.BufferGeometry(),
-      pos = new Int16Array(kit.data, at(q.p), q.n * 3);
-    g.setAttribute(
-      'position',
-      new THREE.BufferAttribute(
-        Float32Array.from(pos, v => v / 15000),
-        3,
-      ),
-    );
-    const n = new Int8Array(kit.data, at(q.nr), q.n * 4),
-      n3 = new Float32Array(q.n * 3);
-    for (let i = 0; i < q.n; i++) for (let j = 0; j < 3; j++) n3[i * 3 + j] = n[i * 4 + j] / 127;
-    g.setAttribute('normal', new THREE.BufferAttribute(n3, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(kit.data, at(q.uv), q.n * 2), 2, true));
-    const index = new Uint8Array(kit.data, at(q.si), q.n * 4).slice(),
-      weight = new Uint8Array(kit.data, at(q.sw), q.n * 4).slice();
-    spreadArm(kit, pos, index, weight);
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
-    if (q.f !== undefined)
-      g.setAttribute('face', new THREE.BufferAttribute(new Float32Array(kit.data, at(q.f), q.n * 3), 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(kit.data, at(q.i), q.m), 1));
-    for (const m of [mats[k], inkMat(widths[k])]) {
-      const o = new THREE.SkinnedMesh(g, m);
-      o.frustumCulled = false;
-      root.add(o);
-      o.bind(skeleton, new THREE.Matrix4());
+/** what his shadow is drawn from is on a layer of its own: the sun's camera looks at it, the picture's does not */
+/* not 1, which the site has for its fine things */
+const SHADOW_ONLY = 29;
+/** points this close, carried by the same bone, are one in the shadow: under a texel of the shadow map */
+const COARSE = 0.03;
+
+/** his casting parts as one coarse skin: seventy thousand triangles were drawn a second time only for a shape a few
+    hundred shadow texels tall */
+function shadowSkin(parts: THREE.SkinnedMesh[]) {
+  const position: number[] = [],
+    index: number[] = [],
+    weight: number[] = [],
+    out: number[] = [],
+    one = new Map<string, number>();
+  for (const {geometry} of parts) {
+    const at = geometry.attributes.position!,
+      bones = geometry.attributes.skinIndex!,
+      shares = geometry.attributes.skinWeight!,
+      to: number[] = [];
+    for (let i = 0; i < at.count; i++) {
+      const key = `${Math.round(at.getX(i) / COARSE)},${Math.round(at.getY(i) / COARSE)},${Math.round(
+        at.getZ(i) / COARSE,
+      )},${bones.getX(i)}`;
+      let n = one.get(key);
+      if (n === undefined) {
+        one.set(key, (n = position.length / 3));
+        position.push(at.getX(i), at.getY(i), at.getZ(i));
+        index.push(bones.getX(i), bones.getY(i), bones.getZ(i), bones.getW(i));
+        weight.push(shares.getX(i), shares.getY(i), shares.getZ(i), shares.getW(i));
+      }
+      to.push(n);
+    }
+    const {index: faces} = geometry,
+      count = faces ? faces.count : at.count;
+    for (let t = 0; t < count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => to[faces ? faces.getX(t + k) : t + k]!) as [number, number, number];
+      if (a !== b && b !== c && c !== a) out.push(a, b, c);
     }
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+  g.setIndex(out);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** swaps the casting of his parts for one coarse copy on the same bones */
+function castCoarsely(parts: THREE.SkinnedMesh[], root: THREE.Object3D) {
+  const casting = parts.filter(o => o.castShadow);
+  if (!casting.length) return;
+  const proxy = new THREE.SkinnedMesh(shadowSkin(casting), new THREE.MeshBasicNodeMaterial({side: THREE.DoubleSide}));
+  proxy.bind(casting[0]!.skeleton, casting[0]!.bindMatrix);
+  proxy.name = 'shadow-skin';
+  proxy.layers.set(SHADOW_ONLY);
+  proxy.castShadow = true;
+  proxy.frustumCulled = casting[0]!.frustumCulled;
+  proxy.userData.noRainMap = true;
+  root.add(proxy);
+  for (const o of casting) o.castShadow = false;
+  /* the sun's camera looks at what the picture's does, and at this */
+  let sun: THREE.DirectionalLight | undefined;
+  live.before.add(() => {
+    sun ??= live.scene?.children.find(o => (o as THREE.DirectionalLight).isDirectionalLight) as
+      THREE.DirectionalLight | undefined;
+    if (sun && live.camera) sun.shadow.camera.layers.mask = live.camera.layers.mask | (1 << SHADOW_ONLY);
+  });
+}
+
+export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THREE.Object3D) {
+  const before = new Set(root.children);
+  cut(kit, bones, root);
+  const added = root.children.filter(o => !before.has(o)) as THREE.SkinnedMesh[];
+
+  const mood = uniform(0);
+  const mask = fabric(kit.mask);
+  {
+    const face = attribute<'vec3'>('face', 'vec3'),
+      q = vec2(face.x.abs(), face.y),
+      c = vec2(0.043, 1.7105),
+      a = vec2(0.72, 0.69).normalize(),
+      b = vec2(a.y.negate(), a.x),
+      d = q.sub(c),
+      k = mood.lessThan(0).select(mood.mul(0.5).add(1), mood.mul(0.2).add(1)),
+      open = c.add(a.mul(d.dot(a))).add(b.mul(d.dot(b).div(k))),
+      o = eye(q),
+      e = eye(open),
+      w = fwidth(o).max(0.0002),
+      on = face.z.greaterThan(0.5).and(face.y.greaterThan(1.64)).and(face.y.lessThan(1.78)).select(1, 0),
+      black = color(new THREE.Color(0.0035, 0.003, 0.0045)),
+      white = color(0xdfe4ea),
+      ring = o.sub(0.0022).smoothstep(w.negate(), w).oneMinus().mul(on),
+      glass = e.smoothstep(w.negate(), w).oneMinus().mul(on),
+      base = texture(kit.mask).rgb.pow(1.1).mul(worn());
+    mask.colorNode = mix(mix(base, black, ring), white, glass);
+    mask.roughnessNode = mix(float(0.72), float(0.14), glass);
+    mask.emissiveNode = mix(base.mul(night), white.mul(night).mul(1.6), glass);
+  }
+  const mats: Record<string, THREE.Material> = {
+    mask,
+    body: fabric(kit.skin),
+    cloth: fabric(kit.cloth, THREE.DoubleSide),
+    gold: new THREE.MeshPhysicalNodeMaterial({color: 0xe0a640, metalness: 1, roughness: 0.28}),
+    hair: new THREE.MeshPhysicalNodeMaterial({color: 0x120d10, roughness: 0.55, side: THREE.DoubleSide}),
+  };
+  for (const k of ['mask', 'body', 'cloth']) wetten(mats[k] as THREE.MeshPhysicalNodeMaterial, {porosity: 0.6});
+  /* the original adds each part followed by its ink outline, in the order of the parts */
+  const names = Object.keys(kit.parts);
+  added.forEach((o, i) => {
+    if (i % 2) return root.remove(o);
+    o.material = mats[names[i / 2]!]!;
+    o.receiveShadow = true;
+    /* on a phone the hair and the trinkets lie inside his own shadow's outline at that map size */
+    o.castShadow = !(NARROW && (names[i / 2] === 'gold' || names[i / 2] === 'hair'));
+    o.userData.part = names[i / 2];
+    /* or the rain's map keeps a dry patch of his shape */
+    o.userData.noRainMap = true;
+    o.onBeforeRender = () => void (night.value = U.uDarkness.value * 0.09);
+  });
+  castCoarsely(
+    added.filter((_, i) => i % 2 === 0),
+    root,
+  );
   return {
     mood(m: number) {
       mood.value = Math.max(-1, Math.min(1, m));

@@ -56,8 +56,8 @@ export function makeIdle(e: Engine) {
     const pace = paces[s.at];
     if (!arrived) pace.arrive();
     arrived = true;
-    const free = s.goal === s.at && s.trick === 0 && s.charge === 0 && !webs.busy(),
-      performer = scenes[s.at].performer,
+    const performer = scenes[s.at].performer,
+      free = s.goal === s.at && s.trick === 0 && s.charge === 0 && !webs.busy() && !performer?.asked,
       acts = places[s.at].acts;
     if (act) {
       t += s.dt;

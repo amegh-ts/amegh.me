@@ -1,5 +1,6 @@
 import {lazy, Suspense, useEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
+import {Loads} from '@/ui/Loads';
 import {addressBehind, HASH} from './history';
 import './credits-shell.css';
 
@@ -58,9 +59,11 @@ export function Credits() {
       onClose={() => store.get().credits && leave()}
     >
       {open && (
-        <Suspense fallback={null}>
-          <Show close={leave} />
-        </Suspense>
+        <Loads close={leave}>
+          <Suspense fallback={null}>
+            <Show close={leave} />
+          </Suspense>
+        </Loads>
       )}
     </dialog>
   );

@@ -1,5 +1,5 @@
 /* the hero alone in front of a camera, on glass: whatever is behind him on the cover shows through */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {makeBangle} from '@/engine/hero/bangle';
 import {springs} from '@/engine/hero/motion';
 import {makeRunner} from '@/engine/hero/skeleton';
@@ -9,9 +9,10 @@ import {canvasTex} from '@/engine/lib/canvas';
 import {inkK, NIGHT_RIM, toon} from '@/engine/lib/materials';
 import {im} from '@/engine/lib/shapes';
 import type {Pose} from '@/engine/hero/poses';
-import {DROP, type Shape} from './arrange';
-import {ACTS, PLACES, type Act, type Place} from './looks';
-import {makeRivalStage} from './rivals/stage';
+import {DROP, type Shape} from '@/features/cover-maker/arrange';
+import {ACTS, PLACES, type Act, type Place} from '@/features/cover-maker/looks';
+import {makeRivalStage} from '@/features/cover-maker/rivals/stage';
+import {setMood, shoot, type Cel} from './cel';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   rad = (d: number) => (d * Math.PI) / 180;
@@ -82,10 +83,10 @@ async function build() {
     kit = null;
   });
   const suit = await kit;
-  THREE.ColorManagement.enabled = false;
   const canvas = document.createElement('canvas');
-  const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true, preserveDrawingBuffer: true});
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const renderer = new THREE.WebGPURenderer({canvas, antialias: true, alpha: true, forceWebGL: true});
+  await renderer.init();
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -106,6 +107,19 @@ async function build() {
   scene.add(table);
   const hero = makeRunner(suit);
   table.add(hero.root);
+  /* his parts come in the order of the kit; each says how it is drawn as a comic, with the original's ink widths and
+     rim light. The mask keeps its own colour: the eyes are drawn live in it */
+  const looksOf: Record<keyof Kit['parts'], Cel> = {
+      mask: {width: 0.75, rim: 0.22, rimColor: 0xff7a68, map: suit.mask, mask: true, hero: true},
+      body: {width: 0.75, rim: 0.24, rimColor: 0xff6a62, map: suit.skin, hero: true},
+      cloth: {width: 0.75, rim: 0, map: suit.cloth, hero: true},
+      gold: {width: 0.4, rim: 0.5, rimColor: 0xfff0c0, hero: true},
+      hair: {width: 0.45, rim: 0.45, rimColor: 0x6d4a5c, hero: true},
+    },
+    skinned = hero.body.children.filter(o => (o as THREE.SkinnedMesh).isSkinnedMesh);
+  (Object.keys(suit.parts) as (keyof Kit['parts'])[]).forEach((k, i) => {
+    if (skinned[i]) skinned[i].userData.cel = looksOf[k];
+  });
   hero.root.updateMatrixWorld(true);
   const worn = {L: makeBangle(scene, 1), R: makeBangle(scene, 1)},
     thread = [makeLine(scene, 0xffffff), makeLine(scene, 0xffffff)];
@@ -132,7 +146,15 @@ async function build() {
     c = V(),
     base = V();
   const looks = {x: 0, y: 0};
-  const rivals = makeRivalStage(renderer),
+  /* the villains' stage draws through this, so that they are put into cel paint too */
+  const inked = {
+    domElement: canvas,
+    setSize: (w: number, h: number, style?: boolean) => renderer.setSize(w, h, style),
+    render(s: THREE.Scene, c: THREE.Camera) {
+      shoot(renderer, s, c);
+    },
+  };
+  const rivals = makeRivalStage(inked as unknown as Parameters<typeof makeRivalStage>[0]),
     crown = V();
   let last: Act | null = null,
     /* a small picture was taken in between, so he is not where the live one left him */ away = false;
@@ -169,7 +191,7 @@ async function build() {
       }
     }
     hero.pose(pose, 0, looks, hold, 0, dt);
-    hero.mood(act.rush === 'burst' ? -0.7 : act.hang ? 0.7 : 0);
+    setMood(act.rush === 'burst' ? -0.7 : act.hang ? 0.7 : 0);
 
     for (const n of ['fov', 'far', 'turn', 'tilt'] as const) cam[n] += (act[n] - cam[n]) * k;
     cam.look.lerp(a.fromArray(act.look), k);
@@ -249,7 +271,7 @@ async function build() {
       }
     }
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
-    renderer.render(scene, camera);
+    shoot(renderer, scene, camera);
     return canvas;
   }
   /** the middle of his head and its radius on the last picture, in shares of its width and height */
@@ -304,10 +326,9 @@ async function build() {
     headAt: (act: Act) => (shape(act), heads.get(act)!),
     head,
     rivals,
-    lost: () => renderer.getContext().isContextLost(),
+    lost: () => false,
     stop() {
       renderer.dispose();
-      renderer.forceContextLoss();
     },
   };
 }

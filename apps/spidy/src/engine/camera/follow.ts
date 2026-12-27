@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
-import {AVE} from '@/engine/city/layout';
+import {AVE, INLET} from '@/engine/city/layout';
 import {HIP} from '@/engine/flight/leg';
 import {clamp, deg, lerpAngle, rad, smoothstep as ss, V} from '@/engine/lib/math';
 import {TALL} from './framing';
@@ -20,6 +20,14 @@ const CLEAR = 1.4,
 /** `v`, bent smoothly so that it never passes `most` */
 const under = (v: number, most: number) =>
   v <= most - SOFT ? v : v >= most + SOFT ? most : v - (v - most + SOFT) ** 2 / (4 * SOFT);
+
+/** flight seconds the camera takes to come round behind him, or back to a stop's own view: at least `QUICK`, and
+    `CALM` more for every radian of the way, so a long way round is a sweep and not a whip */
+const QUICK = 1.15,
+  CALM = 1.6;
+const sweep = (way: number, time: number) => 1 - ss(0, Math.max(QUICK, Math.abs(way) * CALM), time);
+/** the short way round from angle `from` to angle `to` */
+const round = (from: number, to: number) => lerpAngle(from, to, 1) - from;
 
 export function makeFollow(e: Engine) {
   const {trip: s, motion: m, view, camera, places, legs} = e;
@@ -80,8 +88,6 @@ export function makeFollow(e: Engine) {
     const feet = at !== null && !hangs(places[at]) ? A[1] : center.y - HIP,
       level = feet + between(middle(near), middle(far));
     look.y = level + (s.trick > 0 ? (center.y - HIP - A[1]) * 0.6 : 0);
-    /** how far the camera has stepped back for a web over water */
-    let wide = 0;
     if (at === null) {
       const l = legs[leg];
       l.rail(tau, tmp);
@@ -91,22 +97,28 @@ export function makeFollow(e: Engine) {
       let bias = Math.sin((tau / l.T) * Math.PI * 2) * 0.42;
       if (l.wall) bias += (l.wall.side * Math.sign(l.left.x) * WALL_VIEW.out - bias) * hug;
       tmp.copy(l.F).negate().addScaledVector(l.left, bias);
-      azimuth = lerpAngle(azimuth, Math.atan2(tmp.x, tmp.z), air);
+      /* each stop's view is a way round from straight behind him, and is let go of, or come to, in its own time */
+      const behind = Math.atan2(-l.F.x, -l.F.z),
+        leaving = round(behind, a[0]),
+        coming = round(behind, b[0]);
+      azimuth =
+        behind +
+        round(behind, Math.atan2(tmp.x, tmp.z)) * air +
+        leaving * sweep(leaving, tau) +
+        coming * sweep(coming, l.T - tau);
       elevation += (rad(1.5) - elevation) * air;
       distance += ((narrow ? 12.5 : 8.8) - distance) * air;
       if (l.wall) distance += WALL_VIEW.back * hug * air;
       look.addScaledVector(l.F, 2.2 * air * dir);
       if (l.wall) look.x += l.wall.side * WALL_VIEW.aside * hug * air;
       const water = overInlet(l, tau, center, fov + 12, look);
-      wide = water.w;
-      distance += Math.max(0, water.back - distance) * wide;
+      distance += Math.max(0, water.back - distance) * water.w;
     }
-    if (s.snap) focus.copy(look);
+    if (s.snap || s.reframe) focus.copy(look);
     else focus.lerp(look, 1 - Math.exp(-dt * (9 + (3 + 16 * hug) * Math.min(1, air * 4))));
     /* in a deep dive or a high throw he stays inside the frame */
     if (at === null && air > 0) {
-      /* stepped back over water, he may be far below what it looks at */
-      const room = distance * (0.3 + 0.2 * wide);
+      const room = distance * 0.3;
       focus.y += (clamp(focus.y, center.y - room, center.y + room) - focus.y) * air;
     }
     /* a tilted phone peeks round him while he is at rest; flights have their own camera */
@@ -122,8 +134,11 @@ export function makeFollow(e: Engine) {
       camera.position.y += s.pointer.sy * 0.3;
     }
     camera.position.y = Math.max(camera.position.y, 2);
-    /* over the avenue the camera stays between its two rows of buildings */
-    const over = air * (1 - ss(AVE - 1.5, AVE + 0.5, Math.abs(center.x)));
+    /* over the avenue the camera stays between its two rows of buildings. On the inlet's side there is no west row to
+       stay inside of, so the hold is off there, eased in at the inlet's two banks */
+    const z = camera.position.z,
+      open = camera.position.x < 0 ? ss(INLET[0], INLET[0] + 8, z) * (1 - ss(INLET[1] - 8, INLET[1], z)) : 0,
+      over = air * (1 - ss(AVE - 1.5, AVE + 0.5, Math.abs(center.x))) * (1 - open);
     if (over > 0) {
       const x = camera.position.x,
         held = Math.sign(x) * under(Math.abs(x), Math.max(AVE - CLEAR, Math.abs(center.x) + 0.2));
@@ -136,7 +151,7 @@ export function makeFollow(e: Engine) {
       camera.position.y -= Math.sin(since * 46) * 0.2 * hit;
       camera.rotateZ(Math.sin(since * 38) * 0.012 * hit);
     }
-    if (!reduced && at === null) camera.rotateZ(-m.roll * 0.22 * air * dir);
+    if (!reduced && at === null) camera.rotateZ(-(s.bank ?? m.roll * dir) * 0.22 * air);
     camera.fov = fov + air * (9 + clamp((m.speed - 20) / 12) * 7);
     if (m.introWeight > 0) entrance();
     const free = (1 - air) * (1 - m.introWeight),

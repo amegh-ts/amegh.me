@@ -1,8 +1,11 @@
 /* Electro himself: black suit, yellow lightning, and a mask of bolts that sticks out all round his head */
+import {fine} from './fine';
 import * as THREE from 'three';
 import {makeBrawler, patch} from '@/engine/lib/brawler';
-import {flat, toon} from '@/engine/lib/materials';
-import {im, loft, mesh} from '@/engine/lib/shapes';
+import {flat} from '@/engine/lib/materials';
+import {SPARK} from './kit';
+import {cloth, skin as flesh, soft, steel as metal} from './stuff';
+import {im, mesh} from '@/engine/lib/shapes';
 
 const DOUBLE = {side: THREE.DoubleSide};
 
@@ -26,9 +29,37 @@ const HALF = [
 ];
 
 export function makeElectro(parent: THREE.Object3D) {
-  const suit = toon(0x2b2838, {rim: 0.4, rimColor: 0xffe88a}),
-    gold = toon(0xffc81e, {emissive: 0xffa000, emissiveIntensity: 0.35, rim: 0.5, rimColor: 0xffffff, ...DOUBLE}),
-    skin = toon(0xf0b48c, {rim: 0.4, rimColor: 0xfff0b0}),
+  /* a woven, rubber-coated suit that creases at the joints; painted armour plates, chipped and scratched, that glow.
+     His own sparks light both */
+  const weave = {
+      grain: [22, 22, 22] as [number, number, number],
+      bump: 0.35,
+      vary: 0.3,
+      roughness: 0.46,
+      metalness: 0.2,
+      weave: 210,
+      folds: [5, 46, 5] as [number, number, number],
+      foldDepth: 0.2,
+      sheen: 3.2,
+      scratch: 0.25,
+      spark: 0.55,
+      porous: 0.4,
+    },
+    suit = cloth(0x2b2838, {...weave, real: 0x1f202c}),
+    gold = metal(0xffc81e, {
+      real: 0xc48f22,
+      mottle: 0.55,
+      emissive: 0xffa000,
+      emissiveIntensity: 0.25,
+      grain: [6, 30, 6],
+      vary: 0.4,
+      patchy: 0.4,
+      roughness: 0.36,
+      metalness: 0.7,
+      spark: 0.3,
+      ...DOUBLE,
+    }),
+    skin = flesh(0xf0b48c, {real: 0xbc8a70, spark: 0.5}),
     eyes = flat(0xffffff, DOUBLE),
     dark = flat(0x1a0d14, DOUBLE),
     white = flat(0xfff8e4, DOUBLE);
@@ -65,7 +96,7 @@ export function makeElectro(parent: THREE.Object3D) {
       0.05,
     );
   im(
-    loft([
+    soft([
       [-0.03, 0.196, 0.152],
       [0.04, 0.188, 0.146],
     ]),
@@ -89,7 +120,12 @@ export function makeElectro(parent: THREE.Object3D) {
         [0.035, 0],
       ].map(([x, y]) => new THREE.Vector2(x, y * long)),
     );
-    const geo = new THREE.ExtrudeGeometry(shape, {depth: 0.012, bevelEnabled: false}).rotateY((s * Math.PI) / 2);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.008,
+      bevelSize: 0.004,
+      bevelThickness: 0.004,
+      bevelSegments: 2,
+    }).rotateY((s * Math.PI) / 2);
     im(geo, gold, s * out, top, 0, parentOf, 0.4);
   };
   zig(body.armL.upper, 1, -0.03, 0.27, 0.078);
@@ -98,7 +134,7 @@ export function makeElectro(parent: THREE.Object3D) {
   zig(body.legR.upper, -1, -0.02, 0.42, 0.105);
 
   head.scale.setScalar(1.14);
-  const skull = loft(
+  const skull = soft(
     [
       [-0.03, 0.05, 0.052, 0, 0.06],
       [0.02, 0.082, 0.085, 0, 0.04],
@@ -107,12 +143,12 @@ export function makeElectro(parent: THREE.Object3D) {
       [0.24, 0.108, 0.12],
       [0.31, 0.06, 0.07],
     ],
-    {n: 30},
+    {n: 40},
   );
   im(skull, skin, 0, 0, 0, head, 0.9);
   /* hood: covers the back and the top, leaves the jaw free */
   im(
-    loft(
+    soft(
       [
         [-0.05, 0.085, 0.09, 0, 0.0],
         [0.05, 0.11, 0.115, 0, 0.008],
@@ -122,7 +158,7 @@ export function makeElectro(parent: THREE.Object3D) {
       ],
       {from: 0.75, to: Math.PI * 2 - 0.75, n: 24},
     ),
-    toon(0x2b2838, {rim: 0.7, rimColor: 0xffe88a, ...DOUBLE}),
+    cloth(0x2b2838, {...weave, real: 0x1f202c, ...DOUBLE}),
     0,
     0,
     0,
@@ -130,7 +166,7 @@ export function makeElectro(parent: THREE.Object3D) {
     0.9,
   );
   im(
-    loft([
+    soft([
       [0.2, 0.116, 0.13],
       [0.25, 0.117, 0.13],
       [0.33, 0.066, 0.076],
@@ -156,7 +192,12 @@ export function makeElectro(parent: THREE.Object3D) {
     hole.lineTo(s * 0.045, 0.14);
     mask.holes.push(hole);
   }
-  const plate = new THREE.ExtrudeGeometry(mask, {depth: 0.018, bevelEnabled: false}),
+  const plate = new THREE.ExtrudeGeometry(mask, {
+      depth: 0.01,
+      bevelSize: 0.004,
+      bevelThickness: 0.005,
+      bevelSegments: 3,
+    }),
     p = plate.attributes.position;
   /* bent round his face; the long points stand off */
   for (let i = 0; i < p.count; i++) {
@@ -169,7 +210,7 @@ export function makeElectro(parent: THREE.Object3D) {
   /* eyes: nothing but light behind the mask */
   for (const s of [-1, 1])
     mesh(new THREE.PlaneGeometry(0.086, 0.074), eyes, s * 0.054, 0.17, 0.117, head).rotation.y = s * 0.36;
-  im(new THREE.ConeGeometry(0.018, 0.05, 6), skin, 0, 0.092, 0.142, head, 0.4).rotation.x = 0.25;
+  im(new THREE.ConeGeometry(0.018, 0.05, fine(16)), skin, 0, 0.092, 0.142, head, 0.4).rotation.x = 0.25;
   const grin = new THREE.Group();
   head.add(grin);
   patch(
@@ -204,7 +245,7 @@ export function makeElectro(parent: THREE.Object3D) {
     grin,
     0.01,
   );
-  const daze = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.009, 6, 14), dark);
+  const daze = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.009, fine(6), fine(14)), dark);
   daze.position.set(0, 0.022, 0.128);
   head.add(daze);
 
@@ -217,9 +258,15 @@ export function makeElectro(parent: THREE.Object3D) {
     /** `charge` 0 to 2: how brightly he burns. `burnt` 0 to 1: all fuses blown */
     power(charge: number, burnt: number) {
       gold.color.copy(lit).lerp(soot, burnt * 0.8);
-      gold.emissiveIntensity = (1 - burnt) * (0.3 + 0.55 * charge);
+      /* the current in him is never quite steady */
+      const now = performance.now() / 1000,
+        flicker = 1 + 0.22 * Math.sin(now * 23) * Math.sin(now * 7.3);
+      gold.emissiveIntensity = (1 - burnt) * (0.12 + 0.4 * charge) * flicker;
       skin.color.copy(warm).lerp(grey, burnt * 0.8);
       eyes.color.setHex(burnt > 0.5 ? 0x2a2430 : 0xffffff);
+      /* and he lights what is near him */
+      chest.getWorldPosition(SPARK.at.value);
+      SPARK.power.value = (1 - burnt) * (0.35 + 0.75 * charge) * flicker;
       grin.visible = burnt < 0.5;
       daze.visible = !grin.visible;
     },

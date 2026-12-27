@@ -52,6 +52,8 @@ export function makeMoves({trip: s, motion: m, places, points}: Engine) {
     mix(blend, shot, aim.body, target);
     if (!m.planted && !hanging) m.center.y += 0.34 * aim.hop;
     const arm = held[aim.arm];
+    /* he only points along it, unless something that carries him pulls that hand harder */
+    if (aim.reach > arm.w) arm.free = true;
     arm.w = Math.max(arm.w, aim.reach);
     arm.to = aim.to;
     arm.real = true;

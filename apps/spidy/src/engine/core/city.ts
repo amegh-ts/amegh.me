@@ -47,6 +47,7 @@ import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
 import {endIntro, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
+import {live as shared} from './shared';
 import {playingIn} from './show';
 import {type Finish, makePost} from './post';
 import {LEVEL, makeQuality, modest} from './quality';
@@ -91,10 +92,12 @@ export function createCity(
   makeSea(scene, mobile);
   const lots = plan(places, legs, mobile),
     city = build(scene, lots, places, mobile);
+  /* the roof he starts from is told apart from the others by where he is on it */
+  const home = stops.find(s => s.id === 'experience')!.place.position;
   for (const lot of lots) {
     const p = lot.own >= 0 ? places[lot.own] : null;
     if (p?.roof?.dressed)
-      shaded(roof(scene, lot, p.position[1] - (p.roof.ledge ? 0.5 : 0), p.roof.ledge ? p.position : null));
+      shaded(roof(scene, lot, p.position[1] - (p.roof.ledge ? 0.5 : 0), p.roof.ledge ? p.position : null, home));
   }
   const groups = places.map(p => {
     const g = new THREE.Group();
@@ -202,13 +205,18 @@ export function createCity(
   engine.idle = makeIdle(engine);
   engine.pokes = makePokes(engine, city.boxes);
 
-  const quality = makeQuality(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75), relayout, {
+  /** the sharpest this screen is drawn: read again when the window moves to another */
+  const sharpest = () => Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75);
+  let sharp = sharpest();
+  const quality = makeQuality(sharp, relayout, {
     mode: store.get().graphics,
     weak: modest(navigator),
     patient: !mobile,
   });
   let beat = 0,
     programs = 0,
+    /** time since the last picture was drawn */ owed = 0,
+    /** the stop the standing picture shows, while drawing has stopped */ pictured: number | null = null,
     arrived: number | null = null;
   function thin() {
     drops.geometry.setDrawRange(0, quality.level >= LEVEL.sparse ? drops.geometry.attributes.position.count / 2 : 1e6);
@@ -242,7 +250,7 @@ export function createCity(
     post.keepOnly(finish());
     layout();
     thin();
-    trip.snap = true;
+    trip.reframe = true;
     /* a held city is not drawing by itself */
     if (import.meta.env.DEV && warp.speed === 0) draw();
   }
@@ -388,7 +396,7 @@ export function createCity(
     scenes.forEach((s, i) => {
       if (groups[i].visible) s.update?.({time, hero: points, calm: reduced, near: at === i && since > 0.15});
     });
-    far.sync(trip.snap, motion.shown, quality.level >= LEVEL.lazy);
+    far.sync(trip.snap || trip.reframe, motion.shown, quality.level >= LEVEL.lazy);
     if (!reduced && (quality.level < LEVEL.lazy || beat % 2 === 0)) city.traffic(time);
   }
 
@@ -432,7 +440,7 @@ export function createCity(
     /* the two transitions live in the whole pass */
     if (kind === 'lite' && (wipe > 0 || pull > 0)) kind = 'full';
     if (kind === 'cine') face();
-    post.draw(scene, camera, null, kind);
+    return post.draw(scene, camera, null, kind);
   }
 
   const mouth = V(),
@@ -445,18 +453,30 @@ export function createCity(
       head,
       mouth: toScreen(hero.head.localToWorld(mouth.set(0, 0.055, 0.11))),
       radius: Math.abs(head[1] - top),
-      at: engine.settled() || (trip.intro === null && trip.at === trip.goal) ? trip.at : null,
+      /* standing still, he is not drawn where he is: nothing may follow him */
+      at:
+        shared.tier !== 'still' && (engine.settled() || (trip.intro === null && trip.at === trip.goal))
+          ? trip.at
+          : null,
       flipping: trip.trick > 0,
       scripted: engine.scripted(),
     });
   }
 
+  /* while the clock is held nothing else draws or tells the page */
+  function redrawHeld() {
+    draw();
+    if (watched()) report();
+  }
+
   let before = performance.now(),
+    /* a lost device: nothing may start the loop again */
+    lost = false,
     /* nothing is drawn until the shaders are ready */
     primed = false;
   /** `forced`: a fixed step in seconds, for tests */
   function frame(now: number, forced?: number) {
-    if (!primed) return;
+    if (!primed || lost) return;
     const raw = now - before;
     before = now;
     beat++;
@@ -479,21 +499,38 @@ export function createCity(
     if (motion.landed && trip.since > 1.95) endIntro(engine);
     weather();
     surroundings();
-    if (admit(trip.snap)) far.soon(trip.snap);
+    const jumped = trip.snap || trip.reframe;
+    if (admit(jumped)) far.soon(jumped);
     /* a stop may bring in something new that throws a shadow */
     if (quality.level >= LEVEL.flat && beat % 90 === 0) casters();
     card();
-    draw();
+    /* a standing picture is drawn once more when he has arrived somewhere new */
+    if (shared.tier !== 'still' || trip.at === null) pictured = trip.at;
+    else if (trip.at !== pictured && trip.since > 1.5) {
+      pictured = trip.at;
+      post.redraw();
+    }
+    const drew = draw();
     if (watched()) report();
     /* a frame that had to compile a shader says nothing about the machine */
-    const compiled = renderer.info.programs?.length ?? 0;
-    if (compiled !== programs) quality.pause(500);
-    programs = compiled;
+    const made = (renderer.info.memory as unknown as {programs: number}).programs;
+    /* only more than ever before: programs thrown away and made again must not keep it from being judged */
+    if (made > programs) {
+      quality.pause(500);
+      programs = made;
+    }
     /* nor do the first moments at a stop, while its things are brought in */
     if (trip.at !== arrived && trip.at !== null) quality.pause(2000);
     arrived = trip.at;
-    if (!forced && !trip.snap && !trip.pull && raw < 500) quality.measure(raw, performance.now() - began);
-    trip.snap = false;
+    if (!forced && !jumped && !trip.pull && raw < 500) {
+      owed += raw;
+      /* standing still nothing is drawn, and the time is still counted */
+      if (drew || shared.tier === 'still') {
+        quality.measure(owed, performance.now() - began);
+        owed = 0;
+      }
+    } else owed = 0;
+    trip.snap = trip.reframe = false;
   }
 
   let raf = 0,
@@ -505,7 +542,7 @@ export function createCity(
     raf = requestAnimationFrame(loop);
   };
   const start = () => {
-    if (running || !primed) return;
+    if (running || !primed || lost) return;
     running = true;
     /* opened, or shown again after a hidden tab or a window over it */
     quality.pause(2000);
@@ -536,6 +573,7 @@ export function createCity(
     'webglcontextlost',
     e => {
       e.preventDefault();
+      lost = true;
       stop();
       canvas.hidden = true;
       root.classList.remove('gl');
@@ -546,14 +584,23 @@ export function createCity(
   addEventListener(
     'resize',
     () => {
-      if (!view.narrow && canvas.clientWidth === view.width && canvas.clientHeight === view.height) return;
+      const now = sharpest();
+      if (now === sharp && canvas.clientWidth === view.width && canvas.clientHeight === view.height) {
+        /* a phone's address bar: only how the stops are framed depends on what is visible */
+        if (!view.narrow) return;
+        frameStops(view, places);
+        if (!running) frame(performance.now());
+        else if (import.meta.env.DEV && warp.speed === 0) redrawHeld();
+        return;
+      }
+      if (now !== sharp) quality.sharpen((sharp = now));
       layout();
       quality.pause(2000);
       /* what is worth drawing from afar depends on the size of the picture */
       far.renew();
-      trip.snap = true;
+      trip.reframe = true;
       if (!running) frame(performance.now());
-      else if (import.meta.env.DEV && warp.speed === 0) draw();
+      else if (import.meta.env.DEV && warp.speed === 0) redrawHeld();
     },
     {signal},
   );
@@ -564,7 +611,8 @@ export function createCity(
     ? openPort({engine, renderer, quality, step: () => frame(performance.now(), 1 / 60), refresh})
     : null;
   if (wantsIntro()) startIntro(engine);
-  if (!reduced) trip.wipe = 1;
+  /* the portal is the opening. Only without it does the closed web tear, with the spider climbing out */
+  if (!reduced && !document.getElementById('arrival')) trip.wipe = 1;
   const unwarm = warmUp({renderer, scene, camera});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
   async function furnish(loads: ReturnType<Extras[number]>[]) {
@@ -593,7 +641,12 @@ export function createCity(
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
     far.sync(true, trip.station, quality.level >= LEVEL.lazy);
     const loads = extras.map(load => load());
-    await Promise.all([compiledShown(renderer, scene, camera), post.warm()]);
+    await Promise.all([
+      compiledShown(renderer, scene, camera),
+      post.warm(),
+      /* the words are hidden until said: made now, so that the first one does not wait */
+      compiled(renderer, words.sprites[0]!, camera, scene, [words.sprites[0]!]),
+    ]);
     if (signal.aborted) return;
     let timer = 0;
     await Promise.race([

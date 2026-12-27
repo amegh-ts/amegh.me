@@ -1,5 +1,6 @@
 import {lazy, Suspense, useEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
+import {Loads} from '@/ui/Loads';
 
 /* the drawing desk brings its own 3D stage, so it only loads when somebody wants a cover */
 const CoverDesk = lazy(() => import('./CoverDesk'));
@@ -25,15 +26,17 @@ export function CoverMaker() {
       }}
     >
       {open && (
-        <Suspense
-          fallback={
-            <p className="wait" id="cover-title">
-              Setting up the drawing desk
-            </p>
-          }
-        >
-          <CoverDesk close={close} />
-        </Suspense>
+        <Loads close={close} id="cover-title">
+          <Suspense
+            fallback={
+              <p className="wait" id="cover-title">
+                Setting up the drawing desk
+              </p>
+            }
+          >
+            <CoverDesk close={close} />
+          </Suspense>
+        </Loads>
       )}
     </dialog>
   );

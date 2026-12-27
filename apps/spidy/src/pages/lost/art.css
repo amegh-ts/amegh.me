@@ -11,7 +11,7 @@
   position: relative;
   width: var(--w);
   aspect-ratio: 4 / 5;
-  cursor: crosshair;
+  cursor: var(--cur-web);
 }
 .stage > * {
   position: absolute;

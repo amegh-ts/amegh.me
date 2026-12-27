@@ -81,7 +81,14 @@ const lostPage = (): Plugin => ({
 
 export default defineConfig({
   plugins: [addressTags(), gzipFile(), lostPage(), react()],
-  resolve: {alias: {'@': fileURLToPath(new URL('./src', import.meta.url))}},
+  resolve: {
+    /* one copy of three for the site and for its add-ons: the one with WebGPURenderer */
+    alias: [
+      {find: /^three$/, replacement: 'three/webgpu'},
+      {find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url))},
+    ],
+  },
+  optimizeDeps: {include: ['three/webgpu', 'three/tsl']},
   server: {port: 8766, host: true},
   preview: {port: 8766, host: true},
   test: {setupFiles: './src/test-setup.ts'},

@@ -44,19 +44,25 @@ export function makeRain(world: World, hero?: () => import('three/webgpu').Vecto
     fall = makeFall(world, hero),
     sound = makeSound();
 
+  let dry = false;
   const rain: Rain = {
     pace: 1,
     prepare: () => fall.prepare(),
     show: () => fall.show(),
     less: on => fall.less(on),
     update(dt) {
-      mapper.update(dt);
       const falling = LIVE.rain.value,
         want = settled(falling),
         /* harder rain wets faster: about 25 s to puddles at a fair rain */
         quick = Math.max(0.35, falling / 0.6),
         d = dt * rain.pace,
         {film, cracks, pools} = LIVE;
+      /* nothing reads the map on a dry day with dry ground */
+      if (falling > 0 || film.value > 0 || cracks.value > 0 || pools.value > 0) {
+        if (dry) mapper.again();
+        dry = false;
+        mapper.update(dt);
+      } else dry = true;
       film.value = step(film.value, want.film, d, 8 / quick, 60);
       /* cracks wait for a film, low spots for the cracks */
       const cracksTo = film.value > 0.45 || want.cracks < cracks.value ? want.cracks : cracks.value;

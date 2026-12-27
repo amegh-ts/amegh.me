@@ -21,6 +21,10 @@ export interface Pose {
   webR: number;
   /** holding a thread that runs up and down in front of him: right fist and both soles, left fist */ clasp: number;
   claspL: number;
+  /** the sole is pressed flat on a web behind him; the turn of that foot then says how far the toes point out from
+      straight down */
+  soleL: number;
+  soleR: number;
   /** palms pressed together, fingers up */ palms: number;
 }
 // prettier-ignore
@@ -29,7 +33,7 @@ export const REST_POSE: Pose={hips:[0,1.035,0],hr:[0,0,0],sp:[0,0,0],ch:[0,0,0],
   lf:[.15,.085,.02],lk:[.18,0,1],lfp:[0,12],rf:[-.15,.085,-.02],rk:[-.18,0,1],rfp:[0,-12],
   webL:0,webR:0,
   /* holding a thread that runs up and down in front of him: right fist and both soles, left fist */
-  clasp:0,claspL:0,palms:0};
+  clasp:0,claspL:0,soleL:0,soleR:0,palms:0};
 const P = (o: Partial<Pose>): Pose => ({...REST_POSE, ...o});
 // prettier-ignore
 export const POSES={
@@ -64,11 +68,12 @@ export const POSES={
   /* head down on his own line: it runs between his soles and through his fist, knees out, the left arm hanging loose */
   bat:P({hips:[0,1,0],hr:[-5,0,0],sp:[4,-4,0],ch:[6,-8,0],hd:[4,-4,0],lh:[.36,1.93,.16],le:[1,.1,-.5],rh:[-.07,.99,.23],re:[-1,.1,-.2],
     lf:[.08,.4,.2],lk:[1,.1,.3],lfp:[30,20],rf:[-.08,.52,.2],rk:[-1,.1,.3],rfp:[30,-20],webR:1,clasp:1}),
-  /* stuck to a web behind him like a spider: fists and soles on its threads, knees and elbows out */
-  cling:P({hips:[.02,.97,.05],hr:[10,-6,-4],sp:[6,2,3],ch:[2,-4,3],hd:[-8,8,3],lh:[.44,1.59,-.13],le:[1,-.7,.3],rh:[-.64,1.265,-.13],re:[-.6,-1,.4],
-    lf:[.46,.565,-.12],lk:[1,.5,.8],lfp:[66,30],rf:[-.32,.2,-.12],rk:[-1,.2,.9],rfp:[72,-26],webL:1,webR:1}),
-  clingB:P({hips:[-.07,.9,.09],hr:[16,8,5],sp:[8,-2,-2],ch:[4,4,-3],hd:[-18,-14,-5],lh:[.44,1.59,-.13],le:[1,-.7,.3],rh:[-.64,1.265,-.13],re:[-.6,-1,.4],
-    lf:[.46,.565,-.12],lk:[1,.5,.8],lfp:[66,30],rf:[-.32,.2,-.12],rk:[-1,.2,.9],rfp:[72,-26],webL:1,webR:1}),
+  /* stuck to a web behind him like a spider: fists and soles on its threads, knees and elbows out. His hips hang off it
+     and his shoulders lean back to it, or his hands would not get there */
+  cling:P({hips:[.02,.95,.13],hr:[-8,-4,-3],sp:[-2,2,2],ch:[-2,-3,2],hd:[6,8,3],lh:[.58,1.64,-.08],le:[1,-.7,.3],rh:[-.72,1.24,-.08],re:[-.6,-1,.4],
+    lf:[.6,.6,-.09],lk:[.9,.5,1],lfp:[66,50],rf:[-.5,.3,-.09],rk:[-.9,.3,1],rfp:[72,-45],webL:1,webR:1,soleL:1,soleR:1}),
+  clingB:P({hips:[-.03,.91,.17],hr:[-6,3,3],sp:[0,-2,-2],ch:[-2,3,-3],hd:[-2,-14,-5],lh:[.58,1.64,-.08],le:[1,-.7,.3],rh:[-.72,1.24,-.08],re:[-.6,-1,.4],
+    lf:[.6,.6,-.09],lk:[.9,.5,1],lfp:[66,50],rf:[-.5,.3,-.09],rk:[-.9,.3,1],rfp:[72,-45],webL:1,webR:1,soleL:1,soleR:1}),
   /* second resting poses he drifts into and out of */
   perchB:P({hips:[.05,.46,-.16],hr:[24,10,3],sp:[18,2,0],ch:[10,6,-2],hd:[-46,-14,3],lh:[.32,.45,.46],le:[1,0,0],rh:[-.1,.13,.4],re:[-1,.4,-.2],
     lf:[.3,.085,.1],lk:[.9,.6,.9],lfp:[0,34],rf:[-.32,.085,.02],rk:[-.9,.6,.9],rfp:[0,-38]}),

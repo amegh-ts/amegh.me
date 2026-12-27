@@ -21,6 +21,7 @@ export interface Hold {
   reach?: number;
   /** measure from the posed shoulder instead of the resting one */ real?: boolean;
   /** 1: the web-shooting hand, 0: a fist */ sign?: number;
+  /** he only points or shoots along it: the hand may leave the direction to get past his own body */ free?: boolean;
 }
 export type Holds = Record<Side, Hold>;
 
@@ -39,6 +40,7 @@ export interface Performer {
   /** he is busy with it right now */ readonly active: boolean;
   step(dt: number, free: boolean): void;
   /** a good moment for something else */ ready(): boolean;
+  /** the visitor has asked for it: whatever he is doing by himself ends */ readonly asked?: boolean;
   /** writes the whole pose, returns how far the body turns, in degrees */ pose(out: Pose): number;
   /** where his hands go while active */ hold(hands: Holds): void;
   /** how much he narrows his eyes, 0 to -1 */ squint(): number;
@@ -140,6 +142,8 @@ export interface Trip {
   time: number;
   dt: number;
   /** the picture has jumped: nothing may ease from the last frame */ snap: boolean;
+  /** the picture has a new size or level: the camera may not ease from the last frame, he moves on */ reframe: boolean;
+  /** how far the camera is to bank with him, in flight, whatever way round he still is */ bank?: number;
   /** stop he is at, or null in the air */ at: number | null;
   goal: number;
   leg: number;
@@ -167,6 +171,7 @@ export interface Motion {
   center: THREE.Vector3;
   heading: THREE.Vector3;
   yaw: number;
+  /** the way he faced in the frame before */ yawBefore: number;
   pitch: number;
   roll: number;
   planted: boolean;

@@ -1,6 +1,6 @@
 # Spidy (`apps/spidy`)
 
-A comic-book version of the portfolio: a masked hero swings through a 3D city, one stop per project. Vite, React, TypeScript, Three.js and GSAP. It is its own site, next to the main site in `apps/profile`.
+A comic-book version of the portfolio: a masked hero swings through a realistic, cinematic 3D city, one stop per project. The pages, cards and issues are drawn as a comic; the city is lit physically, with rain and wet streets. Vite, React, TypeScript, Three.js (`WebGPURenderer`, with its WebGL 2 fallback where there is no WebGPU) and GSAP. It is its own site, next to the main site in `apps/profile`.
 
 ## Run locally
 
@@ -19,8 +19,8 @@ src/content/          all text: one file per project, plus skills, experience, c
                       issues/, quips.ts, frontpage.ts, credits.ts, weather.ts, festivals.ts, github.ts,
                       usage.ts (where each skill was used), stories.ts (a short story for each job)
 src/stops/<id>/       one folder per stop: Card.tsx (text), scene.ts (3D), light.ts, its props,
-                      and the scene that plays there (doc-ock, electro, ferry, goblin, symbiote, train)
-src/features/         things that stand on their own: arrival (through the portal on amegh.me), cover-maker, captions, city-life, kozhikode,
+                      and the scene that plays there (doc-ock, electro, ferry, goblin, train)
+src/features/         things that stand on their own: arrival (the portal that loads the page), cover-maker, captions, city-life, kozhikode,
                       issues (case studies as comics), balloons (what he says), photo (a picture for a front page),
                       credits (end credits), weather (live Kozhikode weather), festivals (dressings by date),
                       pokes (small things that answer a touch), options (the Options window)
@@ -34,6 +34,7 @@ src/engine/           the 3D city; knows no stop by name. `villains/` holds the 
   city/  sky/         buildings, bridge, cranes; sky, sea, rain, light
   effects/  audio/    dust, words, shade, spider-sense; sound
   lib/                small helpers everybody may use
+src/realistic/        rain and wet surfaces (rain/), roof pieces (roof.ts), noise, shared types (world.ts)
 src/ui/  src/styles/  menu, rail, card; css by part
 src/app/              start-up, store, one gesture one stop, the visitor's choices (prefs.ts)
 worker/index.ts       Cloudflare Worker: http to https redirect

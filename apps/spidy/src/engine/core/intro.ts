@@ -1,19 +1,12 @@
-/* the entrance plays once a day; coming back lands straight on the page */
+/* the entrance: he swings in whenever the site opens on its first stop */
 import {reduced} from '@/app/store';
 import type {Engine} from './engine';
 import {PERIOD} from '@/engine/flight/clock';
 
-const SEEN = 'spidy-entrance';
 const root = document.documentElement;
 
-export const wantsIntro = () => {
-  if (reduced || scrollY > 40) return false;
-  try {
-    return Date.now() - Number(localStorage.getItem(SEEN) || 0) > 864e5;
-  } catch {
-    return true;
-  }
-};
+/** not on a link to another stop or to a window over the city, nor for less motion */
+export const wantsIntro = () => !reduced && scrollY <= 40 && location.hash.length <= 1;
 
 /** he is already swinging down the avenue toward the first stop; only the camera is special */
 export function startIntro({trip, legs}: Engine) {
@@ -33,11 +26,6 @@ export function startIntro({trip, legs}: Engine) {
 
 export function endIntro({trip}: Engine) {
   if (trip.intro === null) return;
-  try {
-    localStorage.setItem(SEEN, String(Date.now()));
-  } catch {
-    /* private mode */
-  }
   trip.intro = null;
   root.classList.remove('intro', 'named');
 }
