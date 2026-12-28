@@ -65,7 +65,7 @@ html:has(#cover[open]) {
   max-width: 100%;
   max-height: var(--tall);
   background: var(--paper);
-  cursor: grab;
+  cursor: var(--cur-grab);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -74,7 +74,7 @@ html:has(#cover[open]) {
   opacity: 0;
 }
 :where(#cover) .stage canvas:active {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing);
 }
 .maker .tip {
   color: var(--paper);
@@ -96,7 +96,7 @@ html:has(#cover[open]) {
   min-height: 44px;
   margin: -4px 0;
   padding: 0 12px;
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 /* the cover stays put, only the choices scroll */
 .maker form {
@@ -153,14 +153,14 @@ html:has(#cover[open]) {
   min-height: 44px;
   margin: -6px 0;
   padding-left: 10px;
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 .maker .show input {
   width: 21px;
   height: 21px;
   margin: 0;
   accent-color: var(--red);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 .maker input[type='text']:disabled {
   background: #e9ddc6;
@@ -198,7 +198,7 @@ html:has(#cover[open]) {
   background: #fff;
   color: var(--ink);
   font: 700 17px var(--head);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -261,7 +261,7 @@ html:has(#cover[open]) {
   background: none;
   color: var(--ink);
   font: 700 18px var(--head);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
   touch-action: manipulation;
 }
 .maker .groups button:first-child {
@@ -329,7 +329,7 @@ html:has(#cover[open]) {
 }
 .maker .btn:disabled {
   opacity: 0.55;
-  cursor: default;
+  cursor: not-allowed;
 }
 .maker [role='status']:empty {
   display: none;

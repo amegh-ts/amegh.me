@@ -29,7 +29,7 @@
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
+  cursor: var(--cur-pointer);
   display: grid;
   place-items: center;
 }

@@ -1,14 +1,25 @@
 /* the kanikonna (Cassia fistula) in full bloom: a slender tree 11 to 14 m tall with few leaves, hung all over with
  * loose chains of five-petalled yellow flowers, and what has dropped from it on the ground. 1 m is 1.7 units */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  materialColor,
+  mix,
+  positionGeometry,
+  positionLocal,
+  positionWorld,
+  sin,
+  smoothstep,
+  uniform,
+  vec3,
+} from 'three/tsl';
 import {GY} from '@/engine/city/layout';
 import {canvasTex} from '@/engine/lib/canvas';
 import {toon} from '@/engine/lib/materials';
 import {makeRandom} from '@/engine/lib/random';
 import {swayRate, wind} from '@/engine/sky/wind';
-import {many, place, type Placed} from './bits';
-import {merge, rod, v} from './shapes';
-import type {Stage, Zone} from './stage';
+import {many, place, type Placed} from '@/features/festivals/bits';
+import {merge, rod, v} from '@/features/festivals/shapes';
+import type {Stage, Zone} from '@/features/festivals/stage';
 
 export const YELLOWS = [0xffd400, 0xffe436, 0xffc400];
 const BARK = 0x8c7a66,
@@ -54,45 +65,31 @@ export function racemeShape(flowers: number) {
 
 /** flowers that swing from their stalks with the wind */
 export function racemes(stage: Stage, key: Zone, list: Placed[], flowers: number) {
-  const mat = toon(0xffffff, {map: flowerTex(), alphaTest: 0.45, side: THREE.DoubleSide, emissive: 0xffffff}),
-    time = {value: 0},
+  const map = flowerTex(),
+    mat = toon(0xffffff, {map, alphaTest: 0.45, side: THREE.DoubleSide}) as unknown as THREE.MeshStandardNodeMaterial,
     way = {value: new THREE.Vector3()},
-    glow = {value: 0.3},
-    dusk = {value: 0};
-  mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, {uT: time, uWay: way, uGlow: glow, uDusk: dusk});
-    s.vertexShader =
-      'uniform float uT;uniform vec3 uWay;\n' +
-      s.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-      vec3 root=instanceMatrix[3].xyz;
-      float s=length(instanceMatrix[0].xyz);
-      vec3 dir=transpose(mat3(instanceMatrix))*uWay/(s*s);
-      float phase=root.x*1.7+root.y*2.3+root.z*.9;
-      transformed+=dir*(-position.y)*(1.+.8*sin(uT*${swayRate(1.2).toFixed(2)}+phase));`,
-      );
-    s.vertexShader = 'varying float vHigh;\n' + s.vertexShader;
-    s.vertexShader = s.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      vHigh=(instanceMatrix*vec4(transformed,1.)).y;`,
-    );
-    /* lit a little by its own colour, so yellow stays yellow on the shaded side. After dark the street lamps below
-       light it warm, fading up into the crown */
-    s.fragmentShader =
-      'uniform float uGlow,uDusk;varying float vHigh;\n' +
-      s.fragmentShader.replace(
-        'vec3 totalEmissiveRadiance = emissive;',
-        `vec3 totalEmissiveRadiance = emissive*mix(vec3(uGlow),vec3(1.,.74,.36)*(1.05-.6*smoothstep(${(GY + 9).toFixed(1)},${(GY + 24).toFixed(1)},vHigh)),uDusk);`,
-      );
-    s.fragmentShader = s.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
-      totalEmissiveRadiance*=diffuseColor.rgb;`,
-    );
-  };
-  mat.customProgramCacheKey = () => 'konna';
+    time = uniform(0),
+    push = uniform(way.value),
+    glow = uniform(0.3),
+    dusk = uniform(0);
+  /* lit a little by its own colour, so yellow stays yellow on the shaded side. After dark the street lamps below
+     light it warm, fading up into the crown */
+  const high = positionWorld.y,
+    swing = sin(time.mul(swayRate(1.2)).add(positionWorld.x.mul(1.7)).add(positionWorld.z.mul(0.9)))
+      .mul(0.8)
+      .add(1);
+  mat.positionNode = positionLocal.add(push.mul(positionGeometry.y.negate()).mul(swing));
+  mat.emissiveNode = materialColor.rgb.mul(
+    mix(
+      vec3(glow),
+      vec3(1, 0.5, 0.11).mul(
+        smoothstep(GY + 9, GY + 24, high)
+          .mul(-0.6)
+          .add(1.05),
+      ),
+      dusk,
+    ).mul(0.6),
+  );
   many(stage, key, racemeShape(flowers), mat, list);
   stage.tick(t => {
     glow.value = 0.42;

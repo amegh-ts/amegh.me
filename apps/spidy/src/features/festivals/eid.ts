@@ -10,7 +10,7 @@ import {box, cyl, lathe, merge, paint, rod, v} from './shapes';
 import {cloth, many, offPath, place, type Placed} from './bits';
 import {stalls} from './stalls';
 import {awning, balcony, claim, headline, spotsOf} from './first';
-import {blocksView, CHAI, chaiFrame, CONTACT, EXPERIENCE, makeWalls, roofOf, UNITIDE} from './spots';
+import {blocksView, CHAI, chaiFrame, CONTACT, EXPERIENCE, makeWalls, roofOf, teamLine, UNITIDE} from './spots';
 import {softDot, type Dress, type Stage, type Zone} from './stage';
 
 const WARM = [0xffd76a, 0xffc46a, 0xfff0c8],
@@ -441,10 +441,10 @@ function dress(stage: Stage, quiet: boolean) {
       0.5,
     );
   }
-  const team = stage.stopFrame(UNITIDE);
-  for (const x of [-7, 5.4]) stage.soft(UNITIDE, cyl(0.07, 0.07, 6, x, 3, -4.4, 0xb08a4a), team);
+  const team = teamLine(stage);
+  for (const p of team.feet) stage.soft(UNITIDE, cyl(0.07, 0.07, 6, p.x, p.y + 3, p.z, 0xb08a4a));
   stage.lights(
-    points(team, [-7, 5.95, -4.4], [-2.6, 5.35, -4.4], [1.6, 5.35, -4.4], [5.4, 5.95, -4.4]),
+    [team.tops[0], team.at(-2.6, 5.35), team.at(1.6, 5.35), team.tops[1]],
     [MILK, GREEN, WARM[0]],
     0.35,
     0.4,

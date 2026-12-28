@@ -80,7 +80,7 @@ html:has(#issue[open]) {
   color: var(--ink);
   font: 700 18px var(--head);
   box-shadow: 3px 3px 0 #000;
-  cursor: pointer;
+  cursor: var(--cur-pointer);
   touch-action: manipulation;
 }
 @media (hover: hover) {
@@ -118,7 +118,7 @@ html:has(#issue[open]) {
 }
 :where(#issue) .turner button:disabled {
   opacity: 0.3;
-  cursor: default;
+  cursor: not-allowed;
 }
 :where(#issue) .turner p {
   min-width: 108px;
@@ -164,7 +164,7 @@ html:has(#issue[open]) {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  cursor: grab;
+  cursor: var(--cur-grab);
 }
 :where(#issue) .book.spread {
   width: calc(var(--pw) * 2);

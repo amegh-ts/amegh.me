@@ -1,9 +1,28 @@
 /* the paper star that hangs outside homes and shops in Kerala in December: five points, hollow, lit from inside */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  abs,
+  atan,
+  attribute,
+  diffuseColor,
+  float,
+  fract,
+  length,
+  mix,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import {NOISE} from '@/engine/core/shared';
 import {canvasTex} from '@/engine/lib/canvas';
 import {inkMat} from '@/engine/lib/materials';
-import {FLICKER} from './craft';
-import {merge, v} from './shapes';
+import {merge, v} from '@/features/festivals/shapes';
 
 const R = 1,
   INNER = 0.44,
@@ -68,22 +87,6 @@ const paper = () =>
 /* thin paper round a bulb. By day it is matt and painted. Lit, the light falls off from the middle to the points in
    flat steps: a warm core where the bulb sits, the paper in its full colour, darker toward the rim, with the split
    cane showing through as ribs. The pricked holes are the brightest of all */
-const LIT = /* glsl */ `
-  vec4 t=texture2D(map,vMapUv);
-  vec2 p=(vMapUv-.5)*2.;
-  float from=length(p);
-  vec3 tint=diffuseColor.rgb;
-  vec3 day=tint*(.42+.5*t.r)*(1.-.22*t.g);
-  float core=1.-smoothstep(.19,.25,from),body=1.-smoothstep(.5,.57,from);
-  vec3 night=tint*t.r*(1.36-.3*from+.22*body);
-  night=mix(night,vec3(1.,.9,.5),core*.92+(body-core)*.4);
-  /* a cane to each of the five points and each of the five folds */
-  float turn=fract((atan(p.y,p.x+1e-5)-1.570796)/.628319+.5)-.5;
-  night*=1.-.24*(1.-smoothstep(.012,.022,abs(turn)*.628319*from))*(1.-core);
-  night=mix(night,vec3(1.,.9,.62),t.g);
-  night*=mix(1.,flicker(uT,vBeat),uStir);
-  /* the cord takes neither */
-  diffuseColor.rgb=mix(day,night,uLit)*step(.001,tint.r+tint.g+tint.b);`;
 
 /** facets of two faces each, every other one a little darker, so it reads as folded paper; a thread on top */
 function shape() {
@@ -122,22 +125,59 @@ function shape() {
 export function makeStar(beats: number[], calm: boolean) {
   const count = beats.length,
     geo = shape().setAttribute('aBeat', new THREE.InstancedBufferAttribute(new Float32Array(beats), 1)),
-    lit = {value: 0},
-    time = {value: 0},
-    stir = {value: calm ? 0 : 1},
-    material = new THREE.MeshBasicMaterial({map: paper(), vertexColors: true, toneMapped: false});
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {uLit: lit, uT: time, uStir: stir});
-    shader.vertexShader =
-      'attribute float aBeat;varying float vBeat;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBeat=aBeat;');
-    shader.fragmentShader =
-      `uniform float uLit,uT,uStir;varying float vBeat;${FLICKER}\n` +
-      shader.fragmentShader
-        .replace('#include <map_fragment>', '')
-        .replace('#include <color_fragment>', `#include <color_fragment>${LIT}`);
+    lit = uniform(0),
+    time = uniform(0),
+    stir = uniform(calm ? 0 : 1),
+    material = new THREE.MeshBasicNodeMaterial({map: paper(), vertexColors: true, toneMapped: false});
+  const paint_ = material as unknown as THREE.MeshBasicNodeMaterial,
+    sheet = texture(material.map!),
+    t = sheet,
+    p = uv().sub(0.5).mul(2),
+    from = length(p),
+    /* the bulb hangs a little low inside, and the paper's fibres pass its light unevenly */
+    lamp = length(p.add(vec2(0, 0.08))),
+    fibre = texture(NOISE, uv().mul(2.7))
+      .r.sub(0.5)
+      .mul(0.3)
+      .add(texture(NOISE, uv().mul(11)).g.sub(0.5).mul(0.22)),
+    beat = attribute<'float'>('aBeat', 'float');
+  paint_.colorNode = vec4(1);
+  const own = paint_.setupDiffuseColor.bind(paint_);
+  paint_.setupDiffuseColor = (builder: THREE.NodeBuilder) => {
+    own(builder);
+    const tint = diffuseColor.rgb,
+      turn = fract(atan(p.y, p.x.add(0.00001)).sub(1.570796).div(0.628319).add(0.5)).sub(0.5),
+      /* a glued lap of double paper down each point and each fold */
+      off = abs(turn)
+        .min(float(0.5).sub(abs(turn)))
+        .mul(0.628319)
+        .mul(from),
+      seam = smoothstep(0.014, 0.022, off).oneMinus(),
+      day = tint
+        .mul(t.r.mul(0.5).add(0.42))
+        .mul(float(1).sub(t.g.mul(0.22)))
+        .mul(fibre.mul(0.5).add(1))
+        .mul(seam.mul(-0.14).add(1)),
+      core = smoothstep(0.1, 0.34, lamp).oneMinus(),
+      body = smoothstep(0.34, 0.68, lamp).oneMinus(),
+      flicker = sin(time.mul(2.3).add(beat))
+        .mul(0.06)
+        .add(sin(time.mul(3.7).add(beat.mul(1.9))).mul(0.04));
+    let night = tint
+      .mul(t.r)
+      .mul(lamp.mul(-0.4).add(body.mul(0.22)).add(1.36))
+      .mul(fibre.add(1));
+    night = mix(night, vec3(1, 0.78, 0.22), core.mul(0.92).add(body.sub(core).mul(0.4)));
+    night = night.mul(seam.mul(-0.16).add(1)).mul(
+      float(1).sub(
+        float(0.24)
+          .mul(smoothstep(0.012, 0.022, abs(turn).mul(0.628319).mul(from)).oneMinus())
+          .mul(core.oneMinus()),
+      ),
+    );
+    night = mix(night, vec3(1, 0.78, 0.35), t.g).mul(float(1).add(flicker.mul(stir)));
+    diffuseColor.assign(vec4(mix(day, night, lit).mul(step(0.001, tint.r.add(tint.g).add(tint.b))), 1));
   };
-  material.customProgramCacheKey = () => 'paper-star';
   const body = new THREE.InstancedMesh(geo, material, count),
     edge = new THREE.InstancedMesh(geo, inkMat(0.8), count);
   edge.instanceMatrix = body.instanceMatrix;

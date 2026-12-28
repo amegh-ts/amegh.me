@@ -25,7 +25,7 @@
   color: var(--ink);
   font: 400 14px/1.35 var(--body);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 #experience .jobs img {
   margin-bottom: 6px;
@@ -121,7 +121,7 @@
   background: var(--paper);
   color: var(--ink);
   font: 700 28px/1 var(--head);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 #experience .shut:hover {
   background: var(--hot);

@@ -21,26 +21,6 @@ const CUE = {crack: 1.6, shoot: 3.2, hit: 3.45, pull: 4.1, shut: 6.6, end: 8.2},
   SIZE = NARROW ? 1.3 : 2.8,
   /** a still for visitors who want no motion */ STILL = 4;
 
-/** thickens a thread the further it runs from his hand, so that its far end still reads at the ship */
-function fatten({geometry}: THREE.Mesh, reached: number) {
-  const p = geometry.attributes.position,
-    n = p.count / 2,
-    a = V(),
-    b = V(),
-    mid = V();
-  for (let i = 0; i < n; i++) {
-    const wide = 1 + 4 * reached * (i / (n - 1));
-    a.fromBufferAttribute(p, i * 2);
-    b.fromBufferAttribute(p, i * 2 + 1);
-    mid.addVectors(a, b).multiplyScalar(0.5);
-    a.sub(mid).multiplyScalar(wide).add(mid);
-    b.sub(mid).multiplyScalar(wide).add(mid);
-    p.setXYZ(i * 2, a.x, a.y, a.z);
-    p.setXYZ(i * 2 + 1, b.x, b.y, b.z);
-  }
-  p.needsUpdate = true;
-}
-
 export function ferry(group: THREE.Group, height: number): StopScene {
   const ship = new THREE.Group();
   group.add(ship);
@@ -50,8 +30,9 @@ export function ferry(group: THREE.Group, height: number): StopScene {
   const halves = [half(ship, -1), half(ship, 1)];
   halves.forEach((h, i) => surf(h, hullLine(i ? 1 : -1), 0.5, 0.02));
   shaded(ship);
+  /* silk rope as thick as a thumb or two: seen well from the quay without reading as a painted bar */
   const lines = [strand(group, 0xffffff, 18, 0.09), strand(group, 0xffffff, 18, 0.09)],
-    stitches = Array.from({length: NARROW ? 6 : 10}, () => strand(ship, 0xffffff, 8, 0.07));
+    stitches = Array.from({length: NARROW ? 6 : 10}, () => strand(ship, 0xffffff, 8, 0.02));
   const show = makeShow(CUE.end, [
       [CUE.crack, thump],
       [CUE.shoot, zip],
@@ -153,7 +134,6 @@ export function ferry(group: THREE.Group, height: number): StopScene {
         if (!line.visible) return;
         group.worldToLocal(hand.copy(i ? hero.handR : hero.handL));
         line.set(hand, a.lerpVectors(hand, group.worldToLocal(b.copy(ends[i])), out));
-        fatten(line, out);
       });
       /* a net of webs across the gap; it stays a while after the ship is whole */
       stitches.forEach((line, i) => {

@@ -1,10 +1,12 @@
+/* the hung girder as in the original: its swing is unchanged, its steel, rivets, cables and sign are new */
 import * as THREE from 'three';
 import {BODY, spring, ticker} from '@/engine/hero/give';
-import {toon} from '@/engine/lib/materials';
+import {canvasTex} from '@/engine/lib/canvas';
 import {UP, V} from '@/engine/lib/math';
-import {NARROW, box, label} from '@/engine/lib/props';
-import {ink, mesh} from '@/engine/lib/shapes';
+import {NARROW} from '@/engine/lib/props';
+import {makeRandom} from '@/engine/lib/random';
 import {swayRate} from '@/engine/sky/wind';
+import {fused, put, rope, rounded, worn} from '@/engine/villains/kit';
 
 /** the beam with its slings and hook, in kilograms */
 const MASS = 2500,
@@ -27,32 +29,144 @@ export function beam(g: THREE.Group, yaw: number) {
   g.add(hung);
   b.name = 'beamLoad';
   hung.add(b);
-  const steel = 0xc8202c,
-    X = 3.6,
+  b.userData.mirrored = true;
+  const X = 3.6,
     SX = NARROW ? 0.7 : 1.9;
-  box(LONG, 0.12, 1.05, steel, 0, -0.06, 0, b, 1.4);
-  box(LONG, 0.42, 0.2, steel, 0, -0.33, 0, b, 1);
-  box(LONG, 0.12, 1.05, steel, 0, -0.6, 0, b, 1.4);
-  for (const x of [-3.9, -2.6, -1.3, 0, 1.3, 2.6, 3.9]) box(0.08, 0.42, 0.9, 0x8c1420, x, -0.33, 0, b, 0.6);
-  const rope = (p: THREE.Vector3, q: THREE.Vector3, r: number, to: THREE.Object3D = b) => {
-    const m = ink(mesh(new THREE.CylinderGeometry(r, r, p.distanceTo(q), 7), toon(0x4a4a58), 0, 0, 0, to), 0.8);
+  /* red oxide paint gone dull, rubbed to rust along the edges */
+  const paint = worn(0x99181e, {
+      grain: [0.9, 2.6, 1.8],
+      bump: 0.3,
+      vary: 0.34,
+      roughness: 0.48,
+      metalness: 0.25,
+      wear: 0.26,
+      wearColor: 0x5a2a16,
+      porous: 0.3,
+    }),
+    shade = worn(0x741218, {
+      grain: [2, 0.8, 2],
+      bump: 0.3,
+      vary: 0.34,
+      roughness: 0.52,
+      metalness: 0.25,
+      wear: 0.36,
+      wearColor: 0x4a2412,
+      porous: 0.3,
+    }),
+    iron = worn(0x4a4a52, {
+      grain: [7, 7, 7],
+      bump: 0.3,
+      roughness: 0.42,
+      metalness: 0.85,
+      wear: 0.4,
+      wearColor: 0x50301c,
+    }),
+    cord = worn(0x55555c, {
+      grain: [9, 9, 9],
+      bump: 0.2,
+      roughness: 0.45,
+      metalness: 0.8,
+      wear: 0.35,
+      wearColor: 0x4c3222,
+    });
+
+  const red: THREE.BufferGeometry[] = [],
+    dull: THREE.BufferGeometry[] = [],
+    heads: THREE.BufferGeometry[] = [];
+  red.push(rounded(LONG, 0.12, 1.05, 0.022).translate(0, -0.06, 0));
+  red.push(rounded(LONG, 0.12, 1.05, 0.022).translate(0, -0.6, 0));
+  red.push(rounded(LONG, 0.44, 0.17, 0.012).translate(0, -0.33, 0));
+  /* the rolled fillet where web meets flange */
+  for (const y of [-0.12, -0.54])
+    for (const z of [-0.085, 0.085])
+      red.push(new THREE.CylinderGeometry(0.035, 0.035, LONG - 0.02, 8).rotateZ(Math.PI / 2).translate(0, y, z));
+  const rivet = (x: number, y: number, z: number, axis: 'y' | 'z', way: number) => {
+    const g = new THREE.SphereGeometry(0.034, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    if (axis === 'z') g.rotateX((way * Math.PI) / 2);
+    else if (way < 0) g.rotateX(Math.PI);
+    heads.push(g.translate(x, y, z));
+  };
+  for (const x of [-3.9, -2.6, -1.3, 0, 1.3, 2.6, 3.9]) {
+    dull.push(rounded(0.075, 0.42, 0.9, 0.012).translate(x, -0.33, 0));
+    for (const s of [-1, 1])
+      for (const y of [-0.2, -0.33, -0.46]) for (const dx of [-0.08, 0.08]) rivet(x + dx, y, s * 0.087, 'z', s);
+  }
+  for (let x = -4.05; x <= 4.06; x += 0.27)
+    for (const z of [-0.38, 0.38]) {
+      rivet(x, 0, z, 'y', 1);
+      rivet(x, -0.66, z, 'y', -1);
+    }
+  put(fused(red), paint, b);
+  put(fused(dull), shade, b);
+  put(fused(heads), paint, b).castShadow = false;
+
+  const taut = (p: THREE.Vector3, q: THREE.Vector3, r: number, to: THREE.Object3D, turns: number) => {
+    const long = p.distanceTo(q),
+      m = put(
+        rope(new THREE.LineCurve3(V(0, -long / 2, 0), V(0, long / 2, 0)), r, turns, Math.ceil(long * turns * 4.5)),
+        cord,
+        to,
+      );
     m.position.copy(p).add(q).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(UP, q.clone().sub(p).normalize());
     return m;
   };
   const top = V(0, HOOK, BACK);
   for (const s of [-1, 1]) {
-    rope(V(s * X, 0, BACK), top, 0.045);
-    box(0.3, 0.34, 1.2, 0x4a4a58, s * X, -0.33, 0, b, 0.8);
+    taut(V(s * X, 0, BACK), top, 0.05, b, 2.6);
+    put(rounded(0.3, 0.34, 1.2, 0.05), iron, b, s * X, -0.33, 0);
+    put(new THREE.TorusGeometry(0.09, 0.03, 8, 20), iron, b, s * X, 0.05, BACK);
   }
   const crane = V(0, TOP, BACK),
-    cable = rope(top, crane, 0.07, hung),
+    cable = taut(top, crane, 0.08, hung, 1.6),
     slack = top.distanceTo(crane);
-  ink(mesh(new THREE.TorusGeometry(0.26, 0.08, 8, 18), toon(0xfff5e1), 0, HOOK + 0.1, BACK, b), 1);
-  for (const s of [-1, 1]) rope(V(SX + s * 1.1, -0.66, 0), V(SX + s * 1.1, -1.35, 0), 0.03);
-  const l = label('BOOK A SESSION', 3, '#1b1820', '#fff5e1');
-  l.position.set(SX, -1.8, 0.06);
-  b.add(l);
+  put(
+    new THREE.TorusGeometry(0.26, 0.08, 14, 36),
+    worn(0xd8a62c, {grain: [5, 5, 5], roughness: 0.4, metalness: 0.6, wear: 0.45, wearColor: 0x4a2c14}),
+    b,
+    0,
+    HOOK + 0.1,
+    BACK,
+  );
+  for (const s of [-1, 1]) taut(V(SX + s * 1.1, -0.66, 0), V(SX + s * 1.1, -1.35, 0), 0.032, b, 9);
+
+  /* the sign: enamel on a steel plate, chipped at the edges */
+  const chip = makeRandom(63),
+    face = canvasTex(1024, 308, (c, W, H) => {
+      c.fillStyle = '#1b1820';
+      c.fillRect(0, 0, W, H);
+      c.strokeStyle = '#0d0b1a';
+      c.lineWidth = 32;
+      c.strokeRect(0, 0, W, H);
+      c.fillStyle = '#efe4cc';
+      c.font = `${H * 0.66}px Bangers, Impact, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('BOOK A SESSION', W / 2, H * 0.55, W * 0.9);
+      for (let i = 0; i < 260; i++) {
+        const edge = chip() < 0.7,
+          x = chip(W),
+          y = edge ? (chip() < 0.5 ? chip(0, 26) : H - chip(0, 26)) : chip(H);
+        c.fillStyle = `rgba(${edge ? '132,72,34' : '150,140,130'},${chip(0.15, 0.7)})`;
+        c.beginPath();
+        c.ellipse(x, y, chip(1, edge ? 9 : 4), chip(1, 4), chip(3), 0, 7);
+        c.fill();
+      }
+    }),
+    enamel = new THREE.MeshStandardMaterial({
+      map: face,
+      emissive: 0xffffff,
+      emissiveMap: face,
+      emissiveIntensity: 0.14,
+      roughness: 0.28,
+      metalness: 0.15,
+    });
+  put(rounded(3.02, 0.92, 0.07, 0.02), iron, b, SX, -1.8, 0.02);
+  for (const s of [-1, 1]) {
+    const plate = put(new THREE.PlaneGeometry(2.96, 0.87), enamel, b, SX, -1.8, 0.02 + s * 0.037);
+    if (s < 0) plate.rotation.y = Math.PI;
+    for (const y of [-1.45, -2.15]) put(new THREE.SphereGeometry(0.028, 10, 6), iron, b, SX + s * 1.4, y, 0.058);
+  }
 
   /* his momentum, shared with the beam: it swings on the whole drop of the cable, dips as the cable and the jib give, and
      turns a little because he does not sit under the hook */

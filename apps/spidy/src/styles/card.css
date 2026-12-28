@@ -99,7 +99,7 @@ h3 {
   background: #fff;
   text-decoration: none;
   color: var(--ink);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
   font: 700 18px var(--head);
   letter-spacing: 0.02em;
   box-shadow: 4px 4px 0 var(--ink);
@@ -217,6 +217,10 @@ h3 {
   opacity: 1;
   transform: none;
 }
+/* a moment later than his landing begins: he flies in from the card's side and has to be clear of it first */
+.anim .in .panel:not(:focus-within) {
+  transition-delay: 0.16s;
+}
 #snd {
   min-height: 44px;
   width: 104px;
@@ -225,7 +229,7 @@ h3 {
   border: 2px solid var(--paper);
   color: var(--paper);
   font: 700 16px var(--head);
-  cursor: pointer;
+  cursor: var(--cur-pointer);
 }
 #snd svg {
   display: none;

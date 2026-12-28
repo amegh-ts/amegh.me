@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import {store} from '@/app/store';
 import {zip} from '@/engine/audio/sound';
 import type {Solid} from '@/engine/core/types';
-import {makeLine} from '@/engine/lib/line';
-import {looseOf} from './loose';
 import {V} from '@/engine/lib/math';
+import {makeTargets, type ShotStance} from '@/engine/webs/targets';
+import {trace, type End} from '@/engine/webs/rays';
+import {looseOf} from './loose';
+import {points as linePoints, shiver, shot as fired} from './shape';
+import {makeStrand, RADIUS} from './silk';
 import {makeSplats} from './splats';
-import {makeTargets, type ShotStance} from './targets';
-import {trace, type End} from './rays';
 
 /* things to play with at a stop: web shots. A tap sends one plain web from the wrist. A long press is his fight move:
    he throws his bangle out on the thread, the web bends round its waist and splits into several from there */
@@ -29,6 +30,8 @@ interface Shot {
   t: number;
   fly: number;
   bend: number;
+  /** given up with the web still on its way: in which stretch, and how far out it was */
+  cut?: {phase: 'fly' | 'bend'; f: number};
 }
 export interface Aim {
   to: THREE.Vector3;
@@ -61,13 +64,13 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type Shots = ReturnType<typeof makeShots>;
 export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
-  const line = makeLine(scene),
-    beyond = [makeLine(scene), makeLine(scene), makeLine(scene)],
+  const line = makeStrand(scene),
+    beyond = [makeStrand(scene), makeStrand(scene), makeStrand(scene)],
     loose = looseOf(scene),
-    splats = makeSplats(scene),
+    splats = makeSplats(scene, boxes),
+    path = linePoints(),
     {corner, others, find} = makeTargets(boxes);
-  const end = V(),
-    eye = V();
+  const eye = V();
   let shot: Shot | null = null,
     queued: (() => void) | null = null;
   const turnTime = (s: Shot) => 0.16 + 0.1 * Math.abs(s.turn - s.from),
@@ -97,20 +100,30 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
     hold.copy(p);
     gripped = true;
   };
-  /** every strand falls from where it is stuck */
+  /** every strand falls from where it is stuck. Only one that has got there is stuck to anything */
   const release = (s: Shot) => {
-    if (!gripped || (s.phase === 'fly' && !s.plain)) return;
+    if (!gripped || s.phase !== 'hold') return;
     gripped = false;
     for (const e of s.ends)
       loose.spawn({
         pin: pin.copy(e.point).addScaledVector(e.normal, 0.1),
         end: hold,
-        velocity: drift.clampLength(0, 45),
+        /* his arm is snapping back by now: little of that goes into the line, so it slackens and drops from his hand */
+        velocity: drift.clampLength(0, 5),
+        flick: 0.15,
         life: LOOSE,
         points: matchMedia('(pointer:coarse)').matches || store.get().graphics === 'low' ? 10 : 14,
         /* a thing he tapped is no wall */
         wall: s.landed ? null : e.normal,
       });
+  };
+
+  loose.walls(boxes);
+  /** hand to bangle: straight, with a ripple while it is on the move and a shiver as it arrives */
+  const held = (a: THREE.Vector3, b: THREE.Vector3, moving: boolean, since: number) => {
+    path.forEach((p, i) => p.lerpVectors(a, b, i / (path.length - 1)));
+    shiver(path, moving ? 0.14 : 0.09, moving ? 0.02 : since, 1.2);
+    line.draw(path, RADIUS, 1, false);
   };
 
   return {
@@ -193,7 +206,9 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
       queued = null;
       if (shot && shot.phase !== 'back') {
         shot.from = offset(shot);
-        if (shot.phase !== 'turn') release(shot);
+        if (shot.phase === 'fly') shot.cut = {phase: 'fly', f: clamp(shot.t / shot.fly)};
+        else if (shot.phase === 'bend') shot.cut = {phase: 'bend', f: clamp(shot.t / shot.bend)};
+        else release(shot);
         shot.phase = 'back';
         shot.t = 0;
       }
@@ -266,9 +281,10 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
         }
 
         if (s.plain) {
-          const f = s.phase === 'fly' ? clamp(s.t / s.fly) : 1;
           if (s.phase === 'fly' || s.phase === 'hold') {
-            line.set(hand, end.lerpVectors(hand, s.to, f), eye, {wave: (1 - f) * 0.35, phase: s.t * 40, sag: 0});
+            const flying = s.phase === 'fly';
+            fired(path, hand, s.to, flying ? clamp(s.t / s.fly) : 1, flying ? 0 : s.t, flying ? s.t : s.fly + s.t);
+            line.draw(path, RADIUS);
             grip(hand, dt);
           }
         } else {
@@ -276,25 +292,30 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           const at_ = spool ? spool.at : s.to,
             busy_ = s.phase === 'bend' || s.phase === 'hold';
           if (busy_ || (s.phase !== 'turn' && spool && spool.out > 0.25))
-            line.set(hand, at_, eye, {
-              wave: s.phase === 'fly' ? 0.12 : s.phase === 'back' ? 0.16 : 0,
-              phase: s.t * 40,
-              sag: 0,
-            });
+            held(hand, at_, s.phase === 'fly' || s.phase === 'back', s.phase === 'bend' ? s.t : s.t + s.bend);
           /* and on from its waist, one thread or several */
           if (busy_) {
-            const f = s.phase === 'bend' ? clamp(s.t / s.bend) : 1;
+            const flying = s.phase === 'bend';
             grip(at_, dt);
-            s.ends.forEach((e, i) =>
-              beyond[i].set(at_, end.lerpVectors(at_, e.point, f), eye, {
-                wave: (1 - f) * 0.35,
-                phase: s.t * 40 + i * 2,
-                sag: 0,
-              }),
-            );
+            s.ends.forEach((e, i) => {
+              fired(path, at_, e.point, flying ? clamp(s.t / s.bend) : 1, flying ? 0 : s.t, s.t, i * 2);
+              beyond[i]!.draw(path, RADIUS * 0.85);
+            });
           }
         }
         if (s.phase === 'back') {
+          /* what never got there runs back from where its tip had got to */
+          const left = s.cut ? s.cut.f * (1 - ease(s.t / FADE)) : 0;
+          if (left > 0 && s.cut!.phase === 'fly' && s.plain) {
+            fired(path, hand, s.to, left, 0, s.t);
+            line.draw(path, RADIUS);
+          } else if (left > 0 && s.cut!.phase === 'bend') {
+            const at_ = spool ? spool.at : s.to;
+            s.ends.forEach((e, i) => {
+              fired(path, at_, e.point, left, 0, s.t, i * 2);
+              beyond[i]!.draw(path, RADIUS * 0.85);
+            });
+          }
           if (queued && s.t > FADE) queued();
           else if (s.t > backTime(s)) shot = null;
         }

@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
-import {LEVEL, makeQuality, modest, type Mode} from './quality';
+import {live} from '@/engine/core/shared';
+import {drawnRatio, LEVEL, makeQuality, modest, type Mode} from './quality';
 
 const make = (options: {mode?: Mode; weak?: boolean; patient?: boolean} = {}) => {
   const changed = vi.fn();
@@ -10,6 +11,9 @@ function run(q: ReturnType<typeof makeQuality>, ms: number | number[], seconds: 
   const list = [ms].flat();
   for (let t = 0, i = 0; t < seconds * 1000; t += list[i % list.length], i++) q.measure(list[i % list.length], work);
 }
+
+/** the level is named again whenever the sharpness is asked for */
+const tierOf = (q: ReturnType<typeof makeQuality>) => (void q.ratio, live.tier);
 
 describe('quality', () => {
   it('leaves a smooth machine alone', () => {
@@ -191,5 +195,83 @@ describe('quality', () => {
     q.hold!(2);
     q.hold!(null);
     expect([q.level, q.extras]).toEqual([0, false]);
+  });
+  it('names the device level: full, medium, low', () => {
+    const {q} = make();
+    expect(tierOf(q)).toBe('full');
+    q.hold!(LEVEL.flat);
+    expect(tierOf(q)).toBe('medium');
+    q.set('low');
+    expect(tierOf(q)).toBe('low');
+    q.set('high');
+    expect(tierOf(q)).toBe('full');
+  });
+  /** a machine at the last level by its own judging, not held there */
+  const atLast = () => {
+    const made = make();
+    run(made.q, 16.7, 4);
+    run(made.q, 40, 30);
+    expect([made.q.level, tierOf(made.q)]).toEqual([LEVEL.lazy, 'low']);
+    return made;
+  };
+  it('judges the low level by the time between pictures, two frames to each', () => {
+    const {q} = atLast();
+    /* 30 pictures a second on a 60 Hz screen is keeping up, and it climbs */
+    run(q, 33.3, 60);
+    expect(q.level).toBeLessThan(LEVEL.lazy);
+    /* 20 a second is neither too slow to draw nor fast enough to climb */
+    const other = atLast().q;
+    run(other, 50, 90);
+    expect([other.level, tierOf(other)]).toEqual([LEVEL.lazy, 'low']);
+  });
+  it('goes still after five seconds too slow even for the last level', () => {
+    const {q} = atLast();
+    run(q, 100, 4);
+    expect(tierOf(q)).toBe('low');
+    run(q, 100, 2);
+    expect(tierOf(q)).toBe('still');
+  });
+  it('tries low again after a minute of standing still, and the ladder does not move meanwhile', () => {
+    const {q, changed} = atLast();
+    run(q, 100, 6);
+    changed.mockClear();
+    run(q, 16.7, 55);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.lazy, 'still']);
+    expect(changed).not.toHaveBeenCalled();
+    run(q, 16.7, 6);
+    expect(tierOf(q)).toBe('low');
+    expect(changed).toHaveBeenCalled();
+  });
+  it('leaves standing still when the choice changes', () => {
+    const {q} = atLast();
+    run(q, 100, 6);
+    q.set('high');
+    expect(tierOf(q)).toBe('full');
+    q.set('auto');
+    expect(tierOf(q)).toBe('low');
+  });
+  it('counts nothing toward standing still while paused', () => {
+    const {q} = atLast();
+    for (let i = 0; i < 20; i++) {
+      q.pause(1000);
+      /* 1 s paused, under a stretch counted */
+      run(q, 100, 1.8);
+    }
+    expect(tierOf(q)).toBe('low');
+  });
+  it('takes the level share of what the screen is drawn at, not of the screen density', () => {
+    const laptop = 1512 * 860,
+      full = drawnRatio(1.75, 1.75, laptop, 'full', false);
+    expect(full).toBeCloseTo(1.467, 2);
+    expect(drawnRatio(1.75, 1.75 * 0.75, laptop, 'full', false)).toBeCloseTo(full * 0.75);
+    /* unlimited screens are as before */
+    expect(drawnRatio(1.75, 1.3125, 800 * 600, 'full', false)).toBeCloseTo(1.3125);
+  });
+  it('lets the floor give way where the screen is too large for the budget', () => {
+    const area = 3840 * 2160,
+      ratio = drawnRatio(1.75, 1.12, area, 'low', false);
+    expect(ratio).toBeLessThan(0.55);
+    expect(ratio * ratio * area).toBeCloseTo(0.7e6, -2);
+    expect(drawnRatio(1.75, 1.3125, area, 'full', false)).toBeCloseTo(0.55);
   });
 });
