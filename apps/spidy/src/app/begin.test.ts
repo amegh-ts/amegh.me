@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {judge, setOff} from './begin';
+import {firstLevel, judge, setOff} from './begin';
 
 describe('how the site begins', () => {
   it('gives a phone the light city and a desktop the whole one', () => {
@@ -26,6 +26,22 @@ describe('how the site begins', () => {
   });
   it('tries 3D when the visitor asks, whatever was found out', () => {
     expect(judge({phone: true, cores: 2, memory: 1, saving: true}, 'light', true)).toBe('light');
+  });
+  it('starts light where Low was picked, and not for the other picks', () => {
+    const strong = {phone: false, cores: 8, memory: 8};
+    expect(judge(strong, null, false, 'low')).toBe('light');
+    expect(judge(strong, null, false, 'medium')).toBe('full');
+  });
+  it.each([
+    ['a phone with 4 GB', {phone: true, cores: 8, memory: 4}, 'low'],
+    ['a phone with four cores', {phone: true, cores: 4, memory: 8}, 'low'],
+    ['an iPhone, which says 4 cores and nothing of memory', {phone: true, cores: 4}, 'medium'],
+    ['a strong phone', {phone: true, cores: 8, memory: 8}, 'medium'],
+    ['a modest computer', {phone: false, cores: 4, memory: 4}, 'medium'],
+    ['a computer', {phone: false, cores: 8}, 'high'],
+  ] as const)('gives Auto its first level on %s', (_, device, level) => {
+    expect(firstLevel(device, null, false)).toBe(level);
+    expect(firstLevel(device, 'full', false)).toBe('low');
   });
 });
 

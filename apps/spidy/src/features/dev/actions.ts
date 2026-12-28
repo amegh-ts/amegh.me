@@ -196,7 +196,7 @@ export const reset = () =>
   );
 
 /** a choice of graphics, as Options makes it: whatever was held is let go */
-export const chooseGraphics = (level: 'auto' | 'low' | 'high') =>
+export const chooseGraphics = (level: 'auto' | 'low' | 'medium' | 'high') =>
   change(
     () => {
       devPort()?.quality.hold?.(null);

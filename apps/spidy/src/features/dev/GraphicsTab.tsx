@@ -6,7 +6,7 @@ import {changes, chooseGraphics, dress, holdGraphics} from './actions';
 import {Btn, Row, Seg} from './parts';
 import {panel, usePanel} from './state';
 
-const CHOICES = ['auto', 'low', 'high'] as const;
+const CHOICES = ['auto', 'low', 'medium', 'high'] as const;
 const LEVELS = [0, 1, 2, 3, 4] as const;
 
 export function GraphicsTab() {
@@ -18,7 +18,7 @@ export function GraphicsTab() {
   return (
     <>
       <Row label="Quality" find="graphics tier">
-        <Seg cols={4}>
+        <Seg cols={5}>
           {CHOICES.map(level => (
             <Btn
               key={level}
@@ -33,7 +33,7 @@ export function GraphicsTab() {
           <Btn
             kind="choice"
             id="gfx-cine"
-            title="High, with depth shading and focus"
+            title="High, drawn sharper"
             on={held === 'cine'}
             do={() => void holdGraphics('cine')}
           >

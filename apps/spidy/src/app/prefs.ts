@@ -1,7 +1,7 @@
 import {word} from './forced';
 /* what the visitor chose in Options. Read before anything loads, so this file imports nothing */
-export type Graphics = 'auto' | 'low' | 'high' | 'cine';
-export type Choice = 'plain' | 'calm' | 'tilt' | 'quality' | 'level';
+export type Graphics = 'auto' | 'low' | 'medium' | 'high' | 'cine';
+export type Choice = 'plain' | 'calm' | 'tilt' | 'quality' | 'level' | 'above';
 
 const key = (name: Choice) => `spidy-${name}`;
 const stored = (name: Choice) => {
@@ -40,11 +40,20 @@ export function wantsCalm() {
 export function graphics(): Graphics {
   const forced = word('quality'),
     value = forced ?? stored('quality');
-  return value === 'low' || value === 'high' || (value === 'cine' && forced === null) ? value : 'auto';
+  return value === 'low' || value === 'medium' || value === 'high' || (value === 'cine' && forced === null)
+    ? value
+    : 'auto';
 }
 
-/** the level Auto came to on this machine, 0 when it has not been here */
-export const knownLevel = () => Math.max(0, Number(stored('level')) || 0);
+/** the level Auto came to on this machine, null when it has not been here */
+export function knownLevel() {
+  const kept = stored('level');
+  return kept === null || kept === '' || !Number.isFinite(Number(kept)) ? null : Number(kept);
+}
+/** Auto tried a level above the full one and found it too much: not again for a week */
+const WEEK = 7 * 24 * 3600 * 1000;
+export const refuseAbove = () => void save('above', String(Date.now()));
+export const mayGoAbove = () => !(Date.now() - Number(stored('above') ?? 0) < WEEK);
 
 export const wantsTilt = () => stored('tilt') === '1';
 

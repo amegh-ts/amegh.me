@@ -1,6 +1,6 @@
 /* keeps the frame rate up on slow machines. The city reads `ratio` and `level` and does less as the level rises */
-/** `cine` is `high` with the extras on. Auto never takes them: beside High they read as a softer, dirtier picture */
-export type Mode = 'auto' | 'low' | 'high' | 'cine';
+/** `cine` is `high` with the extras on. What they are is said in `quality.ts` */
+export type Mode = 'auto' | 'low' | 'medium' | 'high' | 'cine';
 
 /** what the developer panel can hold, to check each one: a level, or the top tier. null: nothing held */
 export type Held = number | 'cine' | null;
@@ -13,6 +13,8 @@ export const LEVEL = {
   /** far and unseen things move less often, and far cranes are left out */ lazy: 4,
 } as const;
 const MAX = LEVEL.lazy;
+/** one above the full level, for a machine with speed to spare: the extras on a computer, High on a phone */
+export const ABOVE = -1;
 
 /** share of the sharpest pixel ratio at each level */
 const SHARE = [1, 0.75, 0.75, 0.75, 0.64];
@@ -34,25 +36,32 @@ const PATIENT = {LOOKED: 5, SEEN: 3},
 const UP = 8,
   BUSY = 12,
   RETRIES = 3;
-
-/** a modest machine, or a visitor who asked to save data: begin one level down */
-export function modest(n: {hardwareConcurrency?: number; deviceMemory?: number; connection?: {saveData?: boolean}}) {
-  const few = (v: number | undefined) => v !== undefined && v <= 4;
-  return (few(n.hardwareConcurrency) && few(n.deviceMemory)) || !!n.connection?.saveData;
-}
+/* above the full level: only after `TRY` stretches in a row that left the page nearly idle. How hard the graphics chip
+   works cannot be read, so it is a trial: frames that come `WORSE` times as slowly as before end it, once for the visit */
+const TRY = 20,
+  IDLE = 9,
+  WORSE = 1.25,
+  /** milliseconds a frame of a 60 Hz screen */ USUAL = 16.7;
 
 export function makeQuality(
   sharp: number,
   changed: () => void,
   {
     mode = 'auto' as Mode,
-    weak = false,
+    /** the level such a device begins at */
+    start = 0,
     patient = false,
     /** the level this machine came to rest at on an earlier visit: not to crawl through the same first seconds again */
-    known = 0,
+    known = null as number | null,
+    /** the highest Auto may take: 0, or `ABOVE` */
+    best = 0,
+    /** a good moment for a change to a richer picture, which takes a frame or two to put together */
+    free = (): boolean => true,
+    /** `ABOVE` was tried and was too much */
+    refused = () => {},
   } = {},
 ) {
-  const start = Math.max(weak ? 1 : 0, Math.min(known, LEVEL.sparse)),
+  const from = known === null ? start : Math.max(best, Math.min(known, Math.max(start, LEVEL.sparse))),
     rule = patient ? PATIENT : QUICK;
   let sum = 0,
     squares = 0,
@@ -60,11 +69,13 @@ export function makeQuality(
     frames = 0,
     /* which of the last stretches were slow */ recent: boolean[] = [],
     calm = 0,
+    /* the same with time to spare, at the full level */ spare = 0,
     wait = FIRST,
     long = false,
     /* the last change was a step up */ climbed = false,
     falls = 0,
-    own = start,
+    own = from,
+    /* milliseconds a frame took before the step above */ before = USUAL,
     held: Held = null;
   const clear = () => (sum = squares = busy = frames = 0);
   const quality = {
@@ -72,13 +83,21 @@ export function makeQuality(
     /** 0 is full quality */ level: 0,
     /** the top tier: only ever with level 0 */ extras: false,
     mode,
+    /** Auto's own level, `ABOVE` included: what to begin at next time */
+    get own(): number {
+      return own;
+    },
+    /** Auto has gone one above the full level */
+    get above(): boolean {
+      return held === null && quality.mode === 'auto' && own < 0;
+    },
     /* development only, for the panel: `hold` keeps a level or the extras whatever the choice and the frames say,
        until let go or the choice changes; `held` says which */
     ...(import.meta.env.DEV
       ? {
           hold(next: Held) {
             held = next;
-            calm = 0;
+            calm = spare = 0;
             recent = [];
             clear();
             apply();
@@ -100,7 +119,7 @@ export function makeQuality(
       if (next === quality.mode) return;
       quality.mode = next;
       held = null;
-      calm = 0;
+      calm = spare = 0;
       recent = [];
       clear();
       apply();
@@ -126,21 +145,33 @@ export function makeQuality(
         work_ = busy / frames,
         capped = mean > 31 && mean < 35.5 && spread < 2.5 && work_ < 16;
       clear();
-      const slow = !capped && mean > SLOW;
+      /* above the full level a cap is no excuse: a graphics chip that cannot follow looks just like one */
+      const slow = own < 0 ? mean > before * WORSE : !capped && mean > SLOW;
       recent = [...recent, slow].slice(-rule.LOOKED);
       calm = !capped && mean < FAST && work_ < BUSY ? calm + 1 : 0;
       /* one that is far too slow goes down two at a time */
       if (slow && recent.filter(Boolean).length >= rule.SEEN) step(mean > 2 * SLOW && own + 2 <= LEVEL.sparse ? 2 : 1);
-      else if (calm >= UP * 2 ** falls && falls < RETRIES) step(-1);
+      else if (own > 0) {
+        if (calm >= UP * 2 ** falls && falls < RETRIES && free()) step(-1);
+      } else if (own > best) {
+        spare = calm && work_ < IDLE ? spare + 1 : 0;
+        if (spare >= TRY && free()) {
+          before = mean;
+          step(-1);
+        }
+      }
     },
   };
   function step(by: 1 | 2 | -1) {
-    calm = 0;
+    calm = spare = 0;
     recent = [];
-    const next = Math.max(0, Math.min(MAX, own + by));
+    /* from above to the full level, never past it: that was not found too slow */
+    const next = own < 0 ? 0 : Math.max(best, Math.min(MAX, own + by));
     if (next === own) return;
-    /* it climbed here and could not stay */
-    if (by > 0 && climbed) falls++;
+    if (own < 0) {
+      best = 0;
+      refused();
+    } else if (by > 0 && climbed) falls++; /* it climbed here and could not stay */
     climbed = by < 0;
     own = next;
     apply();
@@ -157,14 +188,14 @@ export function makeQuality(
   }
   function levelNow() {
     if (held !== null) return held === 'cine' ? 0 : held;
-    return quality.mode === 'low' ? MAX : quality.mode === 'auto' ? own : 0;
+    return quality.mode === 'low' ? MAX : quality.mode === 'auto' ? Math.max(0, own) : 0;
   }
   function ratioAt(level: number) {
     return Math.max(Math.min(sharp, 0.7), sharp * SHARE[level]);
   }
   function extrasAt(level: number) {
     if (held !== null) return held === 'cine';
-    return level === 0 && quality.mode === 'cine';
+    return level === 0 && (quality.mode === 'cine' || (quality.mode === 'auto' && own < 0));
   }
   /* before the first layout: nothing to tell anybody yet */
   quality.level = levelNow();

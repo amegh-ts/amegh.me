@@ -1,8 +1,8 @@
 import {describe, expect, it, vi} from 'vitest';
 import {live} from '@/engine/core/shared';
-import {drawnRatio, LEVEL, makeQuality, modest, type Mode} from './quality';
+import {ABOVE, drawnRatio, finerRatio, LEVEL, makeQuality, type Mode} from './quality';
 
-const make = (options: {mode?: Mode; weak?: boolean; patient?: boolean; known?: number} = {}) => {
+const make = (options: Parameters<typeof makeQuality>[2] & {mode?: Mode} = {}) => {
   const changed = vi.fn();
   return {changed, q: makeQuality(1.5, changed, options)};
 };
@@ -138,11 +138,18 @@ describe('quality', () => {
     run(q, 40, 120, 30);
     expect(q.level).toBe(LEVEL.lazy);
   });
-  it('starts a modest machine one level down', () => {
-    expect(make({weak: true}).q.level).toBe(1);
-    expect(modest({hardwareConcurrency: 4, deviceMemory: 4})).toBe(true);
-    expect(modest({hardwareConcurrency: 4})).toBe(false);
-    expect(modest({hardwareConcurrency: 8, connection: {saveData: true}})).toBe(true);
+  it('starts where the device is told to, and a level it is known by goes first', () => {
+    expect(make({start: LEVEL.soft}).q.level).toBe(LEVEL.soft);
+    const weak = make({start: LEVEL.lazy}).q;
+    expect([weak.level, tierOf(weak)]).toEqual([LEVEL.lazy, 'low']);
+    expect(make({start: LEVEL.lazy, known: 1}).q.level).toBe(1);
+    expect(make({start: LEVEL.lazy, known: 4}).q.level).toBe(LEVEL.lazy);
+  });
+  it('lets a weak device that keeps up climb from low to high', () => {
+    const {q} = make({start: LEVEL.lazy});
+    run(q, 33.3, 60);
+    run(q, 16.7, 60);
+    expect([q.level, tierOf(q)]).toEqual([0, 'full']);
   });
   it('starts where it came to rest on an earlier visit, never at the last level, and climbs from there', () => {
     const {q} = make({known: 2});
@@ -161,7 +168,7 @@ describe('quality', () => {
   });
   it('keeps a manual choice whatever the frames do', () => {
     const low = make({mode: 'low'}).q,
-      high = make({mode: 'high', weak: true}).q;
+      high = make({mode: 'high', start: 1}).q;
     run(low, 16.7, 30);
     run(high, 60, 30);
     expect(low.level).toBe(LEVEL.lazy);
@@ -176,11 +183,49 @@ describe('quality', () => {
     expect(q.level).toBe(0);
     expect(changed).toHaveBeenCalledTimes(2);
   });
-  it('never gives Auto the extras, however fast the machine', () => {
-    const {q, changed} = make();
-    run(q, 8, 60, 2);
+  it('gives Auto the extras after a long time with speed to spare, and only where it may', () => {
+    const refused = vi.fn(),
+      {q} = make({best: ABOVE, refused});
+    run(q, 16.7, 15, 3);
     expect(q.extras).toBe(false);
-    expect(changed).not.toHaveBeenCalled();
+    run(q, 16.7, 15, 3);
+    expect([q.level, q.extras, q.own]).toEqual([0, true, ABOVE]);
+    run(q, 16.7, 60, 3);
+    expect(q.extras).toBe(true);
+    expect(refused).not.toHaveBeenCalled();
+    const other = make().q,
+      busy = make({best: ABOVE}).q;
+    run(other, 8, 60, 2);
+    run(busy, 16.7, 60, 11);
+    expect([other.extras, busy.extras]).toEqual([false, false]);
+  });
+  it.each([
+    ['24 ms', 16.7, 24],
+    ['a steady 30 a second', 16.7, 33.3],
+    ['60 a second where it had 120', 8.3, 16.7],
+  ])('gives the extras up at %s, once and for the visit, and falls no further', (_, usual, slow) => {
+    const refused = vi.fn(),
+      {q} = make({best: ABOVE, patient: true, refused});
+    run(q, usual, 30, 2);
+    expect(q.extras).toBe(true);
+    run(q, slow, 6, 2);
+    expect([q.level, q.extras]).toEqual([0, false]);
+    expect(refused).toHaveBeenCalledTimes(1);
+    run(q, usual, 90, 2);
+    expect(q.extras).toBe(false);
+  });
+  it('begins with the extras where they were held on the last visit', () => {
+    expect(make({best: ABOVE, known: ABOVE}).q.extras).toBe(true);
+    expect(make({known: ABOVE}).q.extras).toBe(false);
+  });
+  it('steps up only at a good moment', () => {
+    let free = false;
+    const {q} = make({best: ABOVE, start: 1, free: () => free});
+    run(q, 16.7, 60, 2);
+    expect(q.level).toBe(1);
+    free = true;
+    run(q, 16.7, 2, 2);
+    expect(q.level).toBe(0);
   });
   it('gives them by choice, and never with the other choices', () => {
     const {q} = make({mode: 'cine'});
@@ -220,6 +265,39 @@ describe('quality', () => {
     expect(tierOf(q)).toBe('low');
     q.set('high');
     expect(tierOf(q)).toBe('full');
+  });
+  it('takes medium by hand, and lays out again on the way to high', () => {
+    const {q, changed} = make({mode: 'medium'});
+    expect([q.level, tierOf(q)]).toEqual([0, 'medium']);
+    run(q, 60, 30);
+    expect(tierOf(q)).toBe('medium');
+    q.set('high');
+    expect(tierOf(q)).toBe('full');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it('keeps a phone at medium, lets a strong one rise to high, and never to the extras by itself', () => {
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 844);
+    try {
+      const {q} = make({best: ABOVE}),
+        ratio = q.ratio;
+      expect(tierOf(q)).toBe('medium');
+      run(q, 16.7, 30, 3);
+      expect(tierOf(q)).toBe('full');
+      expect(q.ratio).toBeCloseTo(ratio);
+      q.set('cine');
+      expect(q.ratio).toBeGreaterThan(ratio);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal('matchMedia', () => ({matches: false}));
+    }
+  });
+  it('draws the extras sharper than high, within their own budget', () => {
+    const laptop = 1512 * 860;
+    expect(finerRatio(1.75, laptop, false)).toBeCloseTo(2, 1);
+    expect(finerRatio(1, 1920 * 1080, false)).toBeCloseTo(1.4);
+    expect(finerRatio(1.75, 3840 * 2160, false)).toBeGreaterThan(drawnRatio(1.75, 1.75, 3840 * 2160, 'full', false));
   });
   /** a machine at the last level by its own judging, not held there */
   const atLast = () => {

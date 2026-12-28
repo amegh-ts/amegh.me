@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import {footing} from '@/engine/solids/footing';
 import {himShapes} from '@/engine/solids/him';
-import {knownLevel, save} from '@/app/prefs';
+import {startLevel} from '@/app/begin';
+import {knownLevel, mayGoAbove, refuseAbove, save} from '@/app/prefs';
 import {reduced, store} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import {makeFollow} from '@/engine/camera/follow';
@@ -54,7 +55,7 @@ import {makePokes} from './pokes';
 import {live as shared} from './shared';
 import {playingIn} from './show';
 import {type Finish, makePost} from './post';
-import {LEVEL, makeQuality, modest} from './quality';
+import {ABOVE, LEVEL, makeQuality} from './quality';
 import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
 import {admit, compiled, compiledShown, onShow, warmed, warmUp} from './warm';
@@ -285,11 +286,17 @@ export async function createCity(
   let sharp = sharpest();
   /** the canvas has the screen's own pixels; the scene is drawn with fewer and brought up in the finishing pass */
   const canvasRatio = () => Math.min(devicePixelRatio || 1, 2);
+  /* a phone's full level is medium: see `quality.ts` */
+  const starts = startLevel(),
+    begins = {low: LEVEL.lazy, medium: mobile ? 0 : LEVEL.soft, high: 0};
   const quality = makeQuality(sharp, relayout, {
     mode: store.get().graphics,
-    weak: modest(navigator),
+    start: begins[starts.level],
     patient: !mobile,
-    known: knownLevel(),
+    known: starts.sure ? null : knownLevel(),
+    best: mayGoAbove() ? ABOVE : 0,
+    free: () => shared.resting,
+    refused: refuseAbove,
   });
   let beat = 0,
     programs = 0,
@@ -326,7 +333,7 @@ export async function createCity(
   /* a new level, while running or resting behind a window */
   function relayout() {
     /* what Auto found out about this machine, for the next visit */
-    if (quality.mode === 'auto') save('level', String(quality.level));
+    if (quality.mode === 'auto') save('level', String(quality.own));
     post.keepOnly(finish());
     layout();
     thin();
@@ -679,10 +686,10 @@ export async function createCity(
     rest = () => (document.hidden || busy() ? stop() : start()),
     quiet = store.subscribe(() => {
       rest();
-      const before = quality.level;
+      const before = quality.mode;
       quality.set(store.get().graphics);
       /* resting behind the Options window: draw once, so the new picture shows */
-      if (!running && quality.level !== before) frame(performance.now(), 1 / 60);
+      if (!running && quality.mode !== before) frame(performance.now(), 1 / 60);
     });
   document.addEventListener('visibilitychange', rest, {signal});
   canvas.addEventListener(

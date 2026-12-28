@@ -11,14 +11,16 @@ import './dock.css';
 const LEVELS: [Graphics, string][] = [
   ['auto', 'Auto'],
   ['low', 'Low'],
+  ['medium', 'Medium'],
   ['high', 'High'],
   ['cine', 'Cine'],
 ];
 const GRAPHICS: Record<Graphics, string> = {
-  auto: 'Picks what this device can run smoothly.',
+  auto: 'Picks what this device can run smoothly, from Low up to Cine.',
   low: 'Softer picture, lighter effects, easier on the battery.',
+  medium: 'All the shadows, with fewer pixels and less detail.',
   high: 'Full detail, even if it stutters.',
-  cine: 'High, with depth shading and a soft focus. For strong machines.',
+  cine: 'High, drawn sharper still. For strong machines.',
 };
 
 interface RowProps {

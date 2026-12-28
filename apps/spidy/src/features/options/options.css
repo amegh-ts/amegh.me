@@ -195,7 +195,7 @@ html:has(#options[open]) {
     align-items: center;
   }
   .op-graphics [role='group'] {
-    flex: 0 0 210px;
+    flex: 0 0 270px;
   }
 }
 
