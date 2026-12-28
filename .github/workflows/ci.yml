@@ -35,6 +35,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # The repo is public. Needs no install and no key.
+      - name: No readable secrets in env files
+        working-directory: .
+        run: node scripts/check-env.mjs
+
       - name: Install
         run: pnpm install --frozen-lockfile
 
