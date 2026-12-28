@@ -2,7 +2,6 @@
 import numpy as np, kit
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter1d
-g = lambda d2, s: np.exp(-d2 / (2 * s * s))
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 
 class Skull:
