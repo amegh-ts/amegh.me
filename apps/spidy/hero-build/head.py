@@ -1,6 +1,6 @@
-"""big loose waves that spill over a band"""
+"""his hair: two sculpted masses with a valley between them, and the band"""
 import numpy as np, kit
-from scipy.interpolate import griddata
+from scipy.interpolate import CubicSpline
 g = lambda d2, s: np.exp(-d2 / (2 * s * s))
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 
@@ -23,27 +23,56 @@ class Skull:
         m = float(s.radius(np.arctan2(d[0], d[2]), np.arcsin(d[1]))) + by
         return s.c + d * max(r, m)
 
-def lock(V, UV, I, W, path, wide, thick, light, S, skull, sway):
-    """one lock along a path: a flat leaf of a section, pointed at its end"""
-    n = len(path); T = np.gradient(path, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; b0 = len(V)
-    for i in range(n):
-        t = i / (n - 1); out = path[i] - skull.c; out /= np.linalg.norm(out)
-        side = np.cross(T[i], out); side /= np.linalg.norm(side) + 1e-9; up = np.cross(side, T[i])
-        w = wide * (.62 + .38 * ss(0, .3, t)) * (1 - ss(.45, 1.02, t)**1.4 * .97); h = thick * (.8 + .2 * ss(0, .3, t)) * (1 - ss(.55, 1.02, t) * .95)
-        for k in range(S):
-            a = k / S * 2 * np.pi; c, s_ = np.cos(a), np.sin(a)
-            # a crease along the middle of the outer face splits it into two strands
-            r = 1 - .20 * max(0, s_)**6
-            V.append(path[i] + side * c * w + up * s_ * h * r); UV.append((np.clip(light + .35 * s_ - .1, 0, 1), min(.93, t * .93)))
-            W.append(sway * ss(.15, 1, t))
-    for i in range(n - 1):
-        for k in range(S):
-            a, b, c, d = b0 + i * S + k, b0 + i * S + (k + 1) % S, b0 + (i + 1) * S + (k + 1) % S, b0 + (i + 1) * S + k
-            I.extend([(a, c, b), (a, d, c)])
+# The masses. Each is a sheet: a row of lines that all start in the valley, rise, turn over and fall, from the brow to
+# the back. x is to his left, z to the front, metres
+LEFT = [
+    [(-.034, 1.893, .181), (-.022, 1.918, .196), (.014, 1.928, .207), (.054, 1.908, .203), (.083, 1.862, .184), (.094, 1.808, .168), (.092, 1.758, .158)],
+    [(-.032, 1.905, .176), (-.020, 1.950, .194), (.022, 1.966, .209), (.070, 1.940, .207), (.103, 1.884, .186), (.114, 1.815, .166), (.106, 1.748, .156)],
+    [(-.034, 1.928, .152), (-.018, 1.988, .166), (.035, 2.008, .176), (.094, 1.976, .170), (.134, 1.910, .150), (.140, 1.832, .130), (.126, 1.750, .122)],
+    [(-.034, 1.946, .108), (-.012, 2.016, .114), (.045, 2.031, .115), (.110, 1.990, .105), (.152, 1.914, .088), (.152, 1.826, .072), (.134, 1.732, .068)],
+    [(-.028, 1.952, .055), (-.005, 2.014, .045), (.048, 2.020, .030), (.108, 1.973, .015), (.143, 1.893, .002), (.140, 1.803, -.002), (.118, 1.712, .004)],
+    [(-.015, 1.946, .000), (.006, 1.996, -.025), (.045, 1.994, -.055), (.090, 1.938, -.078), (.112, 1.858, -.085), (.106, 1.772, -.072), (.085, 1.692, -.048)],
+]
+RIGHT = [
+    [(-.044, 1.895, .176), (-.056, 1.916, .189), (-.080, 1.914, .185), (-.103, 1.886, .168), (-.112, 1.850, .150), (-.112, 1.812, .137)],
+    [(-.046, 1.908, .166), (-.064, 1.944, .176), (-.099, 1.939, .168), (-.127, 1.896, .147), (-.135, 1.846, .128), (-.129, 1.796, .118)],
+    [(-.044, 1.932, .128), (-.068, 1.976, .130), (-.111, 1.964, .120), (-.145, 1.909, .100), (-.151, 1.843, .084), (-.139, 1.776, .080)],
+    [(-.040, 1.948, .080), (-.064, 1.994, .070), (-.110, 1.976, .055), (-.144, 1.911, .040), (-.148, 1.835, .028), (-.131, 1.757, .028)],
+    [(-.032, 1.950, .035), (-.050, 1.996, .010), (-.092, 1.972, -.014), (-.125, 1.905, -.030), (-.130, 1.822, -.034), (-.112, 1.740, -.024)],
+    [(-.018, 1.945, .000), (-.028, 1.988, -.038), (-.058, 1.966, -.070), (-.088, 1.905, -.090), (-.096, 1.822, -.084), (-.080, 1.722, -.056)],
+]
+BACK = [
+    [(.012, 1.946, -.004), (.026, 1.990, -.040), (.056, 1.974, -.076), (.084, 1.912, -.098), (.094, 1.836, -.098), (.080, 1.756, -.076), (.062, 1.688, -.046)],
+    [(-.004, 1.946, -.006), (-.002, 1.994, -.050), (.001, 1.974, -.092), (.004, 1.908, -.118), (.004, 1.828, -.113), (.002, 1.748, -.086), (.000, 1.680, -.052)],
+    [(-.018, 1.946, -.004), (-.026, 1.988, -.040), (-.050, 1.970, -.076), (-.076, 1.910, -.098), (-.086, 1.834, -.096), (-.072, 1.752, -.074), (-.056, 1.692, -.046)],
+]
 
-def hair(mask, names, seed=11):
+class Sheet:
+    """a mass as a surface: u runs over its lines from front to back, t along them from root to tip"""
+    def __init__(s, lines, back=.0, wave=.0, ph=0.):
+        T = np.linspace(0, 1, 33); rows = []
+        for i, l in enumerate(lines):
+            l = np.array(l); U = i / (len(lines) - 1); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(l, axis=0), axis=1))]; q = CubicSpline(k / k[-1], l)(T)
+            # swept back as it falls, and in waves: out, in, and out again at the end
+            q[:, 2] -= back * (1 - U)**1.2 * ss(.3, 1, T); out = q - np.array([0, 1.80, .06]); out[:, 1] *= .4; out /= np.linalg.norm(out, axis=1)[:, None]
+            a = 2 * np.pi * (1.55 * T + ph + .22 * np.sin(U * 5)); q += out * (wave * ss(.18, .5, T) * np.cos(a))[:, None]; q[:, 2] += wave * .9 * ss(.2, .6, T) * np.sin(a); rows.append(q)
+        s.rows, s.T, s.U = np.array(rows), T, np.linspace(0, 1, len(lines))
+        s.over_u = CubicSpline(s.U, s.rows, axis=0)
+    def at(s, u, t):
+        """past an end it goes straight on"""
+        q = s.over_u(np.clip(u, 0, 1)) + s.over_u(np.clip(u, 0, 1), 1) * (u - np.clip(u, 0, 1)); c = np.clip(t, 0, 1); f = CubicSpline(s.T, q); return f(c) + f(c, 1) * (t - c)
+    def frame(s, u, t):
+        p = s.at(u, t); along = s.at(u, t + .01) - s.at(u, t - .01); over = s.at(u + .01, t) - s.at(u - .01, t); n = np.cross(along, over)
+        n /= np.linalg.norm(n) + 1e-12; n *= np.sign(n @ (p - np.array([0, 1.82, .06])) or 1); return p, along / (np.linalg.norm(along) + 1e-12), n
+
+# a lock cut across: how far over (in lock widths) and how high (in thicknesses); between two points the face is flat, and
+# the last number is how light it is painted. A steep front, a flat top, a step down to a second terrace
+CUT = [(-.50, -.6), (-.50, .55), (-.34, 1.0), (.02, .90), (.07, .52), (.50, .30), (.66, -.6)]
+LIGHT = [.0, .60, .95, .10, .72, .0, .0]
+
+def hair(mask, names, style='swept', seed=4):
+    """`swept`: back off his face; `film`: longer, and over one eye"""
     rnd = np.random.default_rng(seed); sk = Skull(mask); V, UV, I, W = [], [], [], []
-    PART = -.30                                  # the parting: most of it falls to his left
     # under all of it a cap, so no scalp shows between the locks
     b0 = len(V); R, C = 10, 32; wrap = lambda a: np.arctan2(np.sin(a), np.cos(a))
     for r in range(R):
@@ -53,46 +82,62 @@ def hair(mask, names, seed=11):
     for r in range(R - 1):
         for c in range(C):
             a, b, d, e = b0 + r * C + c, b0 + r * C + (c + 1) % C, b0 + (r + 1) * C + (c + 1) % C, b0 + (r + 1) * C + c; I.extend([(a, b, d), (a, d, e)])
-    def comb(d0, d1, rise, wide, thick, light, ph, wave=.010, flip=.012, n=14, sway=.5, base=.006, turns=1.1, fall=.5):
-        """a lock from one place on the head to another, lying on the air under it: it rises, waves and turns up at its tip"""
-        u = lambda a, e: np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
-        A, B = u(*d0), u(*d1); w = np.arccos(np.clip(A @ B, -1, 1)); side = np.cross(A, B); side /= np.linalg.norm(side) + 1e-9
-        path = []
-        for i in range(n):
-            t = i / (n - 1); d = (np.sin((1 - t) * w) * A + np.sin(t * w) * B) / np.sin(w); q = ph + t * turns * 2 * np.pi
-            h = base + rise * ss(-.08, .36, t) * (1 - fall * ss(.45, 1, t)) + wave * .6 * np.cos(q) * ss(.1, .4, t) + flip * ss(.70, 1, t)**1.4
-            d = d / np.linalg.norm(d); m = float(sk.radius(np.arctan2(d[0], d[2]), np.arcsin(np.clip(d[1], -1, 1))))
-            # below the ears the head falls away: the hair hangs on from where it was
-            path.append(sk.c + d * (max(m, .098) + max(.004, h)) + side * wave * np.sin(q) * ss(.05, .5, t))
-        lock(V, UV, I, W, np.array(path), wide, thick, light, 8, sk, sway)
     r = lambda a, b: rnd.uniform(a, b)
-    # the nape and behind the ears
-    for i in range(19):
-        a = np.pi + (i - 9) / 9 * 1.80; b = abs(i - 9) / 9
-        comb((a, .55), (a + r(-.06, .06), -.62 + .42 * b**2 + r(-.06, .06)), .022, .0255, .0140, r(.05, .35), a * 2 + r(-.4, .4), wave=.010, flip=.016 + .012 * b, sway=.35)
-    # the back of the crown, in three layers
-    for i in range(17):
-        a = np.pi + (i - 8) / 8 * 1.95; b = abs(i - 8) / 8
-        comb((PART + (a - PART) * .92, 1.12), (a + r(-.09, .09), -.22 + .22 * b + r(-.08, .08)), .040, .0285, .0165, r(.15, .6), a * 2.4 + r(-.5, .5), wave=.014, flip=.022, sway=.6)
-    for i in range(13):
-        a = np.pi + (i - 6) / 6 * 1.85
-        comb((PART + (a - PART) * .6, 1.40), (a + r(-.1, .1), .28 + r(-.08, .08)), .056, .0290, .0170, r(.3, .8), a * 2 + r(-.6, .6), wave=.015, flip=.022, sway=.75)
-    # to his left: swept up off the brow, over, and down past the cheek, in two layers
-    for a0, e0, a1, e1, rise, w in ((.00, 1.30, 1.80, -.02, .058, .0240), (.02, 1.20, 1.56, -.14, .060, .0235), (.03, 1.10, 1.36, -.24, .058, .0225), (.05, 1.00, 1.18, -.30, .054, .0215), (.10, .90, 1.02, -.10, .046, .0195), (.30, .86, 1.50, -.34, .040, .0215), (.40, .84, 1.72, -.24, .036, .0215)):
-        comb((PART + a0, e0), (a1 + r(-.04, .04), e1 + r(-.05, .05)), rise, w, .0150, r(.3, .7), 1.0 + a0 * 9 + r(-.7, .7), wave=.022, flip=.030, n=20, sway=.9, turns=1.45, fall=.30)
-    for a0, e0, a1, e1, rise, w in ((.01, 1.36, 1.95, .16, .060, .0235), (.02, 1.25, 1.66, -.04, .062, .0235), (.03, 1.14, 1.42, -.12, .062, .0225), (.04, 1.04, 1.20, -.14, .060, .0215), (.07, .96, 1.00, .00, .056, .0190), (.12, .90, .80, .26, .054, .0160)):
-        comb((PART + a0, e0), (a1 + r(-.05, .05), e1 + r(-.06, .06)), rise, w, .0140, r(.6, 1.), 2.4 + a0 * 9 + r(-.7, .7), wave=.024, flip=.036, n=20, sway=1., turns=1.35, fall=.36)
-    # to his right: a shorter bunch that flicks out over the ear
-    for a0, e0, a1, e1, rise, w in ((.02, 1.28, 1.84, .10, .050, .0225), (.02, 1.14, 1.56, .02, .052, .0220), (.03, 1.02, 1.32, .02, .046, .0205), (.08, .92, 1.12, .16, .038, .0180), (.02, 1.36, 2.05, .18, .056, .0220), (.03, 1.20, 1.66, .14, .058, .0205), (.04, 1.06, 1.36, .16, .054, .0190)):
-        comb((PART - a0, e0), (-a1 + r(-.05, .05), e1 + r(-.05, .05)), rise, w, .0145, r(.4, 1.), 3.6 + a0 * 9 + r(-.7, .7), wave=.020, flip=.042, n=17, sway=.95, turns=1.3, fall=.36)
-    # strands that stand off the mass and break its outline
-    for i in range(12):
-        a = i / 12 * 2 * np.pi + .2
-        if abs(wrap(a)) < .55: continue
-        comb((a, r(.7, 1.2)), (a + r(-.35, .35), r(-.30, .30)), .060, .0130, .0070, r(.3, .7), r(0, 6), wave=.018, flip=.030, sway=.9)
-    # and curls that come loose over the band
-    for a0, a1, e1, w, ph in ((.10, .30, .34, .0100, 0.), (.02, -.02, .40, .0080, 1.4), (.22, .62, .22, .0130, 2.6), (-.06, -.62, .34, .0100, 2.)):
-        comb((PART + a0, .92), (a1, e1), .046, w, .0065, .6, ph, wave=.016, flip=.012, sway=1.)
+    def strips(rings, ts, sway):
+        """rings of points along a lock; every face has corners of its own, so its edges stay sharp"""
+        n, S = len(rings), len(CUT)
+        for k in range(S):
+            b = len(V)
+            for i in range(n):
+                for j in (k, (k + 1) % S): V.append(rings[i][j]); UV.append((LIGHT[k], min(.93, .93 * ts[i]))); W.append(sway * ss(.2, 1, ts[i]))
+            for i in range(n - 1): a = b + 2 * i; I.extend([(a, a + 2, a + 3), (a, a + 3, a + 1)])
+    def lock(m, u, wide, end, thick, lean, hook, curl, sway, wave, start=0., n=24, lift=0., taper=.56, free=.80):
+        """one lock of a mass. `lean`: which edge its point runs out of; `hook`, `curl`: how far the tip turns out and up"""
+        rings, ts = [], np.linspace(start, end, n); up = np.array([0, 1, 0]); turn = None
+        for i, t in enumerate(ts):
+            x = i / (n - 1); z = max(0, (x - taper) / (1 - taper)); k = max(.015, (1 - z**1.9) * (ss(-.05, .35, x) if start else 1))
+            q = u + wave * wide * np.sin(t * 7.5 + u * 3.) * ss(.1, .4, t); h = thick * (.55 + .45 * ss(0, .25, x)) * (.12 + .88 * k)
+            _, along, nn = m.frame(q, t); mid = m.at(q + wide * lean, t)
+            if x < free:
+                off = nn * lift * ss(0, .35, x); off = off * 0 + sk.clear(mid + off, .006) - mid - off; rise = lift * ss(0, .35, x) - (.004 if start else 0) * (1 - ss(0, .35, x)); rings.append([m.at(q + wide * (lean + (a - lean) * k), t) + nn * (b * h + rise) + off for a, b in CUT]); continue
+            # the point leaves the mass in one clean arc: from here on it has a direction of its own
+            over = m.at(q + wide * .5, t) - m.at(q - wide * .5, t)
+            if turn is None: turn, side, way, last, was = nn, over, along, mid + nn * lift, t
+            step = np.linalg.norm(m.at(q, t) - m.at(q, was)); was = t; way = way + (turn * hook + up * curl) * (30 / n / (1 - free)) * ss(free - .05, 1, x); way /= np.linalg.norm(way)
+            last = sk.clear(last + way * step, .006); face = np.cross(way, side); face /= np.linalg.norm(face); face *= np.sign(face @ turn) or 1
+            rings.append([last + side * (a - lean) * k + face * b * h for a, b in CUT])
+        strips(rings, ts / max(end, 1), sway)
+    def mass(lines, wides, thick, sway, ends, back, wave, ph, under=.012):
+        m = Sheet(lines, back, wave, ph); many = len(wides); wides = np.array(wides) / sum(wides); edge = np.r_[0, np.cumsum(wides)]
+        # what lies under the locks, dark, so nothing shows between them
+        b = len(V); A, B = many * 2 + 1, 12
+        for i in range(A):
+            for j in range(B):
+                u, t = i / (A - 1), j / (B - 1) * .86; p, _, nn = m.frame(u, t); V.append(sk.clear(p - nn * under * ss(0, .3, t), .004)); UV.append((0, .4)); W.append(sway * ss(.2, 1, t))
+        for i in range(A - 1):
+            for j in range(B - 1): a = b + i * B + j; I.extend([(a, a + 1, a + B + 1), (a, a + B + 1, a + B)])
+        for i, w in enumerate(wides):
+            lock(m, edge[i] + w / 2, w * 1.06, ends[i], thick * (.7 + .3 * w * many) * r(.92, 1.1), r(-.5, .5), r(.016, .040), r(.014, .040), sway, .10)
+        return m
+    film = style == 'film'
+    # in the film the front of it falls straight down over his left eye
+    left = [[(x - film * max(0, 1 - i / 2.5) * .030 * ss(2, 4, k), y, z + film * max(0, 1 - i / 2.5) * .010 * ss(2, 4, k)) for k, (x, y, z) in enumerate(l)] for i, l in enumerate(LEFT)]
+    l = mass(left, (.8, 1.3, .7, 1.4, 1., 1.3, .8, 1.1), .0165, .8, (1.02, 1.10, .98, 1.08, .96, 1.06, .92, 1.0) if film else (.88, 1.0, .84, .98, .88, 1.0, .86, .95), .0 if film else .050, .0200 if film else .0175, .02)
+    top = [[tuple(np.array(p) + np.array([p[0] * .10, .010 * min(1, k), -.012 * min(1, k)])) for k, p in enumerate(l)] for l in BACK]
+    b = mass(BACK, (1.1, .8, 1.3, .8, 1.1), .0140, .4, (.97, .88, 1.0, .90, .97), .0, .0095, .06)
+    mass(top, (.9, 1.2, .8, 1.1), .0150, .5, (.60, .70, .56, .66), .0, .0110, .02)
+    q = mass(RIGHT, (.8, 1.3, .8, 1.3, 1., 1.1), .0155, .8, (.90, 1.02, .88, 1.0, .90, .97), .036, .0170, .04)
+    # a few that leave the mass and hook outwards
+    for m, u, t0, t1, w, hook, curl in ((l, .50, .52, .84, .105, .062, .044), (l, .72, .62, .97, .100, .058, .050), (l, .30, .60, .96, .090, .054, .046), (l, .90, .50, .86, .090, .050, .036),
+                                        (q, .42, .56, .94, .125, .062, .050), (q, .68, .50, .86, .115, .056, .040), (q, .20, .62, 1.0, .100, .054, .048), (b, .3, .60, .95, .13, .046, .034), (b, .75, .52, .88, .13, .044, .030)):
+        lock(m, u, w, t1, .0100, r(-.3, .3), hook, curl, 1., .12, start=t0, n=16, lift=.006, taper=.30, free=.52)
+    # and thin ones that fall loose over the band
+    for path, w in (([(.030, 1.938, .200), (.052, 1.925, .212), (.060, 1.895, .212), (.052, 1.866, .206), (.058, 1.845, .203)], .0045), ([(.050, 1.932, .202), (.074, 1.905, .208), (.080, 1.872, .200), (.070, 1.842, .196), (.073, 1.820, .192)], .0055),
+                    ([(-.060, 1.920, .186), (-.074, 1.898, .194), (-.078, 1.872, .188), (-.071, 1.850, .188)], .0040)):
+        t = np.linspace(0, 1, 14); q = CubicSpline(np.linspace(0, 1, len(path)), np.array(path))(t); d = np.gradient(q, axis=0); rings = []
+        for p, a, x in zip(q, d, t):
+            a = a / np.linalg.norm(a); o = np.cross(a, [0, 0, 1.]); o /= np.linalg.norm(o); up = np.cross(o, a); k = w * max(.03, 1 - x**2.2); p = sk.clear(p, .010); rings.append([p + o * u_ * k + up * b * k * .7 for u_, b in CUT])
+        strips(rings, .2 + t * .6, 1.)
     # the band, blue between two gold cords
     b0 = len(V); C = 48; prof = [(-.0125, .001, .955), (-.0115, .0052, .955), (-.0095, .0052, .97), (0, .0062, .985), (.0095, .0052, .97), (.0115, .0052, .955), (.0125, .001, .955)]
     for dy, o, u in prof:

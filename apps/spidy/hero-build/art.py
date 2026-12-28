@@ -235,7 +235,7 @@ def tail():
     return svg(o, 0, 0, 70, 340)
 
 # the lens on his left, seen from the front, in millimetres: the same outline as src/engine/hero/lens.ts
-LENS = [(19, 1780), (23.5, 1812), (33, 1826), (80, 1846), (84.5, 1840), (81.5, 1803), (72, 1788), (46, 1775)]
+LENS = [(20.5, 1777), (33.5, 1831), (87, 1841), (68, 1788)]
 
 def mask():
     """the front of the head, in millimetres from the middle of the face: x is measured round the head. paint.py adds

@@ -9,17 +9,19 @@ PLAYWRIGHT=<folder of playwright> node draw.mjs art.json art     # draws it as P
 python3 build.py ../src/assets          # hero.bin, the colours and the reliefs, with the phone copies
 ```
 
-| File                           | What it makes                                                       |
-| ------------------------------ | ------------------------------------------------------------------- |
-| `art.py`                       | the suit and its colours                                            |
-| `paint.py`                     | lays the suit on the body in 3D, so no seam shows                   |
-| `mh.py`, `fit.py`, `person.py` | `base.bin`: the body, put on his bones, and the masked head         |
-| `body.py`                      | armlets and anklets                                                 |
-| `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing |
-| `head.py`                      | the hair and the band                                               |
-| `kit.py`                       | reads and writes `hero.bin`                                         |
+| File                           | What it makes                                                          |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `art.py`                       | the suit and its colours                                               |
+| `paint.py`                     | lays the suit on the body in 3D, so no seam shows                      |
+| `mh.py`, `fit.py`, `person.py` | `base.bin`: the body, put on his bones, and the masked head            |
+| `body.py`                      | armlets and anklets                                                    |
+| `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing    |
+| `head.py`                      | the hair (`swept`, used, or `film`: longer, over one eye) and the band |
+| `kit.py`                       | reads and writes `hero.bin`                                            |
 
 `python3 build.py ../src/assets midnight shape` makes only `hero.bin`. In a relief picture red is height and green is gold thread.
+
+`python3 build.py ../src/assets midnight shape film` gives him the other hair.
 
 Only to change his build or his face (`mixof` and `HEAD` in `person.py`):
 

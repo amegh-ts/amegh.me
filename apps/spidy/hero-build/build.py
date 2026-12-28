@@ -8,7 +8,7 @@ import body
 flat = parts['mask']
 parts['cloth'] = dhoti.part(info['names'])
 parts['gold'] = body.gold(info, parts['body'])
-parts['hair'] = face.hair(flat, info['names'])
+parts['hair'] = face.hair(flat, info['names'], *sys.argv[4:5])
 kit.save(f'{OUT}/hero.bin', info, parts)
 print({k: (len(p['pos']), len(p['idx'])) for k, p in parts.items()})
 def put(a, name, q, small=True):

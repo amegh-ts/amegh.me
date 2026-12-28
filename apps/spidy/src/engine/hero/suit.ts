@@ -136,7 +136,7 @@ function locks() {
     crest = at.y.smoothstep(0.1, 0.34).mul(at.y.smoothstep(0.5, 0.86).oneMinus()),
     base = mix(
       mix(color(0x08060c), color(0x17121d), at.x.smoothstep(0, 0.4)),
-      color(0x342b3c),
+      color(0x3b2f47),
       at.x.smoothstep(0.35, 1).mul(crest.mul(0.85).add(0.15)),
     );
   m.colorNode = mix(

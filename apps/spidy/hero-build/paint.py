@@ -140,31 +140,25 @@ def drape(size, variant):
     return out
 
 
-def lens(scale=8, pad=60):
-    """how far a point seen from the front lies outside the lens, in millimetres"""
+def lens(x, y, *wide):
+    """how far a point seen from the front lies outside the lens, in millimetres, after each side has been moved out by
+    its own width: towards the nose, over the brow, the outer end, below. Its corners stay sharp"""
     import art
-    P = np.array(art.LENS, float); q = []
-    # its corners a little rounded
-    for i in range(len(P)):
-        a, b, c = P[i - 1], P[i], P[(i + 1) % len(P)]
-        for t in np.linspace(0, 1, 7): q.append((1 - t)**2 * (b * .82 + a * .18) + 2 * t * (1 - t) * b + t * t * (b * .82 + c * .18))
-    x0, y0 = -pad, P[:, 1].min() - pad; W, H = int((P[:, 0].max() + 2 * pad) * scale), int((np.ptp(P[:, 1]) + 2 * pad) * scale)
-    im = np.zeros((H, W), 'u1'); cv2.fillPoly(im, [np.round((np.array(q) - [x0, y0]) * scale).astype(int)], 1)
-    d = (cv2.distanceTransform(1 - im, cv2.DIST_L2, 5) - cv2.distanceTransform(im, cv2.DIST_L2, 5)) / scale
-    from scipy.ndimage import map_coordinates
-    return lambda x, y: map_coordinates(d, [(y - y0) * scale, (np.abs(x) - x0) * scale], order=1, cval=99.)
+    P = np.array(art.LENS, float); q = np.stack([np.abs(x), y], 1); d = []
+    for i, w in enumerate(wide):
+        a, b = P[i], P[(i + 1) % 4]; e = (b - a) / np.linalg.norm(b - a); d.append((q - a) @ [-e[1], e[0]] - w)
+    return np.max(d, 0)
 
 def mask(part, W, H, variant):
     import art
     (pos,), hit = raster2(part, W, H)
     p = pos[hit] * 1000; a = Art('mask', variant); data = variant == 'data'
     out = a(np.arctan2(p[:, 0], p[:, 2] - 40) * 110, -p[:, 1], a.k * .25)[:, :3]
-    # round each eye: black, a broad blue, white, and a thin dark line. It is widest over the brow, like a wing
-    far = lens(); x, y = p[:, 0], p[:, 1]; d = far(x, y); front = p[:, 2] > 60
+    # round each eye: a dark line, blue, and white over the brow and down the nose, drawn out at the outer end
+    x, y = p[:, 0], p[:, 1]; front = p[:, 2] > 60
     col = lambda k: np.array(art.DATA[k] if data else rgb(art.PALETTES[variant][k]), 'f4')
-    wing = 1 + .45 * smoothstep(1805, 1840, y) - .25 * smoothstep(1795, 1780, y)
-    for k, r in (('line', 15.6), ('white', 14.2), ('sky', 8.6), ('line', 3.4)):
-        t = (1 - smoothstep(-.35, .35, d - (r * wing if r > 4 else r))) * front; out = out * (1 - t[:, None]) + col(k) * t[:, None]
+    for k, wide in (('line', (12.2, 15.4, 11.6, 9.4)), ('white', (11.3, 14.5, 10.6, 8.6)), ('line', (7.6, 9.6, 8.6, 8.6)), ('sky', (6.9, 8.9, 7.9, 7.8)), ('line', (2.4, 2.8, 2.2, 2.2))):
+        t = (1 - smoothstep(-.35, .35, lens(x, y, *wide))) * front; out = out * (1 - t[:, None]) + col(k) * t[:, None]
     if data: out[:, 2] = 0
     img = np.zeros((H, W, 3), 'f4'); img[hit] = out
     return grow(img, hit)
