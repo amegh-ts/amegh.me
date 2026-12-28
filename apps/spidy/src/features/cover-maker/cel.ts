@@ -35,7 +35,7 @@ import {U} from '@/engine/sky/uniforms';
 
 /** what a mesh may say about itself */
 export interface Cel {
-  width?: number;
+  /** of its outline; 0 for none, as for his hair, whose strips have no inside */ width?: number;
   map?: THREE.Texture;
   rim?: number;
   rimColor?: number;
@@ -245,7 +245,8 @@ function convert(scene: THREE.Object3D) {
     else if (from.isMeshStandardNodeMaterial) {
       const say = (mesh.userData.cel ?? {}) as Cel;
       mesh.material = paint(from, say);
-      if (!from.transparent && from.visible && !inked.has(mesh.geometry)) outline(mesh, ink(say.width ?? 0.85));
+      if (say.width !== 0 && !from.transparent && from.visible && !inked.has(mesh.geometry))
+        outline(mesh, ink(say.width ?? 0.85));
     }
   }
 }

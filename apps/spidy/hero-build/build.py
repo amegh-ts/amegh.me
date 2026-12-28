@@ -8,7 +8,7 @@ import body
 flat = parts['mask']
 parts['cloth'] = dhoti.part(info['names'])
 parts['gold'] = body.gold(info, parts['body'])
-parts['hair'] = face.hair(flat, info['names'], *sys.argv[4:5])
+parts['hair'] = face.hair(flat, info['names'])
 kit.save(f'{OUT}/hero.bin', info, parts)
 print({k: (len(p['pos']), len(p['idx'])) for k, p in parts.items()})
 def put(a, name, q, small=True):
@@ -20,3 +20,4 @@ if what != 'shape':
     put(half(relief), 'hero-relief', 80); put(paint.suit(info, parts['body'], 2048, VAR)[0], 'hero', 86)
     put(half(paint.drape(2048, 'data')), 'wrap-relief', 80); put(paint.drape(2048, VAR), 'wrap', 86)
     put(half(paint.mask(parts['mask'], 2048, 1024, 'data')), 'mask-relief', 80, False); put(paint.mask(parts['mask'], 2048, 1024, VAR), 'mask', 88)
+if what != 'shape' or VAR == 'hair': put(face.strands(), 'hair', 82)

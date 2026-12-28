@@ -8,13 +8,17 @@ import {
   float,
   fwidth,
   mix,
+  normalLocal,
   normalWorld,
   positionGeometry,
+  positionViewDirection,
   sin,
   texture,
+  transformNormalToView,
   uniform,
   uv,
   vec2,
+  vec4,
 } from 'three/tsl';
 import {bumpNormal} from 'three/examples/jsm/generators/city/CityGeneratorUtils.js';
 import {dress as cut, loadKit as load, type Kit} from '@/engine/hero/suit.base';
@@ -29,7 +33,7 @@ export type {Kit};
 export async function loadKit(small = false): Promise<Kit> {
   const kit = await load(small);
   for (const t of [kit.skin, kit.cloth, kit.mask]) t.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [kit.skinRelief, kit.clothRelief, kit.maskRelief]) if (t) t.colorSpace = THREE.NoColorSpace;
+  for (const t of [kit.skinRelief, kit.clothRelief, kit.maskRelief, kit.hair]) if (t) t.colorSpace = THREE.NoColorSpace;
   return kit;
 }
 
@@ -125,27 +129,30 @@ function fabric(map: THREE.Texture, {relief, side = THREE.FrontSide, rough, shee
   return m;
 }
 
-/** carved locks: near black, a little plum on the faces turned up. uv.x is how light a face is painted,
-    uv.y runs from root to tip; 1 is the headband */
-function locks() {
+/** his hair: strips with strands painted on them and nothing in between. uv.y runs from root to tip; past STRIPS lies
+    the headband. Strands shine across, not along, so the light lies on them as a soft band */
+const STRIPS = 0.93;
+function locks(map?: THREE.Texture) {
   const m = new THREE.MeshPhysicalNodeMaterial({side: THREE.DoubleSide}),
     at = uv(),
     band = at.y.greaterThan(0.95).select(1, 0),
-    deep = at.y.smoothstep(0, 0.3).mul(0.6).add(0.4),
-    /* light only over the crest of a lock, not along all of it */
-    crest = at.y.smoothstep(0.1, 0.34).mul(at.y.smoothstep(0.5, 0.86).oneMinus()),
-    base = mix(
-      mix(color(0x08060c), color(0x17121d), at.x.smoothstep(0, 0.4)),
-      color(0x3b2f47),
-      at.x.smoothstep(0.35, 1).mul(crest.mul(0.85).add(0.15)),
-    );
-  m.colorNode = mix(
-    base.mul(deep),
-    mix(color(0x1d5f8f), color(0x3f96c4), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8)),
-    band,
-  );
-  m.roughnessNode = mix(float(0.52), float(0.8), band);
-  m.specularIntensity = 0.45;
+    strip = at.y.lessThan(STRIPS).select(float(1), float(0)),
+    strand = map ? texture(map) : vec4(0.4, 1, 0.5, 1),
+    root = at.y.smoothstep(0, 0.3).mul(0.55).add(0.45).mul(attribute('normal', 'vec3').length().min(1)),
+    hair = mix(color(0x040305), color(0x4f3b4e), strand.r.pow(1.35)).mul(root),
+    cloth = mix(color(0x1d5f8f), color(0x3f96c4), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8));
+  m.colorNode = vec4(mix(hair, cloth, band), mix(float(1), strand.g, strip));
+  m.alphaTest = 0.42;
+  m.roughnessNode = mix(mix(float(0.58), float(0.34), strand.r), float(0.8), band);
+  m.anisotropyNode = vec2(0.85, 0).mul(band.oneMinus());
+  m.specularIntensityNode = mix(strand.r.mul(1.5).add(0.1).min(1).mul(root), float(0.45), band);
+  m.specularColor = new THREE.Color(0xcdb4de);
+  /* the strips are lit as the round of his head, whichever side of one is seen. Those at its edge that face away are
+     turned to us a little, or they glare */
+  const out = transformNormalToView(normalLocal).normalize();
+  m.normalNode = out
+    .add(positionViewDirection.mul(out.dot(positionViewDirection).oneMinus().sub(0.75).max(0)))
+    .normalize();
   return m;
 }
 
@@ -255,7 +262,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     body: fabric(kit.skin, {relief: kit.skinRelief, rough: 0.6, sheen: 0.35}),
     cloth: fabric(kit.cloth, {relief: kit.clothRelief, side: THREE.DoubleSide, rough: 0.78, sheen: 0.6}),
     gold: new THREE.MeshPhysicalNodeMaterial({color: 0xe0a640, metalness: 1, roughness: 0.28}),
-    hair: locks(),
+    hair: locks(kit.hair),
   };
   for (const k of ['mask', 'body', 'cloth']) wetten(mats[k] as THREE.MeshPhysicalNodeMaterial, {porosity: 0.6});
   /* the original adds each part followed by its ink outline, in the order of the parts */

@@ -114,7 +114,7 @@ async function build() {
     body: {width: 0.75, rim: 0.24, rimColor: 0xff6a62, map: suit.skin, hero: true},
     cloth: {width: 0.75, rim: 0, map: suit.cloth, hero: true},
     gold: {width: 0.4, rim: 0.5, rimColor: 0xfff0c0, hero: true},
-    hair: {width: 0.45, rim: 0.45, rimColor: 0x6d4a5c, hero: true},
+    hair: {width: 0, rim: 0.45, rimColor: 0x6d4a5c, hero: true},
   };
   for (const o of hero.body.children) {
     const part = o.userData.part as keyof Kit['parts'] | undefined;

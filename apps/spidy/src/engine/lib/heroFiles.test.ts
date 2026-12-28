@@ -27,6 +27,7 @@ it.each([
   ['hero.webp', '36fbaa5fa040d29bbb56ce95a76f8af6dafb1842ea8fbd09634f841b7518cdab'],
   ['wrap.webp', '07818cdf4d1408a6a64c426acdb6567ee498a85815874135821e10f298f11d08'],
   ['mask.webp', '2e63130edd058c5446d21398e6f2e0d30458e2fc35aea7c0c66dbf08df7053dc'],
+  ['hair.webp', '2103bd4db07529b48dfab538dce98feab1eb5e07467c03412de87a9484386d8f'],
   ['hero-relief.webp', '9be8f360df131048567bcf0d4127d74526f94eae267a8413f93e97cf85d71457'],
   ['wrap-relief.webp', 'a3c3f0bf0a6905def029d18c77454275011aff1311c6ca8fdc5f903e323398c1'],
 ])('%s still matches its phone copy', (name, made) => expect(sum(asset(name))).toBe(made));

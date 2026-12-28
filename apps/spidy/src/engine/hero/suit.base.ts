@@ -35,6 +35,8 @@ export type Kit = {
   skinRelief?: THREE.Texture;
   clothRelief?: THREE.Texture;
   maskRelief?: THREE.Texture;
+  /** strands: how light in red, where there is hair in green, how deep in blue */
+  hair?: THREE.Texture;
 };
 
 /** `small`: half-size pictures, swapped for the full ones when a large picture of him is wanted */
@@ -47,14 +49,14 @@ export async function loadKit(small = false): Promise<Kit> {
     t.needsUpdate = true;
     return t;
   };
-  const [data, a, b, c, d, e, f] = await Promise.all([
+  const [data, a, b, c, d, e, f, g] = await Promise.all([
     heroData(),
     ...PICTURES[small ? 'small' : 'full'].map(picture),
   ] as const);
   if (small) {
     onFullHero(async () => {
       const full = await Promise.all(PICTURES.full.map(heroPicture));
-      [a, b, c, d, e, f].forEach((t, i) => {
+      [a, b, c, d, e, f, g].forEach((t, i) => {
         /* a new size needs new room on the card */
         t.dispose();
         t.image = full[i];
@@ -73,6 +75,7 @@ export async function loadKit(small = false): Promise<Kit> {
     skinRelief: d,
     clothRelief: e,
     maskRelief: f,
+    hair: g,
   };
 }
 

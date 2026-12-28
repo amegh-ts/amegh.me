@@ -2,6 +2,8 @@
    hero/suit.ts takes them from here. No three.js in this file, it travels in the first chunk */
 import packed from '@/assets/hero.bin?gz';
 import plain from '@/assets/hero.bin?url';
+import strands from '@/assets/hair.webp?url';
+import strandsSmall from '@/assets/hair-1k.webp?url';
 import skin from '@/assets/hero.webp?url';
 import skinSmall from '@/assets/hero-1k.webp?url';
 import face from '@/assets/mask.webp?url';
@@ -14,10 +16,10 @@ import clothReliefSmall from '@/assets/wrap-relief-1k.webp?url';
 import cloth from '@/assets/wrap.webp?url';
 import clothSmall from '@/assets/wrap-1k.webp?url';
 
-/** skin, cloth, mask, and the relief and gold thread of each. The small ones are for phones, and are made from the full ones (see CONTRIBUTING.md) */
+/** skin, cloth, mask, the relief and gold thread of each, and the strands of his hair. The small ones are for phones, and are made from the full ones (see CONTRIBUTING.md) */
 export const PICTURES = {
-  full: [skin, cloth, face, skinRelief, clothRelief, faceRelief],
-  small: [skinSmall, clothSmall, faceSmall, skinReliefSmall, clothReliefSmall, faceRelief],
+  full: [skin, cloth, face, skinRelief, clothRelief, faceRelief, strands],
+  small: [skinSmall, clothSmall, faceSmall, skinReliefSmall, clothReliefSmall, faceRelief, strandsSmall],
 };
 
 const asked = new Map<string, Promise<unknown>>();
