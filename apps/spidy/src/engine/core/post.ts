@@ -539,7 +539,9 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
       /* both finishing passes, the one of this level last, so that a change of level finds the other made */
-      for (const pipeline of live.tier === 'low' ? [full, lite] : [lite, full]) pipeline.render();
+      const passes = live.tier === 'low' ? [full, lite] : [lite, full];
+      /* on a light start only the one that is shown: the other is made if the level ever asks for it */
+      for (const pipeline of live.light ? passes.slice(1) : passes) pipeline.render();
       /* and the deepest, for a desktop that starts at the full level: nothing of it comes in after the city is shown */
       if (!mobile && live.tier === 'full') {
         const {beams, pass} = deepen(scene, camera);

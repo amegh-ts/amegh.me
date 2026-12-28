@@ -1,7 +1,9 @@
 /* the loader: every load of the city page starts inside the portal, the one he takes on amegh.me, and it breaks open on
    the city. No portal for less motion, nor on the plain version.
+   A phone keeps the rings that index.html put up before any code came.
    It is drawn in a worker, so that it keeps moving while the city is built; without that on the page itself, and
    without WebGL as the flat drawing */
+import type {Begin} from '@/app/begin';
 import {reduced} from '@/app/store';
 import {cameBack} from './back';
 import {type Cross, readCross} from './cross';
@@ -9,8 +11,8 @@ import {startFlat} from './flat';
 import {type Portal, type Size, startPortal, type Tell} from './portal';
 import type {FromWorker, ToWorker} from './portal.worker';
 
-/** the city is waited for no longer than this */
-const PATIENCE = 12000,
+/** `app/patience.ts` settles what the page opens on, and when. This is only for when even that does not come */
+const PATIENCE = 20000,
   /* how long a worker has for its first picture, and the portal for breaking open, before it is given up */
   WAKE = 3000,
   BREAK = 2500;
@@ -56,20 +58,38 @@ const WAYS: ((c: HTMLCanvasElement, tell: Tell, cross: Cross) => Portal | null)[
 
 /* what index.html put up before any of this had loaded: ink behind everything and, for one who came through, the
    rings of the crossing */
-const early = (id: 'crossing' | 'ink') => document.getElementById(id);
+const early = (id: 'crossing' | 'ink' | 'rings') => document.getElementById(id);
 const clearEarly = () => {
   early('crossing')?.remove();
+  early('rings')?.remove();
   early('ink')?.remove();
 };
+/** the rings of index.html as the whole loader: no canvas and no graphics memory, which the city needs for itself */
+function keepRings(tell: Tell): Portal | null {
+  const rings = early('rings');
+  if (!rings) return null;
+  early('crossing')?.remove();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    open() {
+      early('ink')?.remove();
+      rings.classList.add('open');
+      timer = setTimeout(() => tell.done({frames: 0, gap: 0}), 420);
+    },
+    size() {},
+    stop: () => clearTimeout(timer),
+  };
+}
 /* no portal: the ink stays until the page has had a frame to draw itself */
 const none = () => {
   early('crossing')?.remove();
+  early('rings')?.remove();
   requestAnimationFrame(() => requestAnimationFrame(clearEarly));
 };
 
 /** Runs before the page is built, after `gl` is on <html> or left off it. Takes the #portal mark out of the address, so
     that a reload is an ordinary visit */
-export function arrive() {
+export function arrive(as: Begin = 'full') {
   const {through, ...from} = readCross(location.hash);
   if (through) history.replaceState(null, '', location.pathname + location.search);
   const back = cameBack();
@@ -122,13 +142,19 @@ export function arrive() {
   /* the next way of drawing it that will go. A canvas serves one way only, so each gets its own */
   const begin = () => {
     drop();
+    if (as !== 'full' && !way) {
+      way++;
+      portal = keepRings({first() {}, done, fail: done}) ?? undefined;
+      if (portal) return true;
+      way = 0;
+    }
     while (way < WAYS.length) {
       const start = WAYS[way++],
         c = document.createElement('canvas');
       c.id = 'arrival';
       c.setAttribute('aria-hidden', 'true');
       /* clear over the rings of the crossing while they are there, else ink until the first picture */
-      if (c.style && !early('crossing')) c.style.background = '#0d0b1a';
+      if (c.style && !early('crossing') && !early('rings')) c.style.background = '#0d0b1a';
       document.body.append(c);
       let failed = false;
       try {

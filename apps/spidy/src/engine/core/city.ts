@@ -61,25 +61,49 @@ import {admit, compiled, compiledShown, onShow, warmed, warmUp} from './warm';
 import {makeMotion, makeTrip, resetMotion} from './state';
 import {installTestHook} from './testHook';
 import {show, watched} from './watch';
-import type {HeroPoints, StopDef, ToScreen} from './types';
+import type {HeroPoints, Solid, StopDef, StopScene, ToScreen} from './types';
 
 /** how long the first picture waits, beyond the city itself, for what is put out in it and for the weather */
 const PATIENCE = 1200;
 
-/** `ready` resolves once the first picture is drawn. `settled`: the sky has been told what it will be */
-export function createCity(
+export interface Start {
+  /** gives up on it: what is under way ends at the next pause */
+  signal: AbortSignal;
+  /** only what the first picture shows is made before it, and the rest of the city while he rests */
+  light: boolean;
+  /** how far it has come, 0 to 1 */
+  report(share: number): void;
+}
+
+/** how much of the work before the first picture is done after each piece, as timed on a slowed-down phone page */
+const SHARE = {ground: 0.11, near: 0.2, hero: 0.22, rest: 0.29, copied: 0.3, compiled: 0.74, furnished: 0.78};
+
+/** `ready` resolves once the first picture is drawn. `settled`: the sky has been told what it will be.
+    It is made in pieces, with a pause after each: the page goes on meanwhile, and it can be given up */
+export async function createCity(
   canvas: HTMLCanvasElement,
   page: Page,
   kit: Kit,
   stops: StopDef[],
   extras: Extras,
+  begin: Start,
   settled: Promise<unknown> = Promise.resolve(),
 ) {
   const life = new AbortController(),
     {signal} = life,
+    {light} = begin,
     root = document.documentElement,
     mobile = matchMedia('(max-width:820px),(pointer:coarse)').matches;
+  shared.light = light;
   const {renderer, scene, fog, camera, soft, key} = makeStage(canvas, mobile);
+  const pause = async (share: number) => {
+    begin.report(share);
+    await new Promise(done => setTimeout(done));
+    if (!begin.signal.aborted) return;
+    life.abort();
+    renderer.dispose();
+    throw new Error('The city was given up while it was being made.');
+  };
   const places = stops.map(s => s.place),
     lights = stops.map(s => s.light),
     last = stops.length - 1,
@@ -94,15 +118,12 @@ export function createCity(
   /* the city. One seeded row of random numbers runs through all of it, so the order matters */
   makeSky(scene);
   makeSea(scene, mobile);
+  await pause(SHARE.ground / 2);
   const lots = plan(places, legs, mobile),
     city = build(scene, lots, places, mobile);
   /* the roof he starts from is told apart from the others by where he is on it */
   const home = stops.find(s => s.id === 'experience')!.place.position;
-  for (const lot of lots) {
-    const p = lot.own >= 0 ? places[lot.own] : null;
-    if (p?.roof?.dressed)
-      shaded(roof(scene, lot, p.position[1] - (p.roof.ledge ? 0.5 : 0), p.roof.ledge ? p.position : null, home));
-  }
+  await pause(SHARE.ground);
   const groups = places.map(p => {
     const g = new THREE.Group();
     g.position.fromArray(p.position);
@@ -112,31 +133,73 @@ export function createCity(
     return g;
   });
   const roofs = lots.flatMap(({x, z, w, d, h, steps}) => (h && !steps ? [{x, z, w, d, h}] : []));
-  const scenes = stops.map((stop, i) => {
-    const [x0, y0, z0] = stop.place.position,
+  /* what a web can stick to, and what can stand in front of a thing: each stop adds its own */
+  const walls: Solid[] = [...city.boxes];
+  /** the stops, each empty until it is put up */
+  const scenes: StopScene[] = stops.map(() => ({}));
+  const cranes: THREE.Object3D[][] = legs.map(() => []);
+  const up = {roofs: new Set<number>(), stops: new Set<number>(), cranes: new Set<number>()};
+  groups.forEach(g => (g.userData.empty = true));
+  function raiseRoof(i: number) {
+    if (up.roofs.has(i)) return;
+    up.roofs.add(i);
+    const p = places[i]!;
+    if (!p.roof?.dressed) return;
+    for (const lot of lots)
+      if (lot.own === i)
+        shaded(roof(scene, lot, p.position[1] - (p.roof.ledge ? 0.5 : 0), p.roof.ledge ? p.position : null, home));
+  }
+  function raiseStop(i: number) {
+    if (up.stops.has(i)) return;
+    up.stops.add(i);
+    const stop = stops[i]!,
+      group = groups[i]!,
+      [x0, y0, z0] = stop.place.position,
       a = rad(stop.place.azimuth);
-    const made = stop.build?.({
-      group: groups[i],
-      scene,
-      place: stop.place,
-      roofs,
-      solid: (x, z, w, d, bottom, top) => [
-        x0 + x * Math.cos(a) + z * Math.sin(a),
-        z0 - x * Math.sin(a) + z * Math.cos(a),
-        w,
-        d,
-        y0 + bottom,
-        y0 + top,
-      ],
-    });
-    shaded(groups[i]);
-    restWhileHidden(groups[i]);
-    return made ?? {};
-  });
+    const made =
+      stop.build?.({
+        group,
+        scene,
+        place: stop.place,
+        roofs,
+        solid: (x, z, w, d, bottom, top) => [
+          x0 + x * Math.cos(a) + z * Math.sin(a),
+          z0 - x * Math.sin(a) + z * Math.cos(a),
+          w,
+          d,
+          y0 + bottom,
+          y0 + top,
+        ],
+      }) ?? {};
+    shaded(group);
+    restWhileHidden(group);
+    group.userData.empty = false;
+    scenes[i] = made;
+    walls.push(...(made.solids ?? []));
+    /* what his cloth may not pass through: what a stop says, or else what can be told from its place and solids */
+    hero.drape?.around.push(made.shapes ?? footing(stop.place, made.solids));
+  }
+  function raiseCranes(i: number) {
+    const l = legs[i];
+    if (!l || up.cranes.has(i)) return;
+    up.cranes.add(i);
+    cranes[i] = [0, 1].map(n =>
+      anchorArm(scene, l, n, lots, () => crane(scene, l, n, city.boxes, {stops: places, legs})),
+    );
+    cranes[i].forEach(g => (g.userData.far = true));
+  }
+  /** the stop at `i` as he finds it: its roof, its things, and the cranes on either side */
+  const piecesOf = (i: number) => [
+    () => raiseRoof(i),
+    () => raiseStop(i),
+    () => raiseCranes(i),
+    () => raiseCranes(i - 1),
+  ];
 
   const hero = makeRunner(kit);
   hero.root.scale.setScalar(SCALE);
   scene.add(hero.root);
+  await pause(SHARE.near);
   const threads = makeThreads(scene);
   shaded(threads.bangles.L.root);
   shaded(threads.bangles.R.root);
@@ -149,10 +212,15 @@ export function createCity(
     /* what that just added: its drops can be thinned */
     drops = scene.children[scene.children.length - 1] as THREE.LineSegments,
     air = makeAir(scene, mobile);
-  const cranes = legs.map(l =>
-    [0, 1].map(n => anchorArm(scene, l, n, lots, () => crane(scene, l, n, city.boxes, {stops: places, legs}))),
-  );
-  cranes.flat().forEach(g => (g.userData.far = true));
+  await pause(SHARE.hero);
+  /* the stop he starts at. The others too, unless this device is to show its first picture sooner */
+  const first = Math.max(0, Math.min(last, Math.round(page.station()))),
+    nearest = stops.map((_, i) => i).sort((a, b) => Math.abs(a - first) - Math.abs(b - first)),
+    atOnce = (light ? [first] : nearest).flatMap(piecesOf);
+  for (const [i, piece] of atOnce.entries()) {
+    piece();
+    await pause(SHARE.hero + ((SHARE.rest - SHARE.hero) * (i + 1)) / atOnce.length);
+  }
   /* a stop takes up the pose it rests in, so that its copy for far off matches it */
   const pose = (i: number) => scenes[i]?.update?.({time: trip.time, hero: points, calm: reduced, near: false});
   /* filled in once the picture is measured */
@@ -167,10 +235,10 @@ export function createCity(
       return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, 1] : [i, 0.985, 0.985];
     },
   });
-  /* what his cloth may not pass through: what a stop says, or else what can be told from its place and solids */
-  hero.drape?.around.push(...scenes.map((s, i) => s.shapes ?? footing(places[i]!, s.solids)));
   const him = himShapes(hero.bones);
-  const webs = makeShots(scene, [...city.boxes, ...scenes.flatMap(s => s.solids ?? [])]);
+  const webs = makeShots(scene, walls);
+
+  await pause(SHARE.rest);
 
   /* what the systems share */
   const post = makePost(renderer, mobile),
@@ -210,7 +278,7 @@ export function createCity(
     signal,
   } as Engine;
   engine.idle = makeIdle(engine);
-  engine.pokes = makePokes(engine, city.boxes);
+  engine.pokes = makePokes(engine, walls);
 
   /** the sharpest this screen is drawn: read again when the window moves to another */
   const sharpest = () => Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75);
@@ -293,7 +361,7 @@ export function createCity(
     stops: stops.map(s => ({position: s.place.position, azimuth: s.place.azimuth, sun: s.light.sun ?? SUN})),
     tower: stops.findIndex(s => s.id === 'experience'),
     boxes: city.boxes,
-    phone: mobile,
+    phone: mobile || light,
     movers: () => [
       hero.root,
       threads.bangles.L.root,
@@ -422,6 +490,9 @@ export function createCity(
   function surroundings() {
     const {at, since, time} = trip,
       {shown} = motion;
+    /* he is off to where nothing has been put up yet: it cannot wait for a quiet moment */
+    if (light && up.stops.size < stops.length)
+      for (const i of new Set([trip.goal, Math.round(shown)])) piecesOf(i).forEach(piece => piece());
     groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
     scenes.forEach((s, i) => {
@@ -621,7 +692,6 @@ export function createCity(
       lost = true;
       stop();
       canvas.hidden = true;
-      root.classList.remove('gl');
     },
     {signal},
   );
@@ -660,12 +730,26 @@ export function createCity(
   const closePort = import.meta.env.DEV
     ? openPort({engine, renderer, quality, step: () => frame(performance.now(), 1 / 60), refresh})
     : null;
-  if (wantsIntro()) startIntro(engine);
+  await pause(SHARE.rest);
+  /* turned round while it was being made */
+  if (canvas.clientWidth !== view.width || canvas.clientHeight !== view.height) layout();
+  /* pictures stand in for a city that is late: it takes their place as it is */
+  const late = root.classList.contains('pictures');
+  if (wantsIntro() && !late) startIntro(engine);
   /* the portal is the opening. Only without it does the closed web tear, with the spider climbing out */
-  if (!reduced && !document.getElementById('arrival')) trip.wipe = 1;
+  if (!reduced && !late && !document.querySelector('#arrival, #rings')) trip.wipe = 1;
   const unwarm = warmUp({renderer, scene, camera});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
   async function furnish(loads: ReturnType<Extras[number]>[]) {
+    /* the stops that were left for later, before anything else: he may set off for the next one at any moment. Each
+       comes in where it cannot be watched, or when he is on his way to it */
+    if (light)
+      for (const i of nearest)
+        for (const piece of up.stops.has(i) ? [] : piecesOf(i)) {
+          await calm();
+          if (signal.aborted) return;
+          void warmed(piece, false, () => Math.abs(motion.shown - i) < 0.985).then(casters);
+        }
     const putOut: Promise<unknown>[] = [];
     for (const load of loads)
       await load.then(
@@ -680,7 +764,6 @@ export function createCity(
     await Promise.all(putOut);
     /* one stop after another, the nearest first. Once the city is up, only while he rests: put together during his
        entrance or a flight, they stopped the picture */
-    const nearest = scenes.map((_, i) => i).sort((a, b) => Math.abs(a - trip.station) - Math.abs(b - trip.station));
     for (const i of nearest) {
       if (primed) await calm();
       if (signal.aborted) return;
@@ -698,10 +781,12 @@ export function createCity(
     /* only the stop he starts at is waited for */
     groups.forEach((g, i) => (g.visible = Math.abs(i - trip.station) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
-    await far.build(trip.station, quality.level >= LEVEL.lazy);
+    /* what is away is drawn whole until he rests, where the copies would hold up the first picture */
+    if (!light) await far.build(trip.station, quality.level >= LEVEL.lazy);
     if (signal.aborted) return;
-    const loads = extras.map(load => load());
+    await pause(SHARE.copied);
     /* made before the first compile: added afterwards, every program would be made a second time, in view */
+    const loads = light ? [] : extras.map(load => load());
     if (rich()) {
       const heavy = await import('@/engine/look/kit');
       if (signal.aborted) return;
@@ -716,18 +801,22 @@ export function createCity(
       compiled(renderer, words.sprites[0]!, camera, scene, [words.sprites[0]!]),
     ]);
     if (signal.aborted) return;
+    await pause(SHARE.compiled);
     let timer = 0;
     await Promise.race([
-      Promise.all([furnish(loads), settled]),
+      Promise.all([light ? null : furnish(loads), settled]),
       new Promise(done => (timer = window.setTimeout(done, PATIENCE))),
     ]);
     clearTimeout(timer);
     if (signal.aborted) return;
     casters();
-    await far.build(trip.station, quality.level >= LEVEL.lazy);
-    if (signal.aborted) return;
-    await compiledShown(renderer, scene, camera);
-    if (signal.aborted) return;
+    await pause(SHARE.furnished);
+    if (!light) {
+      await far.build(trip.station, quality.level >= LEVEL.lazy);
+      if (signal.aborted) return;
+      await compiledShown(renderer, scene, camera);
+      if (signal.aborted) return;
+    }
     primed = true;
     frame(performance.now(), 1 / 60);
     /* the season is laid with the first picture: what it puts out in a stop is copied again, once he rests. The
@@ -736,6 +825,7 @@ export function createCity(
     /* an address may have opened a window before the city was built */
     rest();
     onShow();
+    if (light) void furnish(extras.map(load => load()));
   }
   const dispose = () => {
     unwarm();

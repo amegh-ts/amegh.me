@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import html from '../../../index.html?raw';
 import {arrive} from '.';
 import {drawingAt, readCross} from './cross';
+import type {Begin} from '@/app/begin';
 import type {Tell} from './portal';
 
 const motion = vi.hoisted(() => ({reduced: false}));
@@ -16,7 +17,7 @@ const onPage = vi.hoisted(() => vi.fn());
 vi.mock('./portal', () => ({startPortal: onPage}));
 
 type Canvas = {id?: string; style: {background?: string}; gone: boolean};
-type Has = {gl?: boolean; pen?: boolean; worker?: boolean; referrer?: string};
+type Has = {gl?: boolean; pen?: boolean; worker?: boolean; referrer?: string; begin?: Begin; rings?: object};
 
 let workers: FakeWorker[] = [];
 class FakeWorker {
@@ -38,7 +39,7 @@ class FakeWorker {
   }
 }
 
-function visit(hash: string, {gl = true, pen = true, worker = false, referrer = ''}: Has = {}) {
+function visit(hash: string, {gl = true, pen = true, worker = false, referrer = '', begin = 'full', rings}: Has = {}) {
   const held = new Set<string>(),
     laid: Canvas[] = [],
     classes = new Set(gl ? ['gl'] : []),
@@ -67,7 +68,11 @@ function visit(hash: string, {gl = true, pen = true, worker = false, referrer = 
       return canvas;
     },
     getElementById: (id: string) =>
-      id === 'root' ? {setAttribute: (n: string) => held.add(n), removeAttribute: (n: string) => held.delete(n)} : null,
+      id === 'root'
+        ? {setAttribute: (n: string) => held.add(n), removeAttribute: (n: string) => held.delete(n)}
+        : id === 'rings'
+          ? (rings ?? null)
+          : null,
     body: {append: (c: Canvas) => laid.push(c)},
     addEventListener: (name: string, run: () => void) => (heard[name] = run),
   };
@@ -78,7 +83,7 @@ function visit(hash: string, {gl = true, pen = true, worker = false, referrer = 
   vi.stubGlobal('innerHeight', 600);
   vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => frames.push(run));
   if (worker) vi.stubGlobal('Worker', FakeWorker);
-  arrive();
+  arrive(begin);
   const shown = () => laid.filter(c => !c.gone);
   const frame = (now = 0) => frames.splice(0).forEach(run => run(now));
   return {laid, shown, replaceState, held, classes, heard, doc, frame};
@@ -125,6 +130,22 @@ describe('arrive', () => {
     expect(shown()).toHaveLength(0);
     expect(held.size).toBe(0);
   });
+  it.each(['light', 'pictures'] as const)(
+    'keeps the rings of the page as the whole loader when it begins %s',
+    begin => {
+      const rings = {remove: vi.fn(), classList: {add: vi.fn()}},
+        {laid, held, classes, frame} = visit('', {begin, rings, worker: true});
+      expect(laid).toHaveLength(0);
+      expect(workers).toHaveLength(0);
+      expect([...held]).toEqual(['inert']);
+      classes.add('ready');
+      frame();
+      expect(rings.classList.add).toHaveBeenCalledWith('open');
+      vi.advanceTimersByTime(500);
+      expect(rings.remove).toHaveBeenCalled();
+      expect(held.size).toBe(0);
+    },
+  );
   it('draws nothing for less motion or without the city', () => {
     expect(visit('', {gl: false}).laid).toHaveLength(0);
     motion.reduced = true;
@@ -233,10 +254,10 @@ describe('the watchdogs', () => {
     expect(held.size).toBe(0);
     expect(page.stop).toHaveBeenCalled();
   });
-  it('gives up on the city after twelve seconds, with no frame drawn at all', () => {
+  it('gives up on the city after twenty seconds, with no frame drawn at all', () => {
     const page = drawing();
     const {shown, held, classes} = visit('');
-    vi.advanceTimersByTime(12000);
+    vi.advanceTimersByTime(20000);
     expect(classes.has('late')).toBe(true);
     expect(page.open).toHaveBeenCalled();
     vi.advanceTimersByTime(2500);
@@ -281,19 +302,30 @@ describe('the address of the crossing', () => {
           set: () => true,
         },
       ),
-      canvas = {style: {}, getContext: () => pen, remove() {}, isConnected: false};
+      canvas = {
+        style: {setProperty() {}},
+        getContext: () => pen,
+        setAttribute() {},
+        remove() {},
+        isConnected: false,
+        innerHTML: '',
+      };
     const stubs = {
       location: {hash: '#portal=0.25,0.75,9'},
       window: {name: ''},
       localStorage: {getItem: () => null},
       matchMedia: () => ({matches: false}),
       document: {createElement: () => canvas, body: {append() {}}},
+      addEventListener() {},
+      setTimeout() {},
       performance: {now: () => 0},
       innerWidth: 800,
       innerHeight: 600,
     };
     new Function(...Object.keys(stubs), script)(...Object.values(stubs));
     expect(points).toHaveLength(4 * 22);
+    /* and the first loader's four rings under it */
+    expect(canvas.innerHTML.match(/<polygon/g)).toHaveLength(4);
     /* rift.ts's loop, ring 0 of drawing 9, its first corner */
     const noise = (n: number) => {
       const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;

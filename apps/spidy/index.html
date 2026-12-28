@@ -33,30 +33,119 @@
         background: #0d0b1a !important;
       }
     </style>
+    <!-- the first loader: up before any of the site's code, and moved by the browser alone, so that it goes on while
+         the page is busy. Put up by the script below, taken away by src/features/arrival -->
+    <style>
+      #rings {
+        position: fixed;
+        inset: 0;
+        z-index: 58;
+        overflow: hidden;
+        background: #0d0b1a;
+        contain: strict;
+      }
+      #rings svg {
+        position: absolute;
+        left: var(--x, 50%);
+        top: var(--y, 50%);
+        width: 40vmax;
+        height: 40vmax;
+        margin: -20vmax;
+        fill: none;
+        stroke-linejoin: miter;
+        will-change: transform;
+        animation: ring 3s cubic-bezier(0.5, 0.1, 0.85, 0.65) infinite;
+      }
+      #rings p {
+        position: absolute;
+        inset: auto 0 12%;
+        margin: 0;
+        text-align: center;
+        color: #fff5e1;
+        font:
+          700 18px/1.4 system-ui,
+          sans-serif;
+        opacity: 0;
+        animation: late 0.4s 7s forwards;
+      }
+      #rings.lost p {
+        animation: none;
+        opacity: 1;
+        padding: 0 20px;
+      }
+      #rings a {
+        color: #ffd23f;
+      }
+      #rings.open {
+        opacity: 0;
+        transition: opacity 0.4s;
+        pointer-events: none;
+      }
+      @keyframes ring {
+        from {
+          transform: scale(0.02) rotate(-8deg);
+        }
+        to {
+          transform: scale(4.5) rotate(14deg);
+        }
+      }
+      @keyframes late {
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
   <body>
-    <!-- the crossing from amegh.me: its rings, carried on until the portal is up. Read with src/features/arrival/cross.ts -->
+    <!-- the first loader's rings, and the crossing from amegh.me: its rings, carried on until the portal is up. Read
+         with src/features/arrival/cross.ts -->
     <script>
       !(function () {
         var m = /^#portal(?:=(.*))?$/.exec(location.hash),
           M = Math,
           p,
           q;
-        if (!m) return;
         try {
           q = localStorage['spidy-calm'];
           p = window.name.indexOf('spidy-plain=') ? localStorage['spidy-plain'] : window.name.slice(12);
         } catch (e) {}
         if (p == 1 || q == 1 || (q != 0 && matchMedia('(prefers-reduced-motion:reduce)').matches)) return;
-        var a = (m[1] || '').split(','),
+        var a = ((m && m[1]) || '').split(','),
           ok = a.length == 3 && a.every(v => /^-?\d*\.?\d+$/.test(v)),
           at = (n, d, t) => (ok ? M.min(t, M.max(0, a[n])) : d),
           x = at(0, 0.5, 1),
           y = at(1, 0.5, 1),
           c = document.createElement('canvas'),
           g = c.getContext('2d'),
+          COLORS = ['#ff2e88', '#22c7ff', '#ffd23f', '#7a2cf0'],
+          d,
           N = v => ((v = M.sin(v * 127.1 + 311.7) * 43758.5453), v - M.floor(v));
-        if (!g) return;
+        d = document.createElement('div');
+        d.id = 'rings';
+        d.setAttribute('aria-hidden', 'true');
+        d.style.setProperty('--x', x * 100 + '%');
+        d.style.setProperty('--y', y * 100 + '%');
+        d.innerHTML =
+          COLORS.map((col, n) => {
+            var pts = Array.from({length: 22}, (_, j) => {
+              var t = ((j + (N(n * 30 + j * 3) - 0.5) * 0.7) / 22) * 2 * M.PI,
+                r = 45 * (1 + (j % 2 ? -0.09 : 0.09) * (0.35 + N(n * 30 + j * 7)));
+              return (M.cos(t) * r).toFixed(1) + ',' + (M.sin(t) * r).toFixed(1);
+            });
+            return `<svg viewBox="-52 -52 104 104" stroke="${col}" stroke-width="2.4" style="animation-delay:${-0.75 * n}s"><polygon points="${pts.join(' ')}"/></svg>`;
+          }).join('') + '<p>Still loading</p>';
+        document.body.append(d);
+        /* the site's code does not come: said, with a way on */
+        function lost() {
+          if (!d.isConnected || document.getElementById('root').childNodes.length) return;
+          d.removeAttribute('aria-hidden');
+          d.className = 'lost';
+          d.lastChild.innerHTML =
+            'This page did not load. <a href="">Try again</a>, or read <a href="https://amegh.me/">amegh.me</a>';
+        }
+        addEventListener('error', e => e.target.tagName == 'SCRIPT' && setTimeout(lost), true);
+        setTimeout(lost, 25000);
+        if (!m || !g) return;
         c.id = 'crossing';
         c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:59';
         document.body.append(c);
@@ -73,7 +162,7 @@
             c.height = h;
             g.fillStyle = '#0d0b1a';
             g.fillRect(0, 0, w, h);
-            ['#ff2e88', '#22c7ff', '#ffd23f', '#7a2cf0'].map((col, n) => {
+            COLORS.map((col, n) => {
               var r = ((i * 0.09 + n / 4) % 1) ** 1.6 * R,
                 s = n * 30 + i * 3,
                 j = 0;

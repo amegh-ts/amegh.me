@@ -21,6 +21,8 @@ export const live = {
   calm: false,
   /** where the door lamps of the stair huts throw from: the roofs fill it, the stage lights the nearest */
   huts: [] as THREE.Vector3[],
+  /** the city began light: the first picture waits for nothing it does not show */
+  light: false,
   /** builds and waits for what a first picture needs beyond the scene itself: see engine/core/post */
   prepare: null as null | (() => Promise<void>),
   /** he stands or hangs at a stop and nothing is asked of him: the time for work that would hold up a flight */

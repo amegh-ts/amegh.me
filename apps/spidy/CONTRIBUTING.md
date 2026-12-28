@@ -69,6 +69,10 @@ In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` hol
 
 ## Loading
 
+- The first loader is drawn by `index.html` itself and moved by the browser alone, so it is up before any code and goes on while the page is busy. A phone keeps it until the page opens; a desktop goes over to the portal (`features/arrival`).
+- `app/begin.ts` judges the device: `full`, `light` (every phone, and modest desktops) or `pictures`. A light start makes only the stop he starts at before the first picture and the rest while he rests; the look is the same. What can be told from the browser is only a guess, so a visit that never got to the city makes the next one begin one step lower.
+- `app/patience.ts` holds the limits: pictures go up after 8 seconds (13 if the city is nearly there), and a device that would need more than 14 seconds of building is given up on. `createCity` is made in pieces with a `pause` after each: keep new work before the first picture short, or in a piece of its own, or it can neither be stopped nor let the page breathe. `SHARE` in `city.ts` says how far along each piece is; time it again after moving work about.
+- `features/pictures/shots/` has a photograph of each stop, wide and tall, by day and by night. They are drawn by the site itself, at medium level, in clear weather, with season and festival set to none; take them again after the look changes.
 - The hero's files are asked for once, in `engine/lib/heroFiles.ts`, and `main.tsx` starts them before the city's code has arrived. The build ships `hero.bin` gzipped (`?gz`, in `vite.config.ts`).
 - Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. `hero-build/` makes them all, the small ones too; after a change update the sums in `heroFiles.test.ts`.
 - Programs compile off the frame. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do. On WebGPU a frame does not wait for a program still being made: that part is left out until it is ready.

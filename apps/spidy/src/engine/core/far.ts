@@ -321,7 +321,7 @@ export function makeFar(
 
   function look() {
     for (const o of scene.children)
-      if (o.userData.far && !pairs.has(o))
+      if (o.userData.far && !o.userData.empty && !pairs.has(o))
         pairs.set(o, {
           root: o,
           still: null,

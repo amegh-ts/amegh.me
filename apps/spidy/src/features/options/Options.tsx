@@ -1,4 +1,5 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {tryCity} from '@/app/begin';
 import {type Graphics, reloadWith, save, systemCalm} from '@/app/prefs';
 import {reduced, store, useStore} from '@/app/store';
 import {isLive, setLive} from '@/content/weather';
@@ -56,7 +57,8 @@ export function Options() {
     tilt = useTilt(),
     [weather, setWeather] = useState(isLive),
     plain = document.documentElement.classList.contains('plain'),
-    city = document.documentElement.classList.contains('gl');
+    pictures = document.documentElement.classList.contains('pictures'),
+    city = document.documentElement.classList.contains('gl') && !pictures;
   useEffect(() => {
     const d = box.current!;
     if (open && !d.open) d.showModal();
@@ -147,6 +149,15 @@ export function Options() {
               on={plain}
               flip={() => reloadWith('plain', !plain)}
             />
+            {pictures && (
+              <Row
+                id="city"
+                name="3D city"
+                note="Pictures are shown instead, as this device was slow with it."
+                on={false}
+                flip={tryCity}
+              />
+            )}
             <Row
               id="calm"
               name="Less motion"

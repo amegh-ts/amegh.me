@@ -1,0 +1,80 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {judge, setOff} from './begin';
+
+describe('how the site begins', () => {
+  it('gives a phone the light city and a desktop the whole one', () => {
+    expect(judge({phone: true, cores: 8, memory: 8}, null, false)).toBe('light');
+    expect(judge({phone: false, cores: 8, memory: 8}, null, false)).toBe('full');
+    /* Safari and Firefox say nothing about memory */
+    expect(judge({phone: false, cores: 8}, null, false)).toBe('full');
+  });
+  it('starts a modest desktop light', () => {
+    expect(judge({phone: false, cores: 4, memory: 4}, null, false)).toBe('light');
+  });
+  it.each([
+    ['very little memory', {phone: true, cores: 8, memory: 1}],
+    ['two cores', {phone: true, cores: 2, memory: 4}],
+    ['data saver', {phone: true, cores: 8, memory: 8, saving: true}],
+    ['a 2G network', {phone: true, cores: 8, memory: 8, network: 'slow-2g'}],
+    ['3D drawn by the processor', {phone: false, cores: 8, memory: 8, software: true}],
+  ])('shows pictures for %s', (_, device) => {
+    expect(judge(device, null, false)).toBe('pictures');
+  });
+  it('begins one step lower after a visit that never got to the city', () => {
+    expect(judge({phone: false, cores: 8, memory: 8}, 'full', false)).toBe('light');
+    expect(judge({phone: true, cores: 8, memory: 8}, 'light', false)).toBe('pictures');
+  });
+  it('tries 3D when the visitor asks, whatever was found out', () => {
+    expect(judge({phone: true, cores: 2, memory: 1, saving: true}, 'light', true)).toBe('light');
+  });
+});
+
+describe('what a visit leaves for the next', () => {
+  let kept: Record<string, string>, heard: Record<string, () => void>, doc: {hidden: boolean}, now: number;
+  beforeEach(() => {
+    kept = {};
+    heard = {};
+    now = 0;
+    const listen = (name: string, run: () => void) => (heard[name] = run);
+    doc = Object.assign({hidden: false}, {addEventListener: listen});
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('addEventListener', listen);
+    vi.stubGlobal('performance', {now: () => now});
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => kept[k] ?? null,
+      setItem: (k: string, v: string) => (kept[k] = v),
+      removeItem: (k: string) => delete kept[k],
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const mark = () => kept['spidy-start'];
+
+  it('leaves a mark while it loads, which the finished city wipes', () => {
+    const over = setOff('light');
+    expect(mark()).toContain('light');
+    over(true);
+    expect(mark()).toBeUndefined();
+  });
+  it('keeps the mark when the city is given up', () => {
+    setOff('light')(false);
+    expect(mark()).toContain('light');
+  });
+  it('blames nobody for a page that was hidden or left at once', () => {
+    setOff('light');
+    doc.hidden = true;
+    heard.visibilitychange!();
+    expect(mark()).toBeUndefined();
+    doc.hidden = false;
+    heard.visibilitychange!();
+    expect(mark()).toContain('light');
+    now = 3000;
+    heard.pagehide!();
+    expect(mark()).toBeUndefined();
+  });
+  it('counts a visitor who waited long and left', () => {
+    setOff('light');
+    now = 12_000;
+    heard.pagehide!();
+    expect(mark()).toContain('light');
+  });
+});
