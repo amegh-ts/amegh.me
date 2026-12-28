@@ -41,7 +41,7 @@ describe('pace', () => {
           expect([...acts, ...SHARED[stance].small, ...SHARED[stance].recovery]).toContain(name);
           expect(ACTS[name].stance, name).toBe(stance);
         }
-  }, 30_000);
+  });
 
   it('never does two big things in a row, or the same thing twice', () => {
     for (const {acts, stance} of places)

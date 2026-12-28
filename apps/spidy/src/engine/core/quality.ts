@@ -1,143 +1,162 @@
-/* the site's own quality setting, joined with the four device levels of the sample: full, medium, low, still. The
-   original still judges the frames and says which of its own levels the machine is at; this says what that means here.
-   A phone never starts above medium, a visitor saving data starts low, and a machine too slow even for the last level
-   keeps the last picture and its working cards */
-import {makeQuality as make} from '@/engine/core/quality.base';
-import {live, setTier, type Tier} from '@/engine/core/shared';
+/* keeps the frame rate up on slow machines. The city reads `ratio` and `level` and does less as the level rises */
+/** `cine` is `high` with the extras on. Auto never takes them: beside High they read as a softer, dirtier picture */
+export type Mode = 'auto' | 'low' | 'high' | 'cine';
 
-export {LEVEL, modest, type Held, type Mode} from '@/engine/core/quality.base';
+/** what the developer panel can hold, to check each one: a level, or the top tier. null: nothing held */
+export type Held = number | 'cine' | null;
 
-/** pixels drawn at most, per level: a large or dense screen is drawn smaller and scaled up */
-const BUDGET = {full: 2.8e6, medium: 1.6e6, low: 0.7e6, still: 0.7e6};
-const PHONE = 0.6;
-/** no sharpness is taken below this, unless the screen is so large that the level's budget asks for less */
-const FLOOR = 0.55;
+/** what each level gives up, on top of the ones before it */
+export const LEVEL = {
+  /** fewer pixels */ soft: 1,
+  /** no print pass, and only he throws a shadow */ flat: 2,
+  /** half the rain, and no outlines on cranes, the bridge, signs and small props */ sparse: 3,
+  /** far and unseen things move less often, and far cranes are left out */ lazy: 4,
+} as const;
+const MAX = LEVEL.lazy;
 
-/** `stretch` of frames judged at a time; a picture slower than `SLOW` every other frame is under 12 a second; after
-    `REST` of standing still the low level is tried again */
+/** share of the sharpest pixel ratio at each level */
+const SHARE = [1, 0.75, 0.75, 0.75, 0.64];
+
+/** milliseconds: frames are judged a stretch at a time */
 const STRETCH = 1000,
-  SLOW = 42,
-  STRETCHES = 5,
-  REST = 60_000;
+  /** the page just opened: shaders compile and scenes load, which says nothing about the machine */ FIRST = 3000,
+  /** the same for a moment after any other interruption: see `pause` */ SETTLE = 1000,
+  SLOW = 27,
+  FAST = 18.5,
+  /** a longer frame on its own is another program's hiccup and is left out; the next one in a row counts */ SPIKE = 90;
 
-/** the ratio drawn at. `stepped` is the ladder's share of `sharp`: it is taken of what a full picture would be drawn
-    at on this screen, and the tier's own budget caps it. `area` is in CSS pixels, 0 when there is no window */
-export function drawnRatio(sharp: number, stepped: number, area: number, tier: Tier, phone: boolean) {
-  const fit = (t: Tier) => Math.sqrt((BUDGET[t] * (phone ? PHONE : 1)) / Math.max(1, area)),
-    want = Math.min(sharp, fit('full')) * (stepped / sharp);
-  return Math.max(Math.min(FLOOR, fit(tier)), Math.min(want, fit(tier)));
+/* down: slowness has to persist. `SEEN` of the last `LOOKED` stretches on a desktop, where another program may steal the
+   machine for a second or two; two in a row on a phone, where heat and battery are at stake */
+const PATIENT = {LOOKED: 5, SEEN: 3},
+  QUICK = {LOOKED: 2, SEEN: 2};
+/* up: one level after `UP` comfortable stretches in a row, with time to spare. Every time it has to step down again from
+   a level it climbed back to, the wait doubles, and after `RETRIES` such falls the level stays for the visit */
+const UP = 25,
+  BUSY = 12,
+  RETRIES = 3;
+
+/** a modest machine, or a visitor who asked to save data: begin one level down */
+export function modest(n: {hardwareConcurrency?: number; deviceMemory?: number; connection?: {saveData?: boolean}}) {
+  const few = (v: number | undefined) => v !== undefined && v <= 4;
+  return (few(n.hardwareConcurrency) && few(n.deviceMemory)) || !!n.connection?.saveData;
 }
 
-export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof make> {
-  const [sharp, changed, options] = args,
-    phone = matchMedia('(max-width:820px),(pointer:coarse)').matches,
-    nav = navigator as {connection?: {saveData?: boolean}},
-    saving = !!nav.connection?.saveData;
-  let sharpest = sharp,
-    ratio = sharp,
-    stuck = false,
-    rested = 0,
-    sum = 0,
+export function makeQuality(
+  sharp: number,
+  changed: () => void,
+  {mode = 'auto' as Mode, weak = false, patient = false} = {},
+) {
+  const start = weak ? 1 : 0,
+    rule = patient ? PATIENT : QUICK;
+  let sum = 0,
+    squares = 0,
+    busy = 0,
     frames = 0,
-    slow = 0,
-    wait = 0;
-  const quality = make(sharp, changed, options);
-  /* in development a level can be held from the console or a test: __quality.force('still'), and null lets go */
-  let held: Tier | null = null;
-  const tier = (): Tier => {
-    if (held) return held;
-    if (quality.mode === 'high' || quality.mode === 'cine') return 'full';
-    if (quality.mode === 'low' || saving) return 'low';
-    if (stuck) return 'still';
-    if (quality.level >= 4) return 'low';
-    return phone || quality.level >= 2 ? 'medium' : 'full';
-  };
-  /** forgets how slow it has been, and the standing still */
-  const unstick = () => {
-    stuck = false;
-    rested = sum = frames = slow = 0;
-  };
-  ratio = quality.ratio;
-  Object.defineProperty(quality, 'ratio', {
-    configurable: true,
-    enumerable: true,
-    get() {
-      setTier(tier());
-      /* no window, as in tests: there is nothing to fit, so nothing is limited */
-      const area = typeof innerWidth === 'number' ? innerWidth * innerHeight : 0;
-      return drawnRatio(sharpest, ratio, area, live.tier, phone);
+    /* which of the last stretches were slow */ recent: boolean[] = [],
+    calm = 0,
+    wait = FIRST,
+    long = false,
+    /* the last change was a step up */ climbed = false,
+    falls = 0,
+    own = start,
+    held: Held = null;
+  const clear = () => (sum = squares = busy = frames = 0);
+  const quality = {
+    ratio: sharp,
+    /** 0 is full quality */ level: 0,
+    /** the top tier: only ever with level 0 */ extras: false,
+    mode,
+    /* development only, for the panel: `hold` keeps a level or the extras whatever the choice and the frames say,
+       until let go or the choice changes; `held` says which */
+    ...(import.meta.env.DEV
+      ? {
+          hold(next: Held) {
+            held = next;
+            calm = 0;
+            recent = [];
+            clear();
+            apply();
+          },
+          held: () => held,
+        }
+      : null),
+    /** says nothing about speed for a while */
+    pause(milliseconds = SETTLE) {
+      wait = Math.max(wait, milliseconds);
+      clear();
     },
-    set(v: number) {
-      ratio = v;
+    set(next: Mode) {
+      if (next === quality.mode) return;
+      quality.mode = next;
+      held = null;
+      calm = 0;
+      recent = [];
+      clear();
+      apply();
     },
-  });
-  const {sharpen, pause, set, hold} = quality;
-  quality.sharpen = next => {
-    sharpest = next;
-    sharpen(next);
+    /** `milliseconds` between two frames; `work`, how long the page itself took to draw one, if known */
+    measure(milliseconds: number, work = 0) {
+      if (wait > 0) {
+        wait -= milliseconds;
+        return;
+      }
+      if (quality.mode !== 'auto' || held !== null) return;
+      const alone = milliseconds > SPIKE && !long;
+      long = milliseconds > SPIKE;
+      if (alone) return;
+      const t = Math.min(milliseconds, 100);
+      sum += t;
+      squares += t * t;
+      busy += work;
+      if (++frames < 10 || sum < STRETCH) return;
+      const mean = sum / frames,
+        spread = Math.sqrt(Math.max(0, squares / frames - mean * mean)),
+        /* a steady 30 a second with time to spare is a cap (Low Power Mode), not a weak machine */
+        work_ = busy / frames,
+        capped = mean > 31 && mean < 35.5 && spread < 2.5 && work_ < 16;
+      clear();
+      const slow = !capped && mean > SLOW;
+      recent = [...recent, slow].slice(-rule.LOOKED);
+      calm = !capped && mean < FAST && work_ < BUSY ? calm + 1 : 0;
+      if (slow && recent.filter(Boolean).length >= rule.SEEN) step(1);
+      else if (calm >= UP * 2 ** falls && falls < RETRIES) step(-1);
+    },
   };
-  quality.pause = (milliseconds = 1000) => {
-    wait = Math.max(wait, milliseconds);
-    sum = frames = 0;
-    pause(milliseconds);
-  };
-  quality.set = next => {
-    if (next !== quality.mode) unstick();
-    set(next);
-  };
-  if (hold)
-    quality.hold = next => {
-      unstick();
-      hold(next);
-    };
-  const measure = quality.measure.bind(quality);
-  /** `milliseconds` since the last picture was drawn, or since the last frame while standing still */
-  quality.measure = (milliseconds: number, work?: number) => {
-    if (stuck && quality.mode === 'auto') {
-      rested += milliseconds;
-      if (rested < REST) return;
-      unstick();
-      setTier(tier());
-      changed();
-      return;
-    }
-    /* the low level draws every other frame: each of the two is judged as half the time between pictures */
-    const low = tier() === 'low',
-      each = low ? milliseconds / 2 : milliseconds;
-    measure(each, work);
-    if (low && each <= 90) measure(each, work);
-    setTier(tier());
-    if (wait > 0) {
-      wait -= milliseconds;
-      return;
-    }
-    /* five seconds too slow even for the last level: stop drawing */
-    if (live.tier !== 'low' || quality.mode !== 'auto' || milliseconds > 1000) return;
-    sum += milliseconds;
-    frames++;
-    if (sum < STRETCH) return;
-    slow = sum / frames / 2 > SLOW ? slow + 1 : 0;
-    sum = frames = 0;
-    if (slow >= STRETCHES) {
-      stuck = true;
-      setTier(tier());
-    }
-  };
-  setTier(tier());
-  live.before.add(() => setTier(tier()));
-  if (import.meta.env.DEV)
-    Object.assign(globalThis, {
-      __quality: {
-        get tier() {
-          return live.tier;
-        },
-        force(next: Tier | null) {
-          held = next;
-          setTier(tier());
-          changed();
-          dispatchEvent(new Event('resize'));
-        },
-      },
-    });
+  function step(by: 1 | -1) {
+    calm = 0;
+    recent = [];
+    const next = Math.max(0, Math.min(MAX, own + by));
+    if (next === own) return;
+    /* it climbed here and could not stay */
+    if (by > 0 && climbed) falls++;
+    climbed = by < 0;
+    own = next;
+    apply();
+  }
+  function apply() {
+    const level = levelNow(),
+      ratio = ratioAt(level),
+      extras = extrasAt(level);
+    if (level === quality.level && ratio === quality.ratio && extras === quality.extras) return;
+    quality.level = level;
+    quality.extras = extras;
+    quality.ratio = ratio;
+    changed();
+  }
+  function levelNow() {
+    if (held !== null) return held === 'cine' ? 0 : held;
+    return quality.mode === 'low' ? MAX : quality.mode === 'auto' ? own : 0;
+  }
+  function ratioAt(level: number) {
+    return Math.max(Math.min(sharp, 0.7), sharp * SHARE[level]);
+  }
+  function extrasAt(level: number) {
+    if (held !== null) return held === 'cine';
+    return level === 0 && quality.mode === 'cine';
+  }
+  /* before the first layout: nothing to tell anybody yet */
+  quality.level = levelNow();
+  quality.ratio = ratioAt(quality.level);
+  quality.extras = extrasAt(quality.level);
   return quality;
 }

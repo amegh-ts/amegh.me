@@ -52,8 +52,7 @@ export function makeWords(scene: THREE.Scene) {
   };
   const pool = Array.from({length: 3}, () => {
     const s = new THREE.Sprite(
-      /* a map from the start: the program with one is then made before the first word */
-      new THREE.SpriteMaterial({map: looks.thwip, transparent: true, depthTest: false, depthWrite: false, fog: false}),
+      new THREE.SpriteMaterial({transparent: true, depthTest: false, depthWrite: false, fog: false}),
     );
     s.visible = false;
     s.renderOrder = 6;
@@ -64,8 +63,6 @@ export function makeWords(scene: THREE.Scene) {
   const right = new THREE.Vector3(),
     up = new THREE.Vector3();
   return {
-    /** to be compiled ahead: they are hidden until said */
-    sprites: pool.map(w => w.s),
     /** `x` and `y` move the word aside on screen, in world units; `size` is a share of the picture height */
     say(word: Word, at: THREE.Vector3, camera: THREE.PerspectiveCamera, x: number, y: number, size: number) {
       const w = pool[next++ % pool.length],

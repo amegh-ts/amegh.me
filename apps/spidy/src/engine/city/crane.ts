@@ -2,7 +2,7 @@ import type {StopPlace} from '@/engine/core/types';
 import type {Leg} from '@/engine/flight/leg';
 import * as THREE from 'three';
 import {TALL} from '@/engine/camera/framing';
-import {AVE, overWater, SHORE_X} from '@/engine/city/layout';
+import {AVE, INLET, SHORE_X} from '@/engine/city/layout';
 import {toon} from '@/engine/lib/materials';
 import {rad, V} from '@/engine/lib/math';
 import {joined, place, still, type Part} from '@/engine/lib/merge';
@@ -16,9 +16,6 @@ const STEEL = 0xb8202c,
 /* cranes of one height are the same crane: built once, shared */
 const shapes = new Map<string, ReturnType<typeof joined>>();
 let paint: THREE.Material | null = null;
-
-/** a jib longer than this is held up from a head above the mast */
-const HEADED = 42;
 
 /** the whole crane, joined: it has no moving part */
 function shape(H: number, X: number) {
@@ -36,23 +33,6 @@ function shape(H: number, X: number) {
   for (let y = 1.5; y < H; y += 2.2) {
     box(1.1, 0.1, 0.1, X, y, 0.5, STEEL, 0.7);
     box(0.08, 2.3, 0.08, X, y + 1.1, 0.5, STEEL, 0.7, ((y / 2.2) | 0) % 2 ? 0.45 : -0.45);
-  }
-  /* a long jib wants a head to be tied from, and a longer counter-jib with more weight on it */
-  const long = X > HEADED,
-    tail = long ? 4 : 0;
-  if (long) {
-    const top = H + X * 0.12,
-      tie = (x: number, y: number) => {
-        const dx = x - X,
-          dy = y - top;
-        box(Math.hypot(dx, dy), 0.09, 0.09, X + dx / 2, top + dy / 2, 0, STEEL, 0.6, Math.atan(dy / dx));
-      };
-    for (const x of [-0.5, 0.5]) box(0.14, top - H + 0.3, 0.14, X + x * 0.6, (H + top) / 2, 0, STEEL, 1, x * 0.1);
-    tie(X * 0.3, H + 1.1);
-    tie(X * 0.65, H + 1.1);
-    tie(X + 4 + tail, H);
-    for (const z of [-0.35, 0.35]) box(tail, 0.18, 0.18, X + 4 + tail / 2, H, z, STEEL, 1);
-    box(1.8, 1.6, 1.3, X + 3.4 + tail, H - 0.7, 0, 0x56607c);
   }
   box(X + 5, 0.18, 0.18, X / 2 + 1.5, H, -0.35, STEEL, 1);
   box(X + 5, 0.18, 0.18, X / 2 + 1.5, H, 0.35, STEEL, 1);
@@ -111,9 +91,7 @@ const WIDE = 0.85,
   FAR = 110,
   /** how close to a flight's camera a mast is too close */
   NEAR = 38,
-  LONGEST = 42,
-  /** the longest jib that reaches out over the inlet from dry land */
-  OUTREACH = 58;
+  LONGEST = 42;
 
 /** the camera at a stop on a desktop, near enough: where it is and its three axes */
 function eye(s: StopPlace) {
@@ -171,9 +149,6 @@ export function intrusion(
   return cost;
 }
 
-/** out on the bay or in the inlet, where nothing can be stood */
-const wet = (x: number, z: number) => x < SHORE_X || (x < -AVE && overWater({x, z}));
-
 const within = (boxes: number[][], x: number, z: number, y: number) =>
   boxes.some(([bx, bz, w, d, a, b]) => Math.abs(x - bx) <= w / 2 && Math.abs(z - bz) <= d / 2 && y >= a && y <= b);
 
@@ -195,7 +170,7 @@ export function siteFor(an: THREE.Vector3, leg: Leg, n: number, boxes: number[][
     spots: {yaw: number; reach: number; x: number; z: number; cost: number}[] = [];
   for (let turn = 0; turn < 24; turn++) {
     const yaw = (turn * Math.PI) / 12;
-    for (let reach = SHORTEST; reach <= (overWater(an) ? OUTREACH : LONGEST); reach += 2) {
+    for (let reach = SHORTEST; reach <= LONGEST; reach += 2) {
       const x = an.x + Math.cos(yaw) * reach,
         z = an.z + Math.sin(yaw) * reach;
       if (Math.abs(x) < AVE + BEHIND) continue;
@@ -206,7 +181,7 @@ export function siteFor(an: THREE.Vector3, leg: Leg, n: number, boxes: number[][
         (Math.sign(x) === usual.side ? 0 : 1) +
         (roofAt(boxes, x, z) ? 0.5 : 0) +
         /* a building site is on land, not out on the water */
-        (wet(x, z) ? 3 : 0);
+        (x < SHORE_X || (x < -AVE && z > INLET[0] && z < INLET[1]) ? 3 : 0);
       spots.push({yaw, reach, x, z, cost});
     }
   }
@@ -218,10 +193,7 @@ export function siteFor(an: THREE.Vector3, leg: Leg, n: number, boxes: number[][
       if (within(boxes, an.x + Math.cos(s.yaw) * d, an.z + Math.sin(s.yaw) * d, H)) return false;
     return path.every(p => p.y > H + 1 || Math.hypot(p.x - s.x, p.z - s.z) > 4);
   };
-  const best = spots.find(s => s.reach <= LONGEST && clear(s));
-  /* an anchor over the inlet whose crane would stand in the water has it on good land instead, on a longer jib */
-  const ashore = overWater(an) && (!best || wet(best.x, best.z)) ? spots.find(s => !wet(s.x, s.z) && clear(s)) : null;
-  return ashore ?? best ?? {yaw: usual.side > 0 ? 0 : Math.PI, reach: usual.reach};
+  return spots.find(clear) ?? {yaw: usual.side > 0 ? 0 : Math.PI, reach: usual.reach};
 }
 
 /* cranes that carry the swing anchors, so every thread is tied to something */

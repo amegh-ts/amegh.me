@@ -4,7 +4,7 @@ import {STOP_IDS} from '@/content/types';
 import {forgetPreferences} from './actions';
 import {stopAddress} from './address';
 import {errors, events, stamp} from './log';
-import {Btn, holdFocus, Row, useNote} from './parts';
+import {Btn, Row, useNote} from './parts';
 import {useReadout} from './useReadout';
 
 function Numbers() {
@@ -44,7 +44,7 @@ export function InspectTab() {
   };
   return (
     <>
-      <Row find="link utilities" kind="stack">
+      <Row find="link utilities">
         <Btn id="copy-link" do={copy}>
           Copy link to this stop
         </Btn>
@@ -61,13 +61,7 @@ export function InspectTab() {
           ))}
         </ol>
         {caught.length > 0 && (
-          <Btn
-            id="clear-errors"
-            do={() => {
-              holdFocus();
-              errors.clear();
-            }}
-          >
+          <Btn id="clear-errors" do={errors.clear}>
             Clear errors
           </Btn>
         )}

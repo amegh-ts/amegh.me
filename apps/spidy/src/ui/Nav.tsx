@@ -31,6 +31,11 @@ function useHold(ms = 650) {
       h.timer = window.setTimeout(() => {
         h.done = true;
         navigator.vibrate?.(30);
+        try {
+          localStorage.removeItem('spidy-entrance');
+        } catch {
+          /* private mode always plays it */
+        }
         history.replaceState(null, '', location.pathname + location.search);
         location.reload();
       }, ms);

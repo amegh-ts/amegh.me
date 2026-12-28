@@ -14,7 +14,7 @@ import {minutesThere} from '@/features/weather/mood';
 import {homeWall, streetLine, STREET_LINES, tankRim} from './props';
 import {box, rod, v} from './shapes';
 import {softDot} from './stage';
-import {teamLine, TRAVALET, UNITIDE} from './spots';
+import {TRAVALET, UNITIDE} from './spots';
 import type {Dress, Stage} from './stage';
 
 const COLORS = [0xffd23f, 0xff5a6e, 0x5ad1ff, 0x8dff9a, 0xff8ae0, 0xfff1d0];
@@ -248,10 +248,13 @@ export const newyear: Dress = (stage, about) => {
   const at = (stop: number, x: number, y: number, z: number) => v(x, y, z).applyMatrix4(stage.stopFrame(stop));
   /* the jetty's pole stands where December's star does: apart from the signpost */
   const [px, high] = NARROW ? [-1.55, 3.2] : [2.45, 2.2];
-  const team = teamLine(stage);
-  team.feet.forEach((foot, i) => stage.add(UNITIDE, rod(foot, team.tops[i], 0.075, 0xb08a4a)));
-  stage.add(TRAVALET, rod(at(TRAVALET, px, 0, -2.25), at(TRAVALET, px, high, -2.25), 0.075, 0xb08a4a));
-  stage.lights([team.tops[0], team.at(-2.6, 5.9), team.tops[1]], many, 0.5, 0.36);
+  for (const [stop, x, z, top] of [
+    [UNITIDE, -11, -3.4, 6],
+    [UNITIDE, 5.4, -5, 6],
+    [TRAVALET, px, -2.25, high],
+  ])
+    stage.add(stop, rod(at(stop, x, 0, z), at(stop, x, top, z), 0.075, 0xb08a4a));
+  stage.lights([at(UNITIDE, -11, 5.9, -3.4), at(UNITIDE, -2.6, 5.9, -4.2), at(UNITIDE, 5.4, 5.9, -5)], many, 0.5, 0.36);
   stage.lights([at(TRAVALET, px, high - 0.05, -2.25), at(TRAVALET, NARROW ? -2.6 : 2.45, 0.8, 1.6)], many, 0.3, 0.3);
   yearSign(stage);
   headline(stage, claim(stage), ['HAPPY', 'NEW YEAR'], {bg: '#1b1440', fg: '#ffd76a', trim: '#ff6a9c'}, false);

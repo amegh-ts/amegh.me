@@ -13,16 +13,7 @@
 html:not(.gl) #load {
   display: none;
 }
-/* the city is very late: the loading screen is lifted and the cards are shown as they are */
-html.late:not(.ready) #load {
-  opacity: 0;
-}
-html.late:not(.ready) .panel,
-html.late:not(.ready) .copy > * {
-  opacity: 1;
-  transform: none;
-}
-/* the loader: above everything until the portal tears open */
+/* above everything while he comes through the portal */
 #arrival {
   position: fixed;
   inset: 0;

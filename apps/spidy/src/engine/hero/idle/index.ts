@@ -56,8 +56,8 @@ export function makeIdle(e: Engine) {
     const pace = paces[s.at];
     if (!arrived) pace.arrive();
     arrived = true;
-    const performer = scenes[s.at].performer,
-      free = s.goal === s.at && s.trick === 0 && s.charge === 0 && !webs.busy() && !performer?.asked,
+    const free = s.goal === s.at && s.trick === 0 && s.charge === 0 && !webs.busy(),
+      performer = scenes[s.at].performer,
       acts = places[s.at].acts;
     if (act) {
       t += s.dt;
@@ -125,7 +125,7 @@ export function makeIdle(e: Engine) {
       h.to = k === 'R' ? grips.R.lerp(anchor, 1 - w) : grips.L;
       h.w = k === 'R' ? 1 : w;
       h.real = true;
-      h.reach = Math.min(0.58, grips[k].distanceTo(shoulder) / size);
+      h.reach = Math.min(0.61, grips[k].distanceTo(shoulder) / size);
     }
     center.y += up * size;
     settled.copy(center);

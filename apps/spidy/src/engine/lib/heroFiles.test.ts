@@ -21,13 +21,10 @@ describe('hero.bin', () => {
   });
 });
 
-/* a phone picture is made from the full one. When a full one changes, make its small copy again (hero-build/README.md),
+/* a phone picture is made from the full one. When a full one changes, make its small copy again (CONTRIBUTING.md),
    then put the new sum here */
 it.each([
-  ['hero.webp', '82df0ecabf592b2f4f7dd858dbf47c08fc96bd3bc6bafcc06c99bb3afeb8abd7'],
-  ['wrap.webp', '07818cdf4d1408a6a64c426acdb6567ee498a85815874135821e10f298f11d08'],
-  ['mask.webp', '3d0dc73c72a08d6f483e262c2277a7094bf773b25d9e60bef1a97e52789113c0'],
-  ['hair.webp', '24afec785431c983bbc668552f249a12002a81432efb7508e78cca4488204a06'],
-  ['hero-relief.webp', 'b6f1fbfbafc5cc854bfb56216080f437c2872d1bdbe19d0555e1923c65c3fb7f'],
-  ['wrap-relief.webp', 'a3c3f0bf0a6905def029d18c77454275011aff1311c6ca8fdc5f903e323398c1'],
+  ['hero.webp', '80f6feb31e96308ba940f1ab3597e9585f84a6805f0046dc7114c9de18df3da2'],
+  ['wrap.webp', 'b52996d817fb783c14564a04b793a33587cba7e75de9937fd62a7f1a75c18703'],
+  ['mask.webp', 'a80d40c8160a5be1d9ee2e978eb149787b5d2bc4b72a609008fe1d79ae514270'],
 ])('%s still matches its phone copy', (name, made) => expect(sum(asset(name))).toBe(made));

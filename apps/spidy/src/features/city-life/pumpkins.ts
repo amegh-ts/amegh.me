@@ -1,62 +1,90 @@
-/* the pumpkins with one ribbed, mottled skin each in place of seven balls; faces, candles and pokes are the original's */
-import * as THREE from 'three/webgpu';
-import {atan, cos, float, mix, positionGeometry, texture, vec3, vec4} from 'three/tsl';
-import {makePumpkins as original} from '@/features/city-life/pumpkins.base';
-import {NOISE} from '@/engine/core/shared';
-import {added, isPaint} from '@/features/festivals/surface';
+import * as THREE from 'three';
+import * as sound from '@/engine/audio/sound';
+import type {CityExtra, Engine} from '@/engine/core/engine';
+import {glow} from '@/engine/lib/canvas';
+import {flat, toon} from '@/engine/lib/materials';
+import {rad} from '@/engine/lib/math';
+import {arc, shiner} from '@/engine/lib/poke';
+import {NARROW} from '@/engine/lib/props';
+import {im, mesh, shaded} from '@/engine/lib/shapes';
 
-/** as big as the seven lobes were, the seven furrows between them cut in */
-function gourd(r: number) {
-  const g = new THREE.SphereGeometry(r * 1.02, 56, 16),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      z = p.getZ(i),
-      y = p.getY(i) / (r * 1.02),
-      rib = 0.9 + 0.1 * Math.sqrt(Math.abs(Math.cos(Math.atan2(x, z) * 3.5)));
-    /* sunk at the stalk and the foot */
-    p.setXYZ(i, x * rib, y * r * 0.82 * (1 - 0.16 * Math.abs(y) ** 8), z * rib);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/* a new material for each, so a touch brightens only the one; the graph is the same for all */
-function skin() {
-  const m = new (class extends THREE.MeshPhysicalNodeMaterial {
-      static get type() {
-        return 'MeshToonMaterial';
-      }
-    })({color: 0xf58220, clearcoat: 0.35, clearcoatRoughness: 0.3}),
-    at = positionGeometry,
-    round = atan(at.x, at.z.add(0.00001)),
-    furrow = float(1).sub(cos(round.mul(3.5)).abs().sqrt()),
-    mottle = texture(NOISE, at.xy.add(at.z).mul(1.7)).r.sub(0.5),
-    speck = texture(NOISE, at.xy.add(at.z).mul(7)).g.sub(0.5);
-  m.colorNode = vec4(
-    mix(vec3(1), vec3(0.55, 0.42, 0.35), furrow.mul(0.8)).mul(mottle.mul(0.35).add(speck.mul(0.18)).add(1)),
-    1,
-  ).mul(vec4(m.color.r, m.color.g, m.color.b, 1));
-  m.roughnessNode = float(0.46).add(speck.mul(0.3)).add(furrow.mul(0.2));
-  return m;
-}
-
-export function makePumpkins(...args: Parameters<typeof original>): ReturnType<typeof original> {
-  const [out, meshes] = added(args[0].scene, () => original(...args)),
-    lobes = new Map<THREE.Object3D, THREE.Mesh[]>();
-  for (const m of meshes) {
-    const g = m.geometry as THREE.SphereGeometry;
-    if (!isPaint(m) || g.type !== 'SphereGeometry' || !m.parent) continue;
-    lobes.set(m.parent, [...(lobes.get(m.parent) ?? []), m]);
-  }
-  for (const list of lobes.values()) {
-    const [first, ...rest] = list,
-      r = (first!.geometry as THREE.SphereGeometry).parameters.radius / 0.62;
-    first!.geometry = gourd(r);
-    first!.position.set(0, 0, 0);
-    first!.scale.set(1, 1, 1);
-    first!.material = skin();
-    rest.forEach(m => m.removeFromParent());
-  }
-  return out;
+/** somebody left these on the roof of the team board */
+export function makePumpkins({scene, stops, trip, pokes}: Engine): CityExtra {
+  const stop = stops.find(s => s.id === 'unitide')!,
+    index = stops.indexOf(stop),
+    g = new THREE.Group();
+  g.position.fromArray(stop.place.position);
+  g.rotation.y = rad(stop.place.azimuth);
+  g.userData.far = true;
+  scene.add(g);
+  /* a desktop sees them whole. An upright phone has no free floor in its picture, so it has none */
+  if (NARROW) return {update() {}};
+  const lights = [
+    [1.6, -2.3, 0.42],
+    [2.2, -2, 0.32],
+    [1.95, -3, 0.28],
+  ].map(([x, z, r], i) => {
+    const p = new THREE.Group();
+    p.position.set(x, r * 0.8, z);
+    p.rotation.y = -0.3 + i * 0.35;
+    g.add(p);
+    const peel = toon(0xf58220);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      im(
+        new THREE.SphereGeometry(r * 0.62, 12, 10),
+        peel,
+        Math.sin(a) * r * 0.42,
+        0,
+        Math.cos(a) * r * 0.42,
+        p,
+        0.7,
+      ).scale.y = 1.3;
+    }
+    im(new THREE.CylinderGeometry(r * 0.08, r * 0.14, r * 0.4, 6), toon(0x3d5a2a), 0, r * 0.95, 0, p, 0.7);
+    const fire = flat(0xffe04a),
+      tri = new THREE.CircleGeometry(r * 0.2, 3);
+    for (const s of [-1, 1]) mesh(tri, fire, s * r * 0.34, r * 0.2, r * 1.04, p).rotation.z = Math.PI / 2;
+    const grin = mesh(new THREE.CircleGeometry(r * 0.42, 5, Math.PI, Math.PI), fire, 0, -r * 0.12, r * 1.05, p);
+    grin.scale.y = 0.7;
+    const candle = {shine: glow(0xff8a20, r * 4, 0.5, p, 0, 0, r * 0.6), more: 0};
+    /* the flame behind the face, 1 as it always is */
+    const burn = (k: number, by: number) => {
+      fire.color.setHex(0xffe04a).multiplyScalar(by);
+      candle.more = k < 1 ? (by - 1) * 0.6 : 0;
+    };
+    let shine: ((k: number) => void) | null = null;
+    pokes.add({
+      id: 'pumpkin',
+      spot(out) {
+        p.getWorldPosition(out);
+        return trip.at === index;
+      },
+      r: r * 1.35,
+      light: k => (shine ??= shiner(p))(k),
+      web: true,
+      moves: [
+        {
+          /* the candle inside gutters and catches again */
+          time: 1.4,
+          sound: sound.tick,
+          step: k => burn(k, k < 1 ? 1 - 0.55 * arc(k) * Math.abs(Math.sin(k * 23) * Math.sin(k * 9)) : 1),
+        },
+        {
+          /* it flares up and settles */
+          time: 1.2,
+          sound: sound.tick,
+          step: k => burn(k, k < 1 ? 1 + 0.45 * arc(k) : 1),
+        },
+      ],
+    });
+    return candle;
+  });
+  shaded(g);
+  return {
+    update() {
+      g.visible = trip.at === index || trip.leg === index || trip.leg === index - 1;
+      lights.forEach((l, i) => (l.shine.material.opacity = 0.42 + 0.14 * Math.sin(trip.time * 5 + i * 2) + l.more));
+    },
+  };
 }

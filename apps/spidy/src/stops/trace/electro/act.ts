@@ -58,7 +58,7 @@ export function makeAct() {
       L.to = act.knot;
       L.real = true;
       L.sign = s < CUE.tied + 0.08 ? 1 : 0;
-      L.reach = 0.58 - 0.17 * tug();
+      L.reach = 0.61 - 0.17 * tug();
     },
     squint: () => -0.55 * reach(),
   };

@@ -5,7 +5,7 @@ The site is a Cloudflare Worker. GitHub Actions deploys them with Wrangler (`.gi
 ## One-time setup
 
 1. **API token**. Cloudflare dashboard -> My Profile -> API Tokens -> Create Token -> template **Edit Cloudflare Workers**. Scope it to your account and the `amegh.me` zone (the site's custom domains need zone access). Copy the token.
-2. **GitHub**. Repo -> Settings -> Environments -> `production` (create it; restrict deployments to the `main` and `develop` branches; `develop` deploys the Spidy preview):
+2. **GitHub**. Repo -> Settings -> Environments -> `production` (create it; restrict deployments to the `main` branch):
    - secret `CLOUDFLARE_API_TOKEN`: the token
    - variable `CLOUDFLARE_ACCOUNT_ID`: from the dashboard (Workers & Pages -> right sidebar)
 3. **Turn off Workers Builds for the site**. Workers & Pages -> `amegh-profile` -> Settings -> Build -> disconnect the Git repository. Otherwise every push to `main` deploys twice, from two places.
@@ -16,7 +16,6 @@ The site is a Cloudflare Worker. GitHub Actions deploys them with Wrangler (`.gi
 | --- | --- |
 | `amegh-profile` (profile) | `amegh.me`, `www.amegh.me` (custom domains in `apps/profile/wrangler.jsonc`) |
 | `amegh-spidy` (spidy) | `spidy.amegh.me` (custom domain in `apps/spidy/wrangler.jsonc`) |
-| `amegh-spidy-preview` (spidy on `develop`) | none, only its `workers.dev` address (`apps/spidy/wrangler.preview.jsonc`) |
 
 ## Free plan
 

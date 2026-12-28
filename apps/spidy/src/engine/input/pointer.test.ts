@@ -11,14 +11,10 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', (name: string, f: (event: unknown) => void) =>
     heard.set(name, [...(heard.get(name) ?? []), f]),
   );
-  portal.up = false;
-  vi.stubGlobal('document', {getElementById: () => (portal.up ? {} : null)});
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 800);
 });
 afterEach(() => void vi.unstubAllGlobals());
-
-const portal = {up: false};
 
 /* a city where one scene of 4 seconds plays; he stands in the middle of the picture */
 function city() {
@@ -28,7 +24,7 @@ function city() {
     press = vi.fn(),
     thing = {at: V(), web: true, go: vi.fn(), wait: vi.fn()},
     hit = {thing: false, own: null as number | null},
-    trip = {at: 0, trick: 0, hurry: false, pointer: {x: 0, y: 0}},
+    trip = {at: 0, trick: 0, pointer: {x: 0, y: 0}},
     motion = {senseFor: 0};
   listen({
     trip,
@@ -117,14 +113,4 @@ it('drops a press begun in the last moment of a scene instead of keeping it', ()
   expect(c.webs.shoot).not.toHaveBeenCalled();
   c.run(1);
   expect(c.webs.shoot).not.toHaveBeenCalled();
-});
-
-it('hurries the entrance for a touch on the city, not for one on the portal over it', () => {
-  const c = city();
-  portal.up = true;
-  c.down();
-  expect(c.trip.hurry).toBe(false);
-  portal.up = false;
-  c.down();
-  expect(c.trip.hurry).toBe(true);
 });

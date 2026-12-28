@@ -3,44 +3,13 @@ import type {Holds} from '@/engine/core/types';
 import type {Pose} from './poses';
 import * as THREE from 'three';
 import {type Kit, dress} from '@/engine/hero/suit';
-import {smoothstep as smooth, V} from '@/engine/lib/math';
-import {type Chain, makeCollider} from './collide';
-import type {Drape} from './drape';
-import {L} from './shapes';
+import {V} from '@/engine/lib/math';
 
 /* Nool, the thread-runner: our own hero. This file is his skeleton and how poses drive it; the body he wears is in suit.ts */
 const D = Math.PI / 180;
+const L = {ua: 0.33, fa: 0.31, th: 0.49, sh: 0.48};
 /* half the distance between the hip joints */
 const HX = 0.105;
-/* as far as the head leans out of the way of an arm, radians */
-const LEAN = 18 * D;
-const TURN = Math.PI * 2;
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/* A twist that skin is shared over, drawn half on one bone and half on the next, so a full turn too many tears it.
-   `to` follows the measured angle, `late` is what is still to be unwound of a turn just dropped */
-const twisting = () => ({to: 0, late: 0, over: 0});
-/* how far past a half turn it may run on, for how long, and how fast a full turn comes off: 0.16 s */
-const SPILL = 0.5,
-  LINGER = 0.25,
-  UNWIND = TURN / 0.16;
-/* sure: 1 trusts the measured angle outright, 0 holds the last one */
-function twisted(w: ReturnType<typeof twisting>, measured: number, sure: number, dt: number) {
-  if (dt <= 0) {
-    w.late = w.over = 0;
-    return (w.to = wrap(measured));
-  }
-  const step = wrap(measured - w.to);
-  w.to += sure < 1 ? step * (1 - Math.exp((-dt * 30 * sure) / (1 - sure))) : step;
-  w.over = Math.abs(w.to) > Math.PI ? w.over + dt : 0;
-  if (w.over > LINGER || Math.abs(w.to) > Math.PI + SPILL) {
-    const turn = Math.sign(w.to) * TURN;
-    w.to -= turn;
-    w.late += turn;
-    w.over = 0;
-  }
-  w.late -= Math.max(-UNWIND * dt, Math.min(UNWIND * dt, w.late));
-  return w.to + w.late;
-}
 export function makeRunner(kit: Kit) {
   const root = new THREE.Group(),
     body = new THREE.Group();
@@ -106,10 +75,9 @@ export function makeRunner(kit: Kit) {
       s,
       ground: 0,
       grip: 0.24,
-      roll: twisting(),
-      wrist: twisting(),
       bend: {
         turn: 0,
+        twist: 0,
         limit: 1.75,
         side: V(s, 0, 0),
         front: -1,
@@ -159,6 +127,7 @@ export function makeRunner(kit: Kit) {
       foot,
       bend: {
         turn: 0,
+        twist: 0,
         limit: 1.05,
         side: null as THREE.Vector3 | null,
         front: 1,
@@ -170,7 +139,7 @@ export function makeRunner(kit: Kit) {
   };
   const legL = leg(1),
     legR = leg(-1);
-  const {mood, drape, flex} = dress(kit, bones, body) as ReturnType<typeof dress> & {drape?: Drape},
+  const {mood} = dress(kit, bones, body),
     still = new THREE.Quaternion();
 
   /* pose with two-bone IK */
@@ -221,8 +190,10 @@ export function makeRunner(kit: Kit) {
     side
       ? out.setFromUnitVectors(side, d).multiply(sw2.setFromUnitVectors(DOWN, side))
       : out.setFromUnitVectors(DOWN, d);
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   type Bend = {
     turn: number;
+    twist: number;
     limit: number;
     side: THREE.Vector3 | null;
     front: number;
@@ -266,17 +237,6 @@ export function makeRunner(kit: Kit) {
     const k = Math.sqrt(1 - z * z) / flat;
     return v.set(v.x * k, v.y * k, z);
   }
-  /* On its way to a place across the chest an arm swings round the front of it: while much of the turn is left it makes
-     for a point further forward, at the same speed as ever, and only then for where it is wanted */
-  const way = V();
-  function across(v: THREE.Vector3, s: number, far: number) {
-    const inward = -s * v.x,
-      least = 0.5 * smooth(0.05, 0.4, inward) * (1 - smooth(0.8, 0.97, v.y)) * smooth(0.25, 0.9, far);
-    if (inward <= 0.05 || v.z >= least) return v;
-    const k = Math.sqrt(1 - least * least) / Math.max(1e-3, Math.hypot(v.x, v.y));
-    return v.set(v.x * k, v.y * k, least);
-  }
-  /* solves one limb. Leaves the joint in `E`, the far end in `end` and the way the joint points in `perp` */
   function limb(
     start: THREE.Vector3,
     parentQ: THREE.Quaternion,
@@ -284,6 +244,8 @@ export function makeRunner(kit: Kit) {
     poleDir: THREE.Vector3,
     a: number,
     b: number,
+    upper: THREE.Object3D,
+    lower: THREE.Object3D,
     sign: number,
     end: THREE.Vector3,
     B: Bend,
@@ -304,20 +266,16 @@ export function makeRunner(kit: Kit) {
     if (B.front < 0) reachable(local, B.side!.x);
     let fold = Math.PI - Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - d * d) / (2 * a * b))));
     if (dt > 0) {
-      /* legs are quicker than arms: any slower and a hard landing puts his feet through the floor */
       const far = B.to.angleTo(local),
-        most = (sign > 0 ? 40 : 15) * dt,
-        folds = (sign > 0 ? 40 : 14) * dt;
+        most = 15 * dt;
       if (far > most) {
-        way.copy(local);
-        if (B.front < 0) across(way, B.side!.x, far);
         /* the long way round goes past the side of the body, not through it */
-        cr.crossVectors(B.to, way);
+        cr.crossVectors(B.to, local);
         if (cr.lengthSq() < 1e-3) cr.set(0, 0, 1);
-        B.to.applyAxisAngle(cr.normalize(), Math.min(most, B.to.angleTo(way))).normalize();
+        B.to.applyAxisAngle(cr.normalize(), most).normalize();
         if (B.front < 0 && B.to.z < -0.45) reachable(B.to, B.side!.x);
       } else B.to.copy(local);
-      fold = B.fold + Math.max(-folds, Math.min(folds, fold - B.fold));
+      fold = B.fold + Math.max(-14 * dt, Math.min(14 * dt, fold - B.fold));
       dir.copy(B.to).applyQuaternion(parentQ);
       d = Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(fold));
     } else {
@@ -332,50 +290,12 @@ export function makeRunner(kit: Kit) {
       .addScaledVector(dir, a * ca)
       .addScaledVector(perp, a * sa);
     end.copy(start).addScaledVector(dir, d);
-  }
-  /* turns the two bones to the joints of a solved limb, and leaves them in `uQ` and `lQ` */
-  function bend(c: Chain, parentQ: THREE.Quaternion, upper: THREE.Object3D, lower: THREE.Object3D) {
-    pole.copy(c.bend).multiplyScalar(c.leg ? 1 : -1);
-    basis(c.S, c.E, pole, uQ);
-    basis(c.E, c.W, pole, lQ);
+    pole.copy(perp).multiplyScalar(sign);
+    basis(start, E, pole, uQ);
+    basis(E, end, pole, lQ);
     upper.quaternion.copy(tmpQ.copy(parentQ).invert().multiply(uQ));
     lower.quaternion.copy(tmpQ.copy(uQ).invert().multiply(lQ));
   }
-  /* The head in its place, leaned by `lean` about the neck: seen from the chest, its direction is where the top of the
-     head goes and its length how far, in radians */
-  const lean = V(),
-    away = V(),
-    axis = V(),
-    leanQ = q(),
-    neckWas = q(),
-    headWas = q();
-  function headAt() {
-    const by = lean.length();
-    axis.set(lean.z, 0, -lean.x).divideScalar(by || 1);
-    neck.quaternion.copy(neckWas).premultiply(leanQ.setFromAxisAngle(axis, by * 0.6));
-    head.quaternion.copy(headWas).premultiply(leanQ.setFromAxisAngle(axis, by * 0.4));
-    neckP.copy(neck.position).applyQuaternion(cQ).add(cP);
-    neckQ.copy(cQ).multiply(neck.quaternion);
-    headP.copy(head.position).applyQuaternion(neckQ).add(neckP);
-    headQ.copy(neckQ).multiply(head.quaternion);
-    solid.body('neck', neckP, neckQ);
-    solid.head(headP, headQ);
-  }
-  function solved(c: Chain, at: THREE.Vector3, end: THREE.Vector3) {
-    c.S.copy(at);
-    c.E.copy(E);
-    c.W.copy(end);
-    c.bend.copy(perp);
-  }
-  const solid = makeCollider(),
-    neckP = V(),
-    neckQ = q(),
-    headP = V(),
-    headQ = q(),
-    pl3 = V(),
-    carries: [boolean, boolean] = [false, false],
-    ARMS = [armL, armR] as const,
-    LEGS = [legL, legR] as const;
   /* hold: {L:{w,dir},R:{w,dir}} pulls a hand along a thread, dir in hero space */
   const wrists = [
       {at: V(), v: V(), x: 0, z: 0},
@@ -386,15 +306,6 @@ export function makeRunner(kit: Kit) {
     spin = q(),
     lim = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   function pose(P: Pose, t: number, look: {x: number; y: number}, hold: Holds, breathe = 1, dt = 0) {
-    /* a snap has nothing to go by, so it goes over him twice: the hands and the legs learn where the other ended up */
-    if (dt <= 0) {
-      solid.forget();
-      stance(P, t, look, hold, breathe, dt);
-    }
-    stance(P, t, look, hold, breathe, dt);
-    drape?.update(root, dt);
-  }
-  function stance(P: Pose, t: number, look: {x: number; y: number}, hold: Holds, breathe: number, dt: number) {
     /* in quicker than out */
     const br = Math.sin(t * 1.9 + 0.45 * Math.sin(t * 1.9)) * breathe;
     hP.set(P.hips[0], P.hips[1] + br * 0.005, P.hips[2]);
@@ -411,83 +322,10 @@ export function makeRunner(kit: Kit) {
       face = lim(P.hd[1], -72, 72);
     neck.quaternion.copy(eq([nod * 0.35 - look.y * 5, face * 0.35 + look.x * 8, P.hd[2] * 0.35], tq));
     head.quaternion.copy(eq([nod * 0.65 - look.y * 8, face * 0.65 + look.x * 14, P.hd[2] * 0.65], tq));
-    solid.body('hips', hP, hQ);
-    solid.body('belly', sP, sQ);
-    solid.body('chest', cP, cQ);
-    neckP.copy(neck.position).applyQuaternion(cQ).add(cP);
-    neckQ.copy(cQ).multiply(neck.quaternion);
-    headP.copy(head.position).applyQuaternion(neckQ).add(neckP);
-    headQ.copy(neckQ).multiply(head.quaternion);
-    neckWas.copy(neck.quaternion);
-    headWas.copy(head.quaternion);
-    neckP.copy(neck.position).applyQuaternion(cQ).add(cP);
-    neckQ.copy(cQ).multiply(neck.quaternion);
-    headP.copy(head.position).applyQuaternion(neckQ).add(neckP);
-    headQ.copy(neckQ).multiply(head.quaternion);
-    solid.body('neck', neckP, neckQ);
-    solid.head(headP, headQ);
-    /* legs first: the arms have to go round wherever they end up */
-    for (let i = 0; i < 2; i++) {
-      const A = LEGS[i]!,
-        c = solid.legs[i]!,
-        s = c.s,
-        f = i ? P.rf : P.lf,
-        pl = i ? P.rk : P.lk;
-      off(hP, hQ, s * HX, -0.03, 0, S0);
-      T.set(f[0], f[1], f[2]);
-      limb(S0, hQ, T, pl3.set(pl[0], pl[1], pl[2]), L.th, L.sh, 1, endF, A.bend, dt);
-      solved(c, S0, endF);
-      bend(c, hQ, A.th, A.shin);
-      /* a planted foot stays where it is and the knee gives way */
-      c.free = smooth(0.1, 0.17, f[1]);
-      /* a limb that was moved keeps how its end lay; a free one is where the pose has it */
-      if (!solid.moved(c)) c.turn.copy(lQ).multiply(A.foot.quaternion);
-    }
-    solid.solveLegs(hP, hQ, dt);
-    for (let i = 0; i < 2; i++) {
-      const A = LEGS[i]!,
-        c = solid.legs[i]!,
-        s = c.s,
-        pt = i ? P.rfp : P.lfp;
-      bend(c, hQ, A.th, A.shin);
-      A.butt.quaternion.slerpQuaternions(
-        still,
-        half.setFromUnitVectors(DOWN, E.copy(DOWN).applyQuaternion(A.th.quaternion)),
-        0.5,
-      );
-      /* the ankle keeps to its own range. On a thread the soles press on it from both sides */
-      eq([pt[0], pt[1], 0], tq);
-      if (P.clasp > 0.01) {
-        Y.set(s, 0, 0);
-        Z.set(0, -0.55, 0.83);
-        X.crossVectors(Y, Z);
-        tq.slerp(uQ.setFromRotationMatrix(BM.makeBasis(X, Y, Z)), Math.min(1, P.clasp));
-      }
-      /* stuck to a web behind him: the sole lies flat on it, the toes hanging down and out */
-      const sole = i ? P.soleR : P.soleL;
-      if (sole > 0.01) {
-        Y.set(0, 0, 1);
-        Z.set(Math.sin(pt[1] * D), -Math.cos(pt[1] * D), 0);
-        X.crossVectors(Y, Z);
-        tq.slerp(uQ.setFromRotationMatrix(BM.makeBasis(X, Y, Z)), Math.min(1, sole));
-      }
-      A.foot.quaternion.copy(lQ).invert().multiply(tq);
-      e.setFromQuaternion(A.foot.quaternion, 'YXZ');
-      A.foot.quaternion.setFromEuler(e.set(lim(e.x, -0.95, 1.05), lim(e.y, -0.65, 0.65), lim(e.z, -0.4, 0.4), 'YXZ'));
-      if (dt > 0) A.bend.end.rotateTowards(A.foot.quaternion, 16 * dt);
-      else A.bend.end.copy(A.foot.quaternion);
-      A.foot.quaternion.copy(A.bend.end);
-      /* how it lies is what the next frame keeps out of the other leg */
-      c.turn.copy(lQ).multiply(A.foot.quaternion);
-    }
-    for (let i = 0; i < 2; i++) {
-      const A = ARMS[i]!,
-        c = solid.arms[i]!,
-        s = c.s,
-        h = i ? P.rh : P.lh,
-        pl = i ? P.re : P.le,
-        H = i ? hold.R : hold.L,
-        en = i ? joint.handR : joint.handL;
+    for (const [A, s, h, pl, H, en] of [
+      [armL, 1, P.lh, P.le, hold.L, joint.handL],
+      [armR, -1, P.rh, P.re, hold.R, joint.handR],
+    ] as const) {
       T.set(h[0], h[1] + br * 0.008, h[2]);
       /* the shoulder rides up with a raised arm and forward with a reach */
       off(cP, cQ, s * 0.215, 0.215, 0, S0);
@@ -500,54 +338,9 @@ export function makeRunner(kit: Kit) {
         0.035 * raise.z,
       );
       off(cP, cQ, A.up.position.x, A.up.position.y, A.up.position.z, S0);
-      if (H.w > 0) T.lerp(E.copy(S0).addScaledVector(H.dir, H.reach ?? 0.58), H.w);
+      if (H.w > 0) T.lerp(E.copy(S0).addScaledVector(H.dir, H.reach ?? 0.61), H.w);
       dir.set(pl[0], pl[1], pl[2]);
-      limb(S0, cQ, T, pl3.copy(dir), L.ua, L.fa, -1, en, A.bend, dt);
-      solved(c, S0, en);
-      bend(c, cQ, A.up, A.fore);
-      c.free = H.free ? 1 : 1 - Math.min(1, H.w);
-      carries[i] = H.w > 0.5 && !H.free;
-    }
-    /* a raised arm that carries him, or is on its way up, would go through his head: the head gives way, as anybody's
-       does. Only upper arm and forearm count, so a hand brought to the head on purpose moves nothing */
-    /* both fists on one line, one above the other */
-    const line =
-      hold.L.to && hold.R.to
-        ? Math.min(hold.L.w, hold.R.w) * (1 - smooth(0.35, 0.6, hold.L.to.distanceTo(hold.R.to)))
-        : 0;
-    away.set(0, 0, 0);
-    tmpQ.copy(cQ).invert();
-    for (let i = 0; i < 2; i++) {
-      const c = solid.arms[i]!,
-        H = i ? hold.R : hold.L;
-      if (Math.max(c.W.y, c.E.y) <= c.S.y - 0.05 || H.w <= 0) continue;
-      /* measured against the head where the pose has it, so what it gives does not feed on itself */
-      const deep = solid.intoHead(c, cQ, pole);
-      if (!deep) continue;
-      /* to the side away from that arm's own shoulder, and back or forward as the arm lies before or behind */
-      pole.applyQuaternion(tmpQ);
-      pole.set(-c.s, 0, pole.z * 0.7);
-      /* 14 radians for a metre: a centimetre in is 8 degrees of lean */
-      away.addScaledVector(pole.normalize(), deep * 14 * Math.min(1, H.w * 2));
-    }
-    /* between two arms raised on one line there is nowhere to lean to */
-    away.multiplyScalar(1 - line).clampLength(0, LEAN);
-    if (dt > 0) lean.lerp(away, 1 - Math.exp(-dt / 0.06));
-    else lean.copy(away);
-    if (lean.lengthSq() > 1e-8) headAt();
-    else lean.set(0, 0, 0);
-    /* hands meant to meet may: palm on palm, both on one thread */
-    const together = Math.min(1, Math.max(P.palms, P.clasp * P.claspL, hold.L.w * hold.R.w));
-    solid.solveArms(cP, cQ, together, carries, line, dt);
-    for (let i = 0; i < 2; i++) {
-      const A = ARMS[i]!,
-        c = solid.arms[i]!,
-        s = c.s,
-        h = i ? P.rh : P.lh,
-        H = i ? hold.R : hold.L,
-        en = i ? joint.handR : joint.handL;
-      bend(c, cQ, A.up, A.fore);
-      en.copy(c.W);
+      limb(S0, cQ, T, E.copy(dir), L.ua, L.fa, A.up, A.fore, -1, en, A.bend, dt);
       const flat_ = H.w < 0.5 && h[1] < 0.2 ? 1 : 0;
       const grip = (H.sign || 0) > 0.5 ? H.w : Math.max(0.17, H.w * 0.9, (s > 0 ? P.webL : P.webR) * 0.9);
       A.ground += (flat_ - A.ground) * (dt > 0 ? 1 - Math.exp(-dt * 16) : 1);
@@ -631,23 +424,49 @@ export function makeRunner(kit: Kit) {
         .multiply(tmpQ.slerpQuaternions(still, half.setFromUnitVectors(DOWN, side), 0.5));
       swing(E, side, sw);
       tmpQ.copy(sw).invert().multiply(A.up.quaternion);
-      /* pointing opposite `side` the swing has no one answer and the measured twist spins: trust it less there */
-      const clear = Math.acos(lim(-E.dot(side), -1, 1)),
-        roll = twisted(A.roll, 2 * Math.atan2(tmpQ.y, tmpQ.w), lim((clear - 0.1) / 0.3, 0, 1), dt);
-      /* counted back from the upper arm, not up from the swing, so it stays still while the swing spins */
-      A.upS.quaternion.copy(A.up.quaternion).multiply(spin.setFromAxisAngle(UP, -roll * 0.5));
-      flex?.(i, E, E.angleTo(cr.copy(DOWN).applyQuaternion(A.fore.quaternion).applyQuaternion(A.up.quaternion)));
+      const tw_ = 2 * Math.atan2(tmpQ.y, tmpQ.w);
+      A.bend.twist = dt > 0 ? A.bend.twist + wrap(tw_ - A.bend.twist) : wrap(tw_);
+      A.upS.quaternion.copy(sw).multiply(spin.setFromAxisAngle(UP, A.bend.twist * 0.5));
       A.delt.position.copy(A.up.position);
       A.upS.position.copy(A.up.position);
       if (dt > 0) A.bend.end.rotateTowards(A.hand.quaternion, 16 * dt);
       else A.bend.end.copy(A.hand.quaternion);
       A.hand.quaternion.copy(A.bend.end);
       const hq = A.hand.quaternion;
-      A.tw.rotation.y = twisted(A.wrist, 2 * Math.atan2(hq.y, hq.w), 1, dt) * 0.5;
-      dir.subVectors(en, c.S).normalize();
+      let turn = 2 * Math.atan2(hq.y, hq.w);
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      if (turn < -Math.PI) turn += 2 * Math.PI;
+      A.tw.rotation.y = turn * 0.5;
+      dir.subVectors(en, S0).normalize();
       en.addScaledVector(dir, 0.09);
-      c.turn.copy(lQ).multiply(A.hand.quaternion);
+    }
+    for (const [A, s, f, pl, pt] of [
+      [legL, 1, P.lf, P.lk, P.lfp],
+      [legR, -1, P.rf, P.rk, P.rfp],
+    ] as const) {
+      off(hP, hQ, s * HX, -0.03, 0, S0);
+      T.set(f[0], f[1], f[2]);
+      limb(S0, hQ, T, V(pl[0], pl[1], pl[2]), L.th, L.sh, A.th, A.shin, 1, endF, A.bend, dt);
+      A.butt.quaternion.slerpQuaternions(
+        still,
+        half.setFromUnitVectors(DOWN, E.copy(DOWN).applyQuaternion(A.th.quaternion)),
+        0.5,
+      );
+      /* the ankle keeps to its own range. On a thread the soles press on it from both sides */
+      eq([pt[0], pt[1], 0], tq);
+      if (P.clasp > 0.01) {
+        Y.set(s, 0, 0);
+        Z.set(0, -0.55, 0.83);
+        X.crossVectors(Y, Z);
+        tq.slerp(uQ.setFromRotationMatrix(BM.makeBasis(X, Y, Z)), Math.min(1, P.clasp));
+      }
+      A.foot.quaternion.copy(lQ).invert().multiply(tq);
+      e.setFromQuaternion(A.foot.quaternion, 'YXZ');
+      A.foot.quaternion.setFromEuler(e.set(lim(e.x, -0.95, 1.05), lim(e.y, -0.65, 0.65), lim(e.z, -0.4, 0.4), 'YXZ'));
+      if (dt > 0) A.bend.end.rotateTowards(A.foot.quaternion, 16 * dt);
+      else A.bend.end.copy(A.foot.quaternion);
+      A.foot.quaternion.copy(A.bend.end);
     }
   }
-  return {root, body, bones, drape, chest, head, hair, mood, pose, arms: {L: armL, R: armR}, solid};
+  return {root, body, bones, chest, head, hair, mood, pose, arms: {L: armL, R: armR}};
 }

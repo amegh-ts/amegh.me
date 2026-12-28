@@ -63,13 +63,13 @@
   inset: 0 var(--edge) 76px;
   overflow: hidden;
   touch-action: none;
-  cursor: var(--cur-grab);
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   mask-image: linear-gradient(transparent, #000 12%, #000 92%, transparent);
 }
 #credits .view:active {
-  cursor: var(--cur-grabbing);
+  cursor: grabbing;
 }
 #credits .roll {
   position: absolute;
@@ -500,7 +500,7 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
 }
 #credits .shut:hover {
   background: var(--hot);

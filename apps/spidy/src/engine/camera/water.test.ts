@@ -7,12 +7,8 @@ import {arrival, makeLeg} from '@/engine/flight/leg';
 import {rad, smoothstep as ss, V} from '@/engine/lib/math';
 import {stops} from '@/stops/scenes';
 import {makeFollow} from './follow';
-import {MOST, overInlet} from './water';
 
 vi.mock('./keep', () => ({makeKeep: () => () => {}}));
-
-/** of him, head to foot */
-const TALL = 1.9;
 
 const places = stops.map(s => s.place),
   legs = places.slice(0, -1).map((p, i) => {
@@ -37,7 +33,7 @@ describe('a swing over water', () => {
   it.each([
     ['a desktop', 1440, 900],
     ['a phone', 390, 844],
-  ])('keeps him in the picture and readable on %s while the web hangs over water, both ways', (_, width, height) => {
+  ])('keeps what the web hangs on in the picture on %s, both ways', (_, width, height) => {
     const narrow = width <= 820,
       fov = narrow ? 46 : 40,
       shots = places.map(p => {
@@ -84,33 +80,12 @@ describe('a swing over water', () => {
           follow.update();
           s.snap = false;
           if (s.tau < l.ends[n * 2] || s.tau > l.ends[n * 2 + 1]) continue;
-          const on = motion.center.clone().project(camera);
+          const on = l.anchors[n].clone().project(camera);
           expect(Math.abs(on.x)).toBeLessThan(0.95);
           /* clear of the menu */
           expect(on.y).toBeLessThan(1 - 150 / height);
           expect(on.y).toBeGreaterThan(-0.9);
-          /* his height as a share of the picture's */
-          const top = motion.center.clone().add(V(0, TALL / 2, 0)),
-            foot = motion.center.clone().add(V(0, -TALL / 2, 0));
-          expect((top.project(camera).y - foot.project(camera).y) / 2).toBeGreaterThan(0.05);
         }
       }
-  });
-
-  it.each([
-    ['a desktop', 40],
-    ['a phone', 46],
-  ])('never steps back further than it may on %s', (_, fov) => {
-    /* what `follow` asks for, wider than the page's own view */
-    const seen = fov + 12,
-      center = V();
-    let furthest = 0;
-    for (const {l} of wet)
-      for (let tau = 0; tau <= l.T; tau += 1 / 60) {
-        l.flown(tau, false, center);
-        furthest = Math.max(furthest, overInlet(l, tau, center, seen, V()).back);
-      }
-    expect(furthest).toBe(MOST);
-    expect(TALL / (2 * MOST * Math.tan(rad(seen / 2)))).toBeGreaterThan(0.06);
   });
 });

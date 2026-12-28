@@ -1,17 +1,16 @@
-/* the original's choice of what a far copy draws, held much harder: physical paint costs more than cel paint, and air
-   with haze in it hides small things sooner. A part under a dozen pixels across from everywhere it is seen from, or
-   lost in the haze, is left out. A phone's picture is judged like any other */
+/* which parts of a far copy are worth drawing from where. A part too small to make out, or lost in the haze, from a
+   stop and from the flights that leave it, is left out while the visitor is there */
 import * as THREE from 'three';
 
 /** pixels across below which a part is left out: as a rule, for an outline, and on a weak machine */
-const LEAST = 12,
-  OUTLINE = 16,
+const LEAST = 6,
+  OUTLINE = 12,
   /* more would be seen arriving with the whole thing */
-  WEAK = 16;
+  WEAK = 8;
 /** how far the camera strays from the straight way between two stops */
-const STRAY = 12;
+const STRAY = 20;
 /** from here on the haze leaves nothing to see */
-const GONE = 330;
+const GONE = 500;
 
 export interface Eyes {
   /** a phone draws every part: its picture is small, and nothing left out there goes unseen */ all: boolean;
@@ -51,7 +50,7 @@ function closest(stops: number[][], point: THREE.Vector3, i: number, at: number,
 
 /** one bit for each stop from which the part in `sphere` shows, and above those the same for a weak machine */
 export function seenFrom(
-  {stops, view}: Eyes,
+  {stops, view, all}: Eyes,
   [at, gap, gapWeak]: ReturnType<Eyes['home']>,
   {center, radius}: THREE.Sphere,
   outline: boolean,
@@ -66,18 +65,10 @@ export function seenFrom(
     return d <= GONE && scale / Math.max(1, d) >= least;
   };
   let mask = 0;
+  if (all) return (1 << (2 * n)) - 1;
   for (let i = 0; i < n; i++) {
     if (shows(i, gap, outline ? OUTLINE : LEAST)) mask |= 1 << i;
     if (shows(i, gapWeak, weak)) mask |= 1 << (i + n);
   }
   return mask;
-}
-
-/** how large one pixel is, in the city's units, at the nearest the camera ever comes to the part while its copy shows */
-export function pixelAt({stops, view}: Eyes, [at, gap]: ReturnType<Eyes['home']>, {center, radius}: THREE.Sphere) {
-  let d = Infinity;
-  for (let i = 0; i < stops.length; i++) d = Math.min(d, closest(stops, center, i, at, gap));
-  return (
-    Math.max(1, d - STRAY - radius) / ((view.height || 900) / 2 / Math.tan(THREE.MathUtils.degToRad(view.fov / 2)))
-  );
 }

@@ -27,26 +27,7 @@ const TH = Math.PI / 4,
   STEEP = 23,
   SINK = 8,
   /** the share of an arc a helping line is at work */
-  PULL = 0.55,
-  /** the same for the line that takes up the fall off a great drop: more of it, or he drops like a stone and is
-      stopped dead */
-  HOLD = 0.7,
-  /** a leg that climbs or drops this steeply, height for distance, has numbers of its own to start from, and a
-      take-off of its own: a harder spring up, or a step off with the line taking up his fall. Without them he is hauled
-      up all through a long leap, or thrown high after the second swing and left to fall on to the stop */
-  GREAT = 0.15,
-  /** the speed he steps off with before a great drop, downward */
-  STEP_OFF = -8,
-  /** where the solving of such legs starts from: two full swings, picked from a wide search as ones that also clear the
-      city and leave room for the cranes. The solving only holds them on the stops */
-  CLIMB_FROM = [
-    0.09257222, 1.69737537, 1.15439693, 0.97715873, 24.66694682, 0.47580952, 0.94981599, 1.11307639, 25.84078034,
-    0.68805328, 38.63502061, 35.60835507,
-  ],
-  DROP_FROM = [
-    -0.13568275, 1.04043593, 1.37989922, 0.58686187, 25.94114676, 0.53375218, 0.58033662, 1.02685143, 26.08264333,
-    1.13290663, 32.15947182, 31.29749209,
-  ];
+  PULL = 0.55;
 /** how far from hanging straight down the line may be: behind its anchor at the catch, ahead of it at the release.
     Further than this he stalls high up on a line that lies almost flat, and its anchor is behind the camera */
 export const CATCH = (62 * Math.PI) / 180,
@@ -118,9 +99,7 @@ export function makeLeg(
     D = flat.length(),
     F = flat.normalize(),
     left = V(F.z, 0, -F.x),
-    climb = B.y - A.y,
-    /* 1 a great climb, -1 a great drop, 0 neither */
-    great = Math.abs(climb) > D * GREAT ? Math.sign(climb) : 0;
+    climb = B.y - A.y;
   const chord = D * 0.29,
     R = (D - 2 * chord) / 3,
     L = chord / (2 * Math.sin(TH)),
@@ -157,21 +136,14 @@ export function makeLeg(
     /* the leap: its speed at the start is whatever brings him to the first catch. Where that asks more of his legs than
        they give, the line does the rest, and where the fall would end too fast it holds him back */
     const free = catch1[4] + G * t0,
-      /* before a great climb he springs as hard as his legs can, before a great drop he only steps off. A leap or a
-         last fall of 2 seconds or more is one of the flights the city was built round (`surveyed.ts`), which have to
-         stay as they were flown */
-      own = t0 < 2 && t2 < 2,
-      drop = great < 0 && own,
-      vy = Math.min(free, web || (great > 0 && own) ? STEEP : drop ? STEP_OFF : LEAP),
+      vy = Math.min(free, web ? STEEP : LEAP),
       haul = free - vy,
       brake = Math.max(0, G * t2 - free2[4] - STEEP),
       start = [catch1[3], vy, catch1[5]];
     /* off a web he goes straight up, and only above the rim does the line haul him forward */
     const hauls = web ? (vy - Math.sqrt(Math.max(0, vy * vy - 2 * G * RIM))) / G : 0,
       ran = web ? t0 - hauls - HAUL / 2 : t0;
-    /* how much of the leap's pull never turns into height: more where it comes late, to hold a fall */
-    const lost = drop ? 1 - HOLD / 2 : PULL / 2,
-      C1 = [catch1[3] * ran, (catch1[4] + (G * t0) / 2) * t0 - haul * lost * t0, catch1[5] * ran],
+    const C1 = [catch1[3] * ran, (catch1[4] + (G * t0) / 2) * t0 - (haul * PULL * t0) / 2, catch1[5] * ran],
       O1 = off(C1, catch1, -1),
       R1 = off(O1, free1, 1),
       C2 = fall(R1, free1.slice(3), t1),
@@ -179,7 +151,7 @@ export function makeLeg(
       R2 = off(O2, free2, 1),
       end = fall(R2, free2.slice(3), t2);
     end[1] += (brake * PULL * t2) / 2;
-    return {p, one, two, catch1, free1, catch2, free2, start, haul, brake, drop, hauls, C1, O1, R1, C2, O2, R2, end};
+    return {p, one, two, catch1, free1, catch2, free2, start, haul, brake, hauls, C1, O1, R1, C2, O2, R2, end};
   }
 
   const errors = (p: number[]) => {
@@ -222,8 +194,6 @@ export function makeLeg(
      the next one is tried */
   const half = airT * 0.65,
     T2: [number, number] = [0.4, 2.2],
-    /* the last fall of a great drop: no longer than this, or he floats down on to the stop */
-    LAST: [number, number] = great < 0 ? [T2[0], 1.14] : T2,
     S: [number, number] = [0.15, 1.4],
     U: [number, number] = [v0 * 0.6, fast * 1.7],
     LINE: [number, number] = [L * 0.65, L * 1.5];
@@ -233,15 +203,6 @@ export function makeLeg(
   /* the stored numbers are only trusted while they still end on the stops: a stop that has been moved is solved
      here and now, and the test for them fails until they are written again */
   let found: number[] = known && off2(known) < 0.03 ? known : [];
-  if (!found.length && great) {
-    const tried = solve(
-      great > 0 ? CLIMB_FROM : DROP_FROM,
-      [0.08, 0.2, 0.15, 0.15, 4, 0.2, 0.15, 0.15, 4, 0.2, 1.5, 1.5],
-      [[-0.4, 0.4], T2, [0.1, 1.9], [0.1, 1.9], U, T2, [0.1, 1.9], [0.1, 1.9], U, LAST, [L, L * 2], [L, L * 2]],
-      p => errors(p).slice(0, 8),
-    );
-    if (off2(tried) < 0.03) found = tried;
-  }
   if (!found.length)
     for (const [u, l1, l2, tip] of [
       [1, 1, 1, 0],
@@ -310,12 +271,11 @@ export function makeLeg(
         ran = web && !seg ? gathered(f.hauls, f.hauls + HAUL, q) : q;
       const t = ends[seg] - t0,
         pull = seg === 0 ? f.haul : seg === 4 ? f.brake : 0,
-        /* the line hauls early in the leap, and holds him late in the last fall and in the leap before a great drop */
-        share = seg === 0 && f.drop ? HOLD : PULL,
-        start = seg === 4 || (seg === 0 && f.drop) ? t * (1 - share) : 0;
+        /* the line hauls early in the leap and holds him late in the last fall */
+        start = seg === 4 ? t * (1 - PULL) : 0;
       at = [
         from[0] + v[0] * ran,
-        from[1] + v[1] * q - (G * q * q) / 2 + pull * swell(q, start, t * share),
+        from[1] + v[1] * q - (G * q * q) / 2 + pull * swell(q, start, t * PULL),
         from[2] + v[2] * ran,
       ];
     }

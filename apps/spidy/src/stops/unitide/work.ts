@@ -73,7 +73,7 @@ export function makeWork() {
       R.to = work.card;
       R.real = true;
       R.sign = ss(0.36, 0.46, s) * (1 - ss(0.62, 0.74, s));
-      R.reach = 0.58 - 0.12 * ss(0.64, 0.96, s) - 0.27 * ss(0.97, 1.1, s);
+      R.reach = 0.61 - 0.12 * ss(0.64, 0.96, s) - 0.27 * ss(0.97, 1.1, s);
       L.w = ss(2.1, 2.2, s) * (1 - ss(2.36, 2.8, s));
       L.to = work.goal;
       L.real = true;
@@ -81,7 +81,7 @@ export function makeWork() {
         L.w = work.rescue.w;
         L.to = work.rescue.to;
         L.sign = 1 - work.rescue.pull;
-        L.reach = 0.58 - 0.2 * work.rescue.pull;
+        L.reach = 0.61 - 0.2 * work.rescue.pull;
       }
     },
     squint: () => -0.5 * ss(0.3, 0.6, now()) * (1 - ss(2.5, 3, now())),

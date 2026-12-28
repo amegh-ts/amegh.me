@@ -1,144 +1,105 @@
 import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
-import {NARROW} from '@/engine/lib/props';
+import {toon} from '@/engine/lib/materials';
+import {NARROW, box, cyl} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
+import {im} from '@/engine/lib/shapes';
 import {WATER} from '@/engine/sky/water';
-import {fused, put, rope, rounded, tinted, worn} from '@/engine/villains/kit';
 
-/* salt-bleached planks, no two alike */
-const WOODS = [0x9a7b60, 0x87674d, 0xa68a6c, 0x7d604a, 0x948069, 0x8d6c4e];
-const WATERLINE = -0.4;
+const WOODS = [0xb98a5c, 0xa97a4e, 0xc49a6c, 0x9c7048, 0xb08256];
 
-/** an old wooden jetty: weathered boards on piles, rope, a traveller's bags */
+/** boards with grain and nails, laid across; one drawing call per shade */
+function boards(g: THREE.Object3D, x: number, z0: number, z1: number, wide: number, seed: number) {
+  const rnd = makeRandom(seed),
+    grain = canvasTex(256, 32, (c, w, h) => {
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) {
+        c.fillStyle = `rgba(70,40,20,${0.08 + (i % 5) * 0.035})`;
+        c.fillRect((i * 67) % w, (i * 13) % h, 40 + ((i * 29) % 90), 1.4);
+      }
+      c.fillStyle = 'rgba(40,24,16,.8)';
+      for (const nx of [8, w - 8]) for (const ny of [9, 23]) c.fillRect(nx - 1.5, ny - 1.5, 3, 3);
+    }),
+    looks = WOODS.map(c => toon(c, {map: grain}));
+  for (let z = z0, i = 0; z < z1; i++) {
+    const d = 0.3;
+    const b = im(
+      new THREE.BoxGeometry(wide + rnd(-0.06, 0.12), 0.1, d - 0.035),
+      looks[Math.floor(rnd(5))],
+      x + rnd(-0.03, 0.03),
+      -0.05 - rnd(0.012),
+      z + d / 2,
+      g,
+      0.6,
+    );
+    b.rotation.y = rnd(-0.008, 0.008);
+    z += d;
+  }
+}
+
+/** an old wooden jetty: weathered boards on piles, rope, a lantern, a traveller's bags */
 export function dock(g: THREE.Group, py: number) {
-  const jetty = new THREE.Group();
-  jetty.userData.mirrored = true;
-  g.add(jetty);
-  const rnd = makeRandom(31);
-
-  /* grain along the board, worn pale in patches */
-  const plank = worn(0xffffff, {
-      vertexColors: true,
-      grain: [0.34, 3.4, 3.4],
-      bump: 0.5,
-      vary: 0.5,
-      roughness: 0.82,
-      wear: 0.34,
-      wearColor: 0x4a3b30,
-      porous: 0.9,
-    }),
-    timber = worn(0x6b4c36, {
-      grain: [3.2, 0.5, 3.2],
-      bump: 0.6,
-      vary: 0.45,
-      roughness: 0.86,
-      porous: 0.9,
-      wear: 0.3,
-      wearColor: 0x2e241c,
-      tide: WATERLINE,
-    }),
-    cord = worn(0xb29b74, {
-      grain: [6, 6, 6],
-      bump: 0.3,
-      vary: 0.35,
-      roughness: 0.95,
-      wear: 0.3,
-      wearColor: 0x6e5c42,
-      porous: 0.9,
-    }),
-    iron = worn(0x2c2724, {grain: [8, 8, 8], roughness: 0.55, metalness: 0.7, wear: 0.5, wearColor: 0x5c3018});
-
-  const boards: THREE.BufferGeometry[] = [],
-    nails: THREE.BufferGeometry[] = [];
-  const lay = (x: number, z0: number, z1: number, wide: number) => {
-    for (let z = z0; z < z1 - 0.1; z += 0.3) {
-      const w = wide + rnd(-0.07, 0.11),
-        cx = x + rnd(-0.03, 0.03),
-        top = -rnd(0.012),
-        turn = rnd(-0.008, 0.008),
-        geo = tinted(rounded(w, 0.1, 0.262, 0.016), WOODS[Math.floor(rnd(WOODS.length))]!);
-      boards.push(geo.rotateY(turn).translate(cx, top - 0.05, z + 0.15));
-      for (const s of [-1, 1])
-        for (const d of [-0.07, 0.07])
-          nails.push(
-            new THREE.CylinderGeometry(0.013, 0.013, 0.012, 7).translate(
-              cx + s * (w / 2 - 0.11),
-              top + 0.001,
-              z + 0.15 + d,
-            ),
-          );
-    }
+  boards(g, 0, -2.4, 1.8, 5, 31);
+  boards(g, -1.5, 1.8, 10.8, 1.8, 32);
+  for (const x of [-2.1, 0, 2.1]) box(0.2, 0.26, 4.2, 0x6d4a30, x, -0.24, -0.3, g, 0.8);
+  for (const x of [-2.1, -0.9]) box(0.18, 0.24, 9, 0x6d4a30, x, -0.23, 6.3, g, 0.8);
+  const pile = (x: number, z: number, top: number) => {
+    const p = cyl(0.15, 0.19, py + 2 + top, 0x7a5a42, x, (top - py - 2) / 2, z, g, 11);
+    p.rotation.z = Math.sin(x * 7 + z) * 0.02;
+    cyl(0.165, 0.165, 0.05, 0x9a7a5c, x, top, z, g, 11);
+    /* weed and wet wood at the waterline */
+    cyl(0.2, 0.21, 0.8, 0x33463a, x, -py + 0.3, z, g, 11);
+    return p;
   };
-  lay(0, -2.4, 1.8, 5);
-  lay(-1.5, 1.8, 10.8, 1.8);
-  put(fused(boards), plank, jetty);
-  put(fused(nails), iron, jetty).castShadow = false;
-
-  const beams: THREE.BufferGeometry[] = [];
-  for (const x of [-2.1, 0, 2.1]) beams.push(rounded(0.2, 0.26, 4.2, 0.03).translate(x, -0.24, -0.3));
-  for (const x of [-2.1, -0.9]) beams.push(rounded(0.18, 0.24, 9, 0.03).translate(x, -0.23, 6.3));
-  put(fused(beams), timber, jetty);
-
-  /* the water runs shallow round the jetty and knows where the four posts stand */
+  /* the water mirrors the four posts and rings them with foam, and runs shallow round the jetty */
   g.updateMatrixWorld();
   const at = new THREE.Vector3();
   g.localToWorld(at.set(0, 0, 2));
   WATER.uShoal.value.set(at.x, at.z, 3, 0);
-  const posts: THREE.BufferGeometry[] = [],
-    lashed: THREE.BufferGeometry[] = [];
-  for (const [i, [x, z]] of (
-    [
-      [-2.45, -2.25],
-      [2.45, -2.25],
-      [2.45, 1.6],
-      [-2.6, 1.6],
-    ] as const
-  ).entries()) {
+  for (const [i, [x, z]] of [
+    [-2.45, -2.25],
+    [2.45, -2.25],
+    [2.45, 1.6],
+    [-2.6, 1.6],
+  ].entries()) {
     g.localToWorld(at.set(x, 0.72, z));
-    WATER.uPosts.value[i]!.set(at.x, at.z, 0.2, at.y);
-    const tall = py + 2 + 0.72,
-      post = new THREE.CylinderGeometry(0.15, 0.19, tall, 18, 12, true),
-      p = post.attributes.position!;
-    /* a trunk, not a pipe: furrowed and a little crooked */
-    for (let k = 0; k < p.count; k++) {
-      const a = Math.atan2(p.getX(k), p.getZ(k)),
-        f = 1 + 0.05 * Math.sin(a * 7 + p.getY(k) * 1.3 + i) + 0.03 * Math.sin(a * 13 - p.getY(k) * 4);
-      p.setXYZ(k, p.getX(k) * f, p.getY(k), p.getZ(k) * f);
-    }
-    post.computeVertexNormals();
-    post.rotateZ(Math.sin(x * 7 + z) * 0.02).translate(x, (0.72 - py - 2) / 2, z);
-    posts.push(post);
-    /* a weathered cap with its edge broken off */
-    posts.push(new THREE.CylinderGeometry(0.135, 0.175, 0.07, 18).translate(x, 0.75, z));
-    for (let k = 0; k < 4; k++) {
-      const y = 0.34 + k * 0.056,
-        turn = new THREE.CatmullRomCurve3(
-          Array.from({length: 12}, (_, j) => {
-            const a = (j / 12) * Math.PI * 2;
-            return new THREE.Vector3(x + Math.sin(a) * 0.182, y + Math.sin(a + k) * 0.006, z + Math.cos(a) * 0.182);
-          }),
-          true,
-        );
-      lashed.push(rope(turn, 0.028, 9, 40));
-    }
+    WATER.uPosts.value[i].set(at.x, at.z, 0.2, at.y);
+    pile(x, z, 0.72);
+    for (let i = 0; i < 4; i++)
+      im(
+        new THREE.TorusGeometry(0.175, 0.03, 6, 16).rotateX(Math.PI / 2),
+        toon(0xd8c096),
+        x,
+        0.34 + i * 0.055,
+        z,
+        g,
+        0.4,
+      );
   }
-  put(fused(posts), timber, jetty);
   /* slack rope between the piles on the far side and the right */
-  const slack = (a: [number, number], b: [number, number]) => {
+  const rope = (a: number[], b: number[]) => {
     const from = new THREE.Vector3(a[0], 0.44, a[1]),
       to = new THREE.Vector3(b[0], 0.44, b[1]),
       mid = from.clone().lerp(to, 0.5).setY(0.02);
-    lashed.push(rope(new THREE.QuadraticBezierCurve3(from, mid, to), 0.034, 7, 110));
+    im(
+      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 22, 0.032, 6),
+      toon(0xd8c096),
+      0,
+      0,
+      0,
+      g,
+      0.5,
+    );
   };
-  slack([2.45, -2.25], [2.45, 1.6]);
-  slack([-2.45, -2.25], [-2.6, 1.6]);
-  put(fused(lashed), cord, jetty).castShadow = false;
+  rope([2.45, -2.25], [2.45, 1.6]);
+  rope([-2.45, -2.25], [-2.6, 1.6]);
 
   /* finger post, painted by hand on driftwood */
   const post = new THREE.Group();
   post.position.set(NARROW ? 1.6 : -1.75, 0, -2);
-  jetty.add(post);
-  put(new THREE.CylinderGeometry(0.055, 0.075, 2.7, 12), timber, post, 0, 1.35, 0).rotation.z = 0.02;
+  g.add(post);
+  cyl(0.055, 0.075, 2.7, 0x6d4a30, 0, 1.35, 0, post, 9).rotation.z = 0.02;
   (
     [
       ['BEACH', 2.42, -1, 0.05],
@@ -148,44 +109,16 @@ export function dock(g: THREE.Group, py: number) {
   ).forEach(([text, y, s, tilt], i) => {
     const w = 1.02,
       h = 0.27,
-      wear = makeRandom(71 + i),
-      tex = canvasTex(512, 138, (c, W, H) => {
-        c.fillStyle = ['#c2a176', '#ac8660', '#c9ab80'][i]!;
+      tex = canvasTex(320, 86, (c, W, H) => {
+        c.fillStyle = ['#c9a878', '#b98f60', '#d3b68a'][i];
         c.fillRect(0, 0, W, H);
-        /* grain running the length of it, knots */
-        for (let k = 0; k < 150; k++) {
-          c.fillStyle = `rgba(74,45,24,${wear(0.06, 0.3)})`;
-          c.fillRect(wear(-60, W), wear(H), wear(30, 260), wear(0.8, 2.4));
-        }
-        for (let k = 0; k < 4; k++) {
-          c.fillStyle = 'rgba(70,40,22,.55)';
-          c.beginPath();
-          c.ellipse(wear(W), wear(H), wear(6, 13), wear(2.5, 5), 0, 0, 7);
-          c.fill();
-        }
-        c.fillStyle = '#541a17';
-        c.font = '700 96px "Barlow Condensed", sans-serif';
+        c.fillStyle = 'rgba(80,48,26,.35)';
+        for (let k = 0; k < 9; k++) c.fillRect((k * 71) % W, (k * 23) % H, 120, 2);
+        c.fillStyle = '#5c1d1a';
+        c.font = '700 60px "Barlow Condensed", sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText(text, W / 2 - s * 16, H / 2 + 5);
-        /* the paint has flaked, and the ends are silvered */
-        for (let k = 0; k < 700; k++) {
-          c.fillStyle = `rgba(196,170,132,${wear(0.25, 0.8)})`;
-          c.fillRect(wear(W), wear(H), wear(1, 5), wear(1, 2.5));
-        }
-        const ends = c.createLinearGradient(0, 0, W, 0);
-        ends.addColorStop(0, 'rgba(120,112,100,.6)');
-        ends.addColorStop(0.18, 'rgba(120,112,100,0)');
-        ends.addColorStop(0.82, 'rgba(120,112,100,0)');
-        ends.addColorStop(1, 'rgba(120,112,100,.6)');
-        c.fillStyle = ends;
-        c.fillRect(0, 0, W, H);
-        for (const nx of [W / 2 - 18, W / 2 + 18]) {
-          c.fillStyle = '#2a1c14';
-          c.beginPath();
-          c.arc(nx - s * 190, H / 2, 6, 0, 7);
-          c.fill();
-        }
+        c.fillText(text, W / 2 - s * 10, H / 2 + 3);
       }),
       shape = new THREE.Shape();
     shape.moveTo((-s * w) / 2, -h / 2);
@@ -193,81 +126,39 @@ export function dock(g: THREE.Group, py: number) {
     shape.lineTo(s * (w / 2 + 0.16), 0);
     shape.lineTo((s * w) / 2, h / 2);
     shape.lineTo((-s * w) / 2, h / 2);
-    const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.034,
-        bevelEnabled: true,
-        bevelSize: 0.008,
-        bevelThickness: 0.008,
-        bevelSegments: 2,
-      }),
-      uv = geo.attributes.uv!,
-      p = geo.attributes.position!;
+    const geo = new THREE.ExtrudeGeometry(shape, {depth: 0.05, bevelEnabled: false}),
+      uv = geo.attributes.uv,
+      p = geo.attributes.position;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, p.getX(k) / w + 0.5, p.getY(k) / h + 0.5);
-    put(
-      geo,
-      worn(0xffffff, {map: tex, grain: [0.8, 6, 6], bump: 0.3, vary: 0.25, roughness: 0.85, porous: 0.8}),
-      post,
-      s * 0.34,
-      y,
-      0.05,
-    ).rotation.z = tilt;
+    im(geo, toon(0xffffff, {map: tex, side: THREE.DoubleSide}), s * 0.34, y, 0.05, post, 0.7).rotation.z = tilt;
   });
 
   /* two leather cases and a rolled mat */
-  const brass = worn(0xb08a46, {roughness: 0.34, metalness: 0.9, grain: [7, 7, 7], wear: 0.3, wearColor: 0x4a3418}),
-    strap = worn(0x3d2415, {grain: [9, 9, 9], bump: 0.4, vary: 0.4, roughness: 0.55, wear: 0.25, wearColor: 0x8a6440});
   const bag = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, r: number) => {
     const b = new THREE.Group();
     b.position.set(x, y, z);
     b.rotation.y = r;
-    jetty.add(b);
-    const hide = worn(c, {
-      grain: [6.5, 6.5, 6.5],
-      bump: 0.42,
-      vary: 0.3,
-      patchy: 0.3,
-      roughness: 0.55,
-      wear: 0.18,
-      wearColor: 0x8a6444,
-      wearRough: 0.75,
-      porous: 0.4,
-    });
-    put(rounded(w, h, d, 0.055, 4), hide, b, 0, h / 2, 0);
-    put(rounded(w + 0.014, 0.028, d + 0.014, 0.008), strap, b, 0, h * 0.62, 0);
-    const straps: THREE.BufferGeometry[] = [],
-      metal: THREE.BufferGeometry[] = [];
+    g.add(b);
+    box(w, h, d, c, 0, h / 2, 0, b, 0.9);
+    box(w + 0.02, 0.03, d + 0.02, 0x3a2418, 0, h * 0.62, 0, b, 0.4);
     for (const s of [-1, 1]) {
-      straps.push(rounded(0.066, h + 0.016, d + 0.024, 0.02).translate(s * w * 0.27, h / 2, 0));
-      metal.push(rounded(0.086, 0.064, 0.026, 0.008).translate(s * w * 0.27, h * 0.62, d / 2 + 0.018));
-      metal.push(new THREE.TorusGeometry(0.02, 0.006, 6, 12).translate(s * w * 0.27, h * 0.62, d / 2 + 0.035));
-      /* a metal shoe on every corner */
-      for (const sy of [0, 1])
-        for (const sz of [-1, 1])
-          metal.push(
-            rounded(0.085, 0.085, 0.085, 0.032).translate(
-              s * (w / 2 - 0.035),
-              sy ? h - 0.035 : 0.035,
-              sz * (d / 2 - 0.035),
-            ),
-          );
+      box(0.07, h + 0.02, d + 0.03, 0x4a2e1c, s * w * 0.27, h / 2, 0, b, 0.4);
+      box(0.09, 0.07, 0.03, 0xd9b45a, s * w * 0.27, h * 0.62, d / 2 + 0.02, b, 0.4);
     }
-    put(fused(straps), strap, b);
-    put(fused(metal), brass, b);
-    put(new THREE.TorusGeometry(0.1, 0.022, 8, 24, Math.PI), strap, b, 0, h, 0);
+    im(new THREE.TorusGeometry(0.1, 0.022, 6, 14, Math.PI), toon(0x3a2418), 0, h, 0, b, 0.5);
   };
   /* back, clear of where he does his push-ups: his feet are behind and left of where he stands */
   const bz = -1.5;
-  bag(1.02, 0.6, 0.36, 0x7a4426, -1.85, 0, bz, 0.28);
-  bag(0.8, 0.46, 0.32, 0x8c241e, -1.8, 0.61, bz, 0.1);
-  const mat = put(
-    new THREE.CapsuleGeometry(0.11, 0.6, 6, 22).rotateZ(Math.PI / 2),
-    worn(0x3d6a66, {grain: [14, 14, 14], bump: 0.55, vary: 0.45, roughness: 0.95, porous: 0.9}),
-    jetty,
+  bag(1.02, 0.6, 0.36, 0x8a5230, -1.85, 0, bz, 0.28);
+  bag(0.8, 0.46, 0.32, 0xb03028, -1.8, 0.61, bz, 0.1);
+  const mat = im(
+    new THREE.CapsuleGeometry(0.11, 0.6, 4, 12).rotateZ(Math.PI / 2),
+    toon(0x3f6f6a),
     -1.8,
     1.19,
     bz,
+    g,
+    0.7,
   );
   mat.rotation.y = 0.15;
-  for (const s of [-0.18, 0.18])
-    put(new THREE.TorusGeometry(0.113, 0.012, 6, 24).rotateY(Math.PI / 2), strap, mat, s, 0, 0);
 }

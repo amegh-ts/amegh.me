@@ -2,20 +2,19 @@
  * by the avenue, and is used for nothing else. Along the streets there is only plain saffron, white and green
  * bunting, without the wheel */
 import {query} from '@/app/forced';
-import * as THREE from 'three/webgpu';
-import {attribute, cos, positionGeometry, pow, sin, texture as texture_, uniform, varying, vec3, vec4} from 'three/tsl';
+import * as THREE from 'three';
 import {makeDelta} from '@/engine/core/show';
 import {AVE} from '@/engine/city/layout';
 import {canvasTex} from '@/engine/lib/canvas';
 import {NARROW} from '@/engine/lib/props';
 import {wind} from '@/engine/sky/wind';
 import {kozhikodeToday} from '@/content/festivals';
-import {swayed, swayOf} from '@/features/festivals/craft';
-import {balcony, claim, headline} from '@/features/festivals/first';
-import {homeWall, streetLine, STREET_LINES, tankRim} from '@/features/festivals/props';
-import {ball, box, cyl, rod, v} from '@/features/festivals/shapes';
-import {CONTACT, makeWalls, teamLine, TRAVALET, UNITIDE} from '@/features/festivals/spots';
-import type {Dress, Stage} from '@/features/festivals/stage';
+import {swayed, swayOf} from './craft';
+import {balcony, claim, headline} from './first';
+import {homeWall, streetLine, STREET_LINES, tankRim} from './props';
+import {ball, box, cyl, rod, v} from './shapes';
+import {CONTACT, makeWalls, TRAVALET, UNITIDE} from './spots';
+import type {Dress, Stage} from './stage';
 
 /* India saffron, white, India green and the navy of the wheel */
 const SAFFRON = '#ff671f',
@@ -52,35 +51,31 @@ const cloth = () =>
     }
   });
 
+/* the cloth hangs from its hoist: it ripples toward the fly, shaded by the slope of each fold, and sags down the
+   mast when there is little wind */
+const WAVE = /* glsl */ `
+  float u=position.x/uW,a=uAmp*pow(u,1.3),p=u*7.-uPhase+position.y*1.4,q=u*13.-uPhase*1.7-position.y*2.1;
+  float fold=sin(u*15.+position.y)*uDroop*.11*u;
+  transformed.x=position.x*cos(uDroop*.9);
+  transformed.y=position.y-position.x*sin(uDroop*.9);
+  transformed.z=a*(sin(p)+.45*sin(q))+fold;
+  vShade=clamp(1.+a*(2.1*cos(p)+1.75*cos(q))/uW*1.3+fold*1.6,.62,1.14);`;
+
 function flagCloth(width: number, texture: THREE.Texture) {
   const height = width / 1.5,
     shape = new THREE.PlaneGeometry(width, height, 30, 8).translate(width / 2, 0, 0),
-    uniforms = {uPhase: uniform(0), uAmp: uniform(0.1), uDroop: uniform(0)},
-    material = new THREE.MeshStandardNodeMaterial({side: THREE.DoubleSide, roughness: 0.75});
-  /* the cloth hangs from its hoist: it ripples toward the fly, shaded by the slope of each fold, and sags down the
-     mast when there is little wind */
-  const {uPhase, uAmp, uDroop} = uniforms,
-    p0 = positionGeometry,
-    u = p0.x.div(width),
-    a = uAmp.mul(pow(u, 1.3)),
-    p = u.mul(7).sub(uPhase).add(p0.y.mul(1.4)),
-    q = u.mul(13).sub(uPhase.mul(1.7)).sub(p0.y.mul(2.1)),
-    fold = sin(u.mul(15).add(p0.y)).mul(uDroop).mul(0.11).mul(u);
-  material.positionNode = vec3(
-    p0.x.mul(cos(uDroop.mul(0.9))),
-    p0.y.sub(p0.x.mul(sin(uDroop.mul(0.9)))),
-    a.mul(sin(p).add(sin(q).mul(0.45))).add(fold),
-  );
-  const shade = varying(
-    a
-      .mul(cos(p).mul(2.1).add(cos(q).mul(1.75)))
-      .div(width)
-      .mul(1.3)
-      .add(1)
-      .add(fold.mul(1.6))
-      .clamp(0.62, 1.14),
-  );
-  material.colorNode = texture_(texture).mul(vec4(vec3(shade), 1));
+    uniforms = {uW: {value: width}, uPhase: {value: 0}, uAmp: {value: 0.1}, uDroop: {value: 0}},
+    material = new THREE.MeshBasicMaterial({map: texture, side: THREE.DoubleSide});
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader =
+      'uniform float uW,uPhase,uAmp,uDroop;varying float vShade;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>${WAVE}`);
+    shader.fragmentShader =
+      'varying float vShade;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb*=vShade;');
+  };
+  material.customProgramCacheKey = () => 'flag';
   const mesh = new THREE.Mesh(shape, material);
   mesh.frustumCulled = false;
   return {mesh, uniforms, material, height};
@@ -183,11 +178,7 @@ export function bunting(
   flags.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   flags.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   flags.setAttribute('aSway', new THREE.Float32BufferAttribute(sway, 4));
-  /* thin cloth: lit as a surface, and a little of the light behind comes through */
-  flags.computeVertexNormals();
-  const thin = new THREE.MeshStandardNodeMaterial({vertexColors: true, side: THREE.DoubleSide, roughness: 0.82});
-  thin.emissiveNode = attribute<'vec3'>('color', 'vec3').mul(0.16);
-  const paper = swayed(thin, stage.sky),
+  const paper = swayed(new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}), stage.sky),
     mesh = new THREE.Mesh(flags, paper),
     string = new THREE.BufferGeometry().setFromPoints(wire);
   string.setAttribute('aSway', new THREE.Float32BufferAttribute(wireSway, 4));
@@ -232,15 +223,18 @@ export const national: Dress = stage => {
 
   const at = (stop: number, x: number, y: number, z: number) => v(x, y, z).applyMatrix4(stage.stopFrame(stop));
   /* high behind the task board, on two bamboo poles */
-  const team = teamLine(stage);
-  team.feet.forEach((foot, i) => stage.add(UNITIDE, rod(foot, team.tops[i], 0.08, 0xb08a4a)));
+  for (const [x, z] of [
+    [-11, -3.4],
+    [5.4, -5],
+  ])
+    stage.add(UNITIDE, rod(at(UNITIDE, x, 0, z), at(UNITIDE, x, 6, z), 0.08, 0xb08a4a));
   /* every string in one go, so all of them are one drawing call */
   bunting(stage, [
     /* the tank is the first dressing's when two share the day */
     ...(slot ? [] : ([[tankRim(stage, -0.16, 1.66, 6), 0.08]] as [THREE.Vector3[], number][])),
     ...STREET_LINES.map((line, i): [THREE.Vector3[], number] => [streetLine(line, i), 0.9]),
     [homeWall(stage), 0.3],
-    [[team.tops[0], team.at(-2.6, 5.9), team.tops[1]], 0.5],
+    [[at(UNITIDE, -11, 5.9, -3.4), at(UNITIDE, -2.6, 5.9, -4.2), at(UNITIDE, 5.4, 5.9, -5)], 0.5],
     /* low along the jetty's side, so nothing hangs across the water */
     [[at(TRAVALET, -2.45, 0.8, -2.25), at(TRAVALET, -2.6, 0.8, 1.6)], 0.3],
   ]);

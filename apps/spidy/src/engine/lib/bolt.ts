@@ -1,29 +1,56 @@
-/* the bolt as in the original, but one drawn in web white is silk, like every other web: a strand that keeps a light
-   belly. Any other colour is lightning and stays as it was */
-import * as THREE from 'three/webgpu';
-import {makeBolt as original, type Bolt} from '@/engine/lib/bolt.base';
-import {makeStrand, RADIUS} from '@/engine/webs/silk';
+import * as THREE from 'three';
 
-export type {Bolt};
-
-const WEBS = [0xffffff, 0xfff5e1, 0xfff6dc, 0xf2efe6];
-
-export function makeBolt(parent: THREE.Object3D, color: number, n = 18, width = 0.12): Bolt {
-  const bolt = original(parent, color, n, width);
-  if (!WEBS.includes(color)) return bolt;
-  const pts = Array.from({length: 21}, () => new THREE.Vector3()),
-    strand = makeStrand(bolt);
-  /* the original mesh is only the handle: what is drawn hangs under it, so hiding it hides the silk */
-  (bolt.material as THREE.Material).visible = false;
-  bolt.set = (a, b, _jag = 0, _seed = 1, w = width) => {
-    const long = a.distanceTo(b),
-      /* slack nowhere: only the weight of it */
-      belly = Math.min(0.25, long * 0.012);
-    for (let i = 0; i < pts.length; i++) {
-      const f = i / (pts.length - 1);
-      pts[i]!.lerpVectors(a, b, f).y -= belly * 4 * f * (1 - f);
+/* a ribbon between two points: straight as a thread or jagged as lightning */
+export type Bolt = THREE.Mesh & {
+  set(a: THREE.Vector3, b: THREE.Vector3, jag?: number, seed?: number, w?: number): void;
+};
+export function makeBolt(parent: THREE.Object3D, color: number, n = 18, width = 0.12) {
+  const g = new THREE.BufferGeometry(),
+    pos = new Float32Array(n * 2 * 3),
+    idx: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(
+    g,
+    new THREE.MeshBasicMaterial({color, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false}),
+  ) as unknown as Bolt;
+  m.frustumCulled = false;
+  parent && parent.add(m);
+  const p = new THREE.Vector3(),
+    d = new THREE.Vector3(),
+    s = new THREE.Vector3(),
+    pts = Array.from({length: n}, () => new THREE.Vector3());
+  m.set = (a, b, jag = 0, seed = 1, w = width) => {
+    const h = (k: number) => {
+      const v = Math.sin(seed * 91.7 + k * 47.3) * 43758.5;
+      return v - Math.floor(v) - 0.5;
+    };
+    d.copy(b).sub(a);
+    const len = d.length();
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1),
+        e = Math.sin(t * Math.PI) * jag * len;
+      pts[i].copy(a).addScaledVector(d, t);
+      pts[i].x += h(i) * e;
+      pts[i].y += h(i + 40) * e;
+      pts[i].z += h(i + 80) * e * 0.5;
     }
-    strand.draw(pts, w > 0.06 ? w * 0.36 : Math.min(w * 0.45, RADIUS * 1.4), 1, long > 2);
+    d.normalize();
+    s.set(d.y, -d.x, 0);
+    if (s.lengthSq() < 0.01) s.set(1, 0, 0);
+    s.normalize();
+    for (let i = 0; i < n; i++) {
+      const k = w * (0.35 + 0.65 * Math.sin((i / (n - 1)) * Math.PI * 0.9 + 0.25));
+      p.copy(pts[i]).addScaledVector(s, k);
+      p.toArray(pos, i * 6);
+      p.copy(pts[i]).addScaledVector(s, -k);
+      p.toArray(pos, i * 6 + 3);
+    }
+    g.attributes.position.needsUpdate = true;
   };
-  return bolt;
+  return m;
 }

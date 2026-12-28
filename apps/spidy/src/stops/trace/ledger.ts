@@ -1,27 +1,11 @@
-/* the ledger as in the original: it sways, fills and hauls itself up the same; it is now cloth, steel and lamps */
-import * as THREE from 'three/webgpu';
-import {
-  abs,
-  float,
-  length,
-  materialColor,
-  normalView,
-  positionLocal,
-  positionViewDirection,
-  texture,
-  uv,
-  vec2,
-  vec3,
-} from 'three/tsl';
-import {NOISE} from '@/engine/core/shared';
+import * as THREE from 'three';
 import type {SceneFrame} from '@/engine/core/types';
-import {canvasTex} from '@/engine/lib/canvas';
+import {flat, toon} from '@/engine/lib/materials';
 import {V} from '@/engine/lib/math';
-import {NARROW, label} from '@/engine/lib/props';
-import {makeRandom, rnd} from '@/engine/lib/random';
-import {mesh} from '@/engine/lib/shapes';
+import {NARROW, box, cyl, label} from '@/engine/lib/props';
+import {rnd} from '@/engine/lib/random';
+import {ink, mesh} from '@/engine/lib/shapes';
 import {hung, windIn} from '@/engine/sky/wind';
-import {fused, put, rope, rounded, sparkLight, worn} from '@/engine/villains/kit';
 
 /* messages drop into the ledger and become rows, clear of the hero */
 export type Ledger = ReturnType<typeof ledger>;
@@ -47,172 +31,18 @@ export function ledger(g: THREE.Group) {
       wall.position.copy(home).add(tied);
       wall.position.y += drop;
     };
-  const inks = new Map<number, THREE.MeshStandardNodeMaterial>();
-  /* printing ink: lit as the cloth is, with enough of itself to be read after dark */
-  function ink(c: number) {
-    let m = inks.get(c);
-    if (!m) {
-      m = new THREE.MeshStandardNodeMaterial({color: c, roughness: 0.55});
-      /* ink on cloth is never even: it takes better on the high threads, and gathers at its rim */
-      const at = positionLocal.xy,
-        grain = texture(NOISE, at.mul(2.3)).g.sub(0.5),
-        patch = texture(NOISE, at.mul(0.55).add(0.37)).a.sub(0.5),
-        tone = vec3(materialColor as unknown as THREE.Node<'vec3'>).mul(grain.mul(0.9).add(patch.mul(0.5)).add(1));
-      m.colorNode = tone;
-      m.roughnessNode = grain.add(0.55);
-      m.emissiveNode = tone.mul(sparkLight().add(0.12));
-      inks.set(c, m);
-    }
-    return m;
-  }
-  /* a printed banner laced into a steel frame, hung on two braided cables */
-  const iron = worn(0x3a3c46, {
-      grain: [6, 6, 6],
-      bump: 0.3,
-      roughness: 0.45,
-      metalness: 0.85,
-      wear: 0.4,
-      wearColor: 0x4c2a18,
-    }),
-    cord = worn(0x2a2830, {grain: [8, 8, 8], roughness: 0.5, metalness: 0.7}),
-    brass = worn(0xb8a070, {grain: [8, 8, 8], roughness: 0.32, metalness: 0.9});
-  put(rounded(4.62, 5.02, 0.14, 0.03), iron, wall, 0, 0, -0.18);
-  const frame: THREE.BufferGeometry[] = [],
-    eyes: THREE.BufferGeometry[] = [],
-    lacing: THREE.BufferGeometry[] = [];
-  for (const y of [-2.52, 2.52]) frame.push(rounded(4.74, 0.11, 0.2, 0.03).translate(0, y, -0.13));
-  for (const x of [-2.32, 2.32]) frame.push(rounded(0.11, 5.14, 0.2, 0.03).translate(x, 0, -0.13));
-  for (const x of [-2.32, 2.32])
-    for (const y of [-2.52, 2.52])
-      frame.push(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 6).rotateX(Math.PI / 2).translate(x, y, -0.01));
-  const tie = (x: number, y: number, ox: number, oy: number) => {
-    eyes.push(new THREE.TorusGeometry(0.036, 0.012, 6, 14).translate(x, y, -0.036));
-    lacing.push(new THREE.TubeGeometry(new THREE.LineCurve3(V(x, y, -0.036), V(x + ox, y + oy, -0.05)), 1, 0.009, 5));
-  };
-  for (let x = -2.05; x <= 2.06; x += 0.41) {
-    tie(x, -2.36, 0, -0.13);
-    tie(x, 2.39, 0, 0.11);
-  }
-  for (let y = -1.96; y <= 2; y += 0.49) {
-    tie(-2.17, y, -0.12, 0);
-    tie(2.17, y, 0.12, 0);
-  }
-  put(fused(frame), iron, wall);
-  put(fused(eyes), brass, wall).castShadow = false;
-  put(fused(lacing), cord, wall).castShadow = false;
-
-  /* the cloth hangs a little slack between its ties */
-  const sheet = (w: number, h: number, y: number, z: number) => {
-    const geo = new THREE.PlaneGeometry(w, h, 48, Math.max(4, Math.round(h * 11))),
-      p = geo.attributes.position!;
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) / w + 0.5,
-        v = p.getY(i) / h + 0.5,
-        held = Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 9);
-      p.setZ(i, z + held * (0.011 * Math.sin(u * 19 + v * 4) + 0.008 * Math.sin(v * 13 - u * 7)));
-    }
-    geo.computeVertexNormals();
-    return geo.translate(0, y, 0);
-  };
-  const stain = makeRandom(41),
-    cloth = (base: string, weave: string) =>
-      canvasTex(512, 512, (c, w, h) => {
-        c.fillStyle = base;
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = weave;
-        for (let i = 0; i < w; i += 3) {
-          c.globalAlpha = stain(0.05, 0.3);
-          c.fillRect(i, 0, 1, h);
-          c.globalAlpha = stain(0.05, 0.3);
-          c.fillRect(0, i, w, 1);
-        }
-        /* creases from having been folded, and grime toward the hems */
-        c.globalAlpha = 0.14;
-        for (const at of [0.34, 0.67]) {
-          c.fillRect(at * w, 0, 2, h);
-          c.fillRect(0, at * h, w, 2);
-        }
-        for (let i = 0; i < 90; i++) {
-          const x = stain() < 0.5 ? stain(0, 40) + (stain() < 0.5 ? 0 : w - 40) : stain(w),
-            y = stain(h),
-            r = stain(6, 34),
-            g = c.createRadialGradient(x, y, 0, x, y, r);
-          g.addColorStop(0, 'rgba(90,70,48,.5)');
-          g.addColorStop(1, 'rgba(90,70,48,0)');
-          c.globalAlpha = stain(0.05, 0.2);
-          c.fillStyle = g;
-          c.fillRect(x - r, y - r, r * 2, r * 2);
-        }
-        c.globalAlpha = 1;
-      });
-  const banner = (color: number, map: THREE.Texture) => {
-    const m = worn(color, {
-      map,
-      grain: [10, 10, 10],
-      bump: 0.35,
-      vary: 0.1,
-      patchy: 0.14,
-      roughness: 0.78,
-      porous: 0.45,
-    });
-    m.emissiveNode = vec3(materialColor as unknown as THREE.Node<'vec3'>).mul(sparkLight().add(0.07));
-    return m;
-  };
-  put(sheet(4.5, 4.9, 0, -0.038), banner(0xe6dac0, cloth('#ffffff', '#8a7a60')), wall).castShadow = false;
-  put(sheet(4.5, 0.68, 2.12, -0.014), banner(0xc8202c, cloth('#ffffff', '#701018')), wall).castShadow = false;
-  for (const x of [-2, 2]) {
-    put(rope(new THREE.LineCurve3(V(x, 2.45, -0.14), V(x, 42.4, -0.14)), 0.055, 1.5, 260), cord, wall);
-    /* shackle and clamp */
-    put(new THREE.TorusGeometry(0.085, 0.024, 8, 20), brass, wall, x, 2.62, -0.14);
-    put(rounded(0.13, 0.17, 0.13, 0.03), iron, wall, x, 2.78, -0.14);
-  }
+  box(4.6, 5, 0.2, 0xfff5e1, 0, 0, -0.14, wall, 2);
+  box(4.6, 0.7, 0.24, 0xc8202c, 0, 2.15, -0.12, wall);
+  for (const x of [-2, 2]) cyl(0.05, 0.05, 40, 0x0d0b1a, x, 22.4, -0.14, wall, 6);
   const head = label('THE LEDGER', 2.6, '#1b1820', '#fff5e1');
   head.position.set(0, 2.15, 0.04);
   wall.add(head);
-  /* a sheet of clear acrylic stands off the print on four studs: nearly nothing from the front, a gleam where the
-     sky lies across it, and light let into its edge */
-  const acrylic = new THREE.MeshStandardNodeMaterial({
-    color: 0xbfd4e0,
-    roughness: 0.06,
-    metalness: 0,
-    transparent: true,
-    depthWrite: false,
-  });
-  const slant = uv().x.mul(0.8).add(uv().y),
-    band = slant.sub(1.15).mul(7).pow(2).negate().exp().add(slant.sub(0.82).mul(16).pow(2).negate().exp().mul(0.6)),
-    grazing = float(1).sub(abs(normalView.dot(positionViewDirection))),
-    rim = uv().sub(0.5).abs().mul(2),
-    nearEdge = rim.x.pow(60).add(rim.y.pow(60)).clamp(0, 1);
-  acrylic.opacityNode = band.mul(0.07).add(grazing.pow(3).mul(0.25)).add(nearEdge.mul(0.5)).add(0.015);
-  acrylic.emissiveNode = vec3(0.25, 0.6, 0.75).mul(nearEdge.mul(0.6));
-  put(new THREE.PlaneGeometry(4.46, 4.2), acrylic, wall, 0, -0.33, 0.115).castShadow = false;
-  const studs: THREE.BufferGeometry[] = [];
-  for (const x of [-2.12, 2.12])
-    for (const y of [-2.3, 1.66])
-      studs.push(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 16).rotateX(Math.PI / 2).translate(x, y, 0.05));
-  put(fused(studs), brass, wall);
   const cols = [0xc8202c, 0x1b1820, 0xff5c52, 0x8a8088];
   const slot = (i: number) => V(0, 1.4 - i * 0.55, 0.06);
   for (let i = 0; i < 7; i++) {
     const p = slot(i);
-    mesh(new THREE.BoxGeometry(4.1, 0.018, 0.012), ink(0x9c8c70), 0, p.y - 0.27, -0.014, wall);
+    mesh(new THREE.BoxGeometry(4.1, 0.03, 0.02), flat(0xb9a98a), 0, p.y - 0.27, 0, wall);
   }
-  const casing = worn(0x23415a, {grain: [8, 8, 8], roughness: 0.32, metalness: 0.75}),
-    lamp = new THREE.MeshStandardNodeMaterial({color: 0x9adcf2, roughness: 0.14, metalness: 0});
-  /* tubes behind the face: brightest in the middle. The glass over it is grained, and throws the sky back */
-  lamp.colorNode = vec3(materialColor as unknown as THREE.Node<'vec3'>).mul(
-    texture(NOISE, positionLocal.xy.mul(3.1)).g.mul(0.3).add(0.8),
-  );
-  lamp.emissiveNode = vec3(0.14, 0.52, 0.72)
-    .mul(texture(NOISE, positionLocal.xy.mul(1.3)).a.mul(0.5).add(0.72))
-    .add(vec3(0.5).mul(positionLocal.x.mul(0.8).add(positionLocal.y).sub(0.12).mul(11).pow(2).negate().exp()))
-    .mul(
-      length(positionLocal.xy.mul(vec2(1.05, 2)))
-        .oneMinus()
-        .clamp(0, 1)
-        .mul(0.75)
-        .add(0.3),
-    );
   const bubble = (c: number) => {
     const s = new THREE.Shape(),
       w = 0.62,
@@ -230,39 +60,26 @@ export function ledger(g: THREE.Group) {
     s.quadraticCurveTo(-w, -h, -w, -h + r);
     s.lineTo(-w, h - r);
     s.quadraticCurveTo(-w, h, -w + r, h);
-    /* a lit sign: a pressed steel case with a glowing front let into it */
-    const geo = new THREE.ExtrudeGeometry(s, {
-      depth: 0.1,
-      bevelEnabled: true,
-      bevelSize: 0.028,
-      bevelThickness: 0.02,
-      bevelSegments: 3,
-      curveSegments: 10,
-    });
-    geo.translate(0, 0, -0.07);
-    const m = put(geo, casing, g),
-      face = new THREE.ShapeGeometry(s, 10).scale(0.95, 0.91, 1);
-    put(face, lamp, m, 0, 0, 0.054).castShadow = false;
+    const geo = new THREE.ExtrudeGeometry(s, {depth: 0.12, bevelEnabled: false, curveSegments: 5});
+    geo.translate(0, 0, -0.06);
+    const m = ink(mesh(geo, toon(0x8fe0ff, {emissive: 0x1c6f9c, emissiveIntensity: 0.5}), 0, 0, 0, g), 1.6);
     for (let k = 0; k < 2; k++)
       mesh(
         new THREE.BoxGeometry(k ? 0.5 : 0.82, 0.085, 0.02),
-        ink(k ? c : 0x1b1820),
+        flat(k ? c : 0x1b1820),
         k ? -0.16 : 0,
         0.11 - k * 0.22,
-        0.063,
+        0.075,
         m,
       );
     return m;
   };
-  /* print with a body to it: rounded at the ends where the ink has spread, and standing a little off the cloth */
-  const dot = new THREE.CylinderGeometry(0.17, 0.178, 0.034, 32).rotateX(Math.PI / 2),
-    bar = (w: number, h: number) => rounded(w, h, 0.034, h * 0.42);
   const row = (c: number) => {
     const r = new THREE.Group();
-    put(dot, ink(c), r, -1.7, 0, -0.012).castShadow = true;
-    put(bar(1.7, 0.11), ink(0x1b1820), r, -0.45, 0.08, -0.012);
-    put(bar(1.1, 0.08), ink(0x9a8fb8), r, -0.75, -0.11, -0.012);
-    put(bar(0.7, 0.2), ink(c), r, 1.45, 0, -0.012);
+    mesh(new THREE.CircleGeometry(0.17, 16), flat(c), -1.7, 0, 0.02, r);
+    mesh(new THREE.PlaneGeometry(1.7, 0.11), flat(0x1b1820), -0.45, 0.08, 0.02, r);
+    mesh(new THREE.PlaneGeometry(1.1, 0.08), flat(0x9a8fb8), -0.75, -0.11, 0.02, r);
+    mesh(new THREE.PlaneGeometry(0.7, 0.2), flat(c), 1.45, 0, 0.02, r);
     wall.add(r);
     return r;
   };

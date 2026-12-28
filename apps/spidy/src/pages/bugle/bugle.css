@@ -37,7 +37,7 @@ a {
   background: var(--red);
   color: var(--paper);
   font: 700 18px var(--head);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
 }
 .paper {
   max-width: 1040px;

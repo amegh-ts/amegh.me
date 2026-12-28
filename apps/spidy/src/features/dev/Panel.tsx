@@ -7,7 +7,7 @@ import {GraphicsTab} from './GraphicsTab';
 import {InspectTab} from './InspectTab';
 import {errors} from './log';
 import {panel, takeFocus, TABS, type Tab, usePanel} from './state';
-import {ResetAll, Status} from './Status';
+import {Status} from './Status';
 import {useMeter} from './useReadout';
 import {WorldTab} from './WorldTab';
 
@@ -26,8 +26,7 @@ export function Panel() {
     failed = useSyncExternalStore(errors.subscribe, errors.all).length,
     [asked, setAsked] = useState(''),
     self = useRef<HTMLElement>(null),
-    body = useRef<HTMLDivElement>(null),
-    search = useRef<HTMLInputElement>(null);
+    body = useRef<HTMLDivElement>(null);
   /* so that pressed buttons follow what the site does on its own */
   useStore(s => s.current);
   useStore(s => s.shown);
@@ -80,49 +79,30 @@ export function Panel() {
       onKeyDown={keys}
     >
       <header>
-        <div className="dv-top">
-          <b>Dev tools</b>
-          <ResetAll />
-          <button
-            type="button"
-            className="dv-icon"
-            data-dev="compact"
-            aria-pressed={collapsed}
-            aria-label="Compact"
-            title="Compact: leave only the status strip"
-            onClick={() => panel.set({collapsed: !collapsed})}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d={collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'} />
-            </svg>
-          </button>
-          <button
-            type="button"
-            data-dev="side"
-            className="dv-icon dv-swap"
-            aria-label="Swap side"
-            title="Swap side: dock on the other side"
-            onClick={() => panel.set({side: side === 'right' ? 'left' : 'right'})}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M2 5.5h11M10 2.5l3 3-3 3M14 10.5H3M6 7.5l-3 3 3 3" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="dv-icon"
-            data-dev="close"
-            aria-label="Close"
-            title="Close (Esc)"
-            onClick={panel.close}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
-          </button>
-        </div>
-        <Status />
+        <b>Dev tools</b>
+        <button
+          type="button"
+          data-dev="compact"
+          aria-pressed={collapsed}
+          title="Leave only the status strip"
+          onClick={() => panel.set({collapsed: !collapsed})}
+        >
+          Compact
+        </button>
+        <button
+          type="button"
+          data-dev="side"
+          className="dv-swap"
+          title="Dock on the other side"
+          onClick={() => panel.set({side: side === 'right' ? 'left' : 'right'})}
+        >
+          Swap side
+        </button>
+        <button type="button" data-dev="close" title="Close (Esc)" onClick={panel.close}>
+          Close
+        </button>
       </header>
+      <Status />
       {!collapsed && (
         <>
           <div className="dv-tabs" role="tablist" aria-label="Panel sections" onKeyDown={arrows}>
@@ -147,34 +127,6 @@ export function Panel() {
               </button>
             ))}
           </div>
-          <div className="dv-search">
-            <input
-              ref={search}
-              type="search"
-              data-dev="filter"
-              aria-label="Filter controls"
-              placeholder="Filter controls"
-              value={asked}
-              onChange={e => setAsked(e.target.value)}
-            />
-            {asked && (
-              <button
-                type="button"
-                className="dv-icon"
-                data-dev="filter-clear"
-                aria-label="Clear the filter"
-                title="Clear the filter"
-                onClick={() => {
-                  setAsked('');
-                  search.current?.focus();
-                }}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 4l8 8M12 4l-8 8" />
-                </svg>
-              </button>
-            )}
-          </div>
           <div
             id="dv-page"
             className="dv-body"
@@ -183,6 +135,14 @@ export function Panel() {
             ref={body}
             onScroll={e => panel.set({scroll: e.currentTarget.scrollTop})}
           >
+            <input
+              type="search"
+              data-dev="filter"
+              aria-label="Filter controls"
+              placeholder="Filter controls"
+              value={asked}
+              onChange={e => setAsked(e.target.value)}
+            />
             {/* a filter looks through every tab */}
             {(asked ? TABS : [tab]).map(id => {
               const [name, Page] = PAGES[id];

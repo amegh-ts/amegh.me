@@ -12,10 +12,6 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 | change the photo and its front page              | `src/content/frontpage.ts`, `src/features/photo/`                                          |
 | change the end credits                           | `src/content/credits.ts`, `src/features/credits/`                                          |
 | change the live weather tint and its chip        | `src/features/weather/`, the sky in `src/engine/sky/weather.ts`                            |
-| change how walls and streets look                | `src/engine/city/surfaces.ts`, `walls.ts`; built pieces near the camera in `detail.ts`     |
-| change what a thing is made of                   | `src/engine/lib/materials.ts`                                                              |
-| change light, haze or the finished picture       | `src/engine/core/shared.ts`, `stage.ts`, `post.ts`                                         |
-| change rain and wet surfaces                     | `src/realistic/rain/`, driven by `src/engine/sky/rain.ts`                                  |
 | change a season's dates                          | `src/content/seasons.ts`                                                                   |
 | change how a season looks                        | `src/engine/sky/looks.ts`                                                                  |
 | change what a season puts out                    | `src/features/seasons/`                                                                    |
@@ -42,37 +38,11 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 
 `src/engine/core/types.ts` holds the contracts between the engine and the stops. Read it first.
 
-## Drawing
-
-The city is drawn by three's `WebGPURenderer`, which falls back to WebGL 2 by itself. `three` means `three/webgpu` everywhere (`vite.config.ts`). The renderer runs no `ShaderMaterial` and no `onBeforeCompile`: write node materials with `three/tsl`, and use `.toVar()` and `.addAssign()` only inside `Fn()`.
-
-- `engine/core/shared.ts` holds the renderer, scene and camera (`live`), `live.before` (run before each picture), `live.ready` (run once the engine has started), `mirror()` (a site colour as the engine wants it), a noise texture and the light of the hour.
-- `toon(colour, {surface})` in `engine/lib/materials.ts` makes a physical material, despite its old name. `surface` is `metal`, `wood`, `fabric`, `glass`, `stone`, `paint` or `skin`; without it the colour decides.
-- Wet surfaces (`wetten`) cost a lot: only the ground, box walls and roofs, built fronts, cars and his suit are wetted.
-- Clouds of points are redrawn as small squares (`engine/lib/points.ts`), because a point is always one pixel.
-- A file named `X.base.ts` is the older file that the new `X.ts` beside it builds on (geometry, layout, helpers). Import `X`, not `X.base`. Some still carry old GLSL that `X.ts` replaces.
-- `src/realistic/{rain,roof.ts,world.ts,noise.ts}` still await a home in the engine.
-
-### Levels
-
-`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. In Auto a phone is at most medium, a visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only. Modules follow a change with `onLevel()` from `engine/core/shared.ts`.
-
-In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` holds a level, and `window.__renderer` and `window.__GPUTimer` are there for measuring.
-
-### Known gaps
-
-- No screen-space reflections: they need extra outputs from the scene, so every program would be made a second time.
-- Rain: drips fall from the box roofs nearest him, not from the dressed roofs of the stops.
-- Far copies are one paint each: sprites and thin lines are left out of them.
-- Ink outlines, halftone and print looks are gone from the city. The cover maker keeps them in part (it draws with its own renderer, forced to WebGL 2).
-- One harmless warning at start: `Vertex attribute "uv" not found`, from a cloud of points that is never drawn.
-
 ## Loading
 
 - The hero's files are asked for once, in `engine/lib/heroFiles.ts`, and `main.tsx` starts them before the city's code has arrived. The build ships `hero.bin` gzipped (`?gz`, in `vite.config.ts`).
-- Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. `hero-build/` makes them all, the small ones too; after a change update the sums in `heroFiles.test.ts`.
-- Programs compile off the frame. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do. On WebGPU a frame does not wait for a program still being made: that part is left out until it is ready.
-- `engine/core/still.ts` shows a picture of the cover while the city loads, except where his entrance plays (every opening on the first stop) and on links to other places. The pictures in `engine/core/stills/` are taken from the live site; take them again after the look changes.
+- Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. After changing `hero.webp`, `wrap.webp` or `mask.webp`, make the copies again and update the sums in `heroFiles.test.ts`: `cwebp -q 86 -m 6 -sharp_yuv -resize 1024 1024 hero.webp -o hero-1k.webp` (the same for `wrap`; `-resize 1024 512` for `mask`).
+- Nothing is drawn before its program is ready. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do.
 
 ## The page for wrong addresses
 
@@ -106,10 +76,6 @@ A scene returns only the parts it needs: `update`, `performer` (he does somethin
 - `src/engine/core/watch.ts` tells a feature where he is after every frame (`watchHero`) and what the visitor did (`watchDeeds`). `snapshot.ts` takes one picture of the present frame without moving the clock.
 - The corner controls (camera, Options, weather chip) stand at fixed places set in `src/features/options/dock.css` and never move. Cards are kept clear of them; balloons and captions yield to them.
 - A balloon never lies on his face or body. When there is no room beside his head it gets narrower, and only then stays silent (`src/features/balloons/place.ts`).
-- His limbs keep out of his own body: `engine/hero/collide.ts` moves an elbow, wrist, knee or ankle the pose would put inside him, with thicknesses from `shapes.ts` (measured on `hero.bin`, checked by `shapes.test.ts`). A hand that holds a line keeps its place; set `free` on a `Hold` when he only points or shoots along it.
-- His skin does more than follow his bones: `engine/hero/flesh.ts` bunches the shoulder, stretches the armpit and side and brings out biceps and elbow as an arm goes up or folds. A new material on him must keep morph targets working, outlines too. In a new pose point a raised hand's elbow down or back, or the forearm dangles.
-- His hair is thin strips with strands painted on them (`locks()` in `engine/hero/suit.ts`), cut out by an alpha test, so nothing has to be sorted. Every strip starts on his scalp and grows away from the parting (`grow()` in `hero-build/head.py`): roots that float or overhang look like a wig. The strips carry the normals of his head, and the length of a normal says how open the hair lies there.
-- His dhoti is real cloth (`engine/hero/drape.ts`), worked out on the processor each frame: it follows his bones, may stray as far as `hero.bin` allows each point, and is kept out of his legs. A pose put on him with `dt` 0 lets it hang at once.
 - Things that answer a touch are balls in the world, not meshes: give `engine.pokes.add` a place, a size, a light and one or more moves. Lines for them go in `pokes` in `src/content/quips.ts`, by the same id.
 - Festival dates are written by hand. Once a year, update them from the Kerala government holiday list.
 - A window over the page is a field in `src/app/store.ts`. Add it to the city's rest check in `engine/core/city.ts` and to `behind()` in `features/balloons/run.ts`.

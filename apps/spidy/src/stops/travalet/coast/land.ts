@@ -1,18 +1,5 @@
-/* the ground of headland, hills and spit: the same shape, with a damp edge, drier and greener ground above it */
 import * as THREE from 'three';
 import {smoothstep as ss} from '@/engine/lib/math';
-import {heightOf, type Shape} from './land.base';
-
-export {heightOf, waterline, type Shape} from './land.base';
-
-const SAND = new THREE.Color(0xcdb088),
-  DRY = new THREE.Color(0xdcc49c),
-  WET = new THREE.Color(0x6e583c),
-  GRASS = new THREE.Color(0x66782f),
-  BRUSH = new THREE.Color(0x44602a),
-  WOOD = new THREE.Color(0x23401f),
-  SOIL = new THREE.Color(0x6e4a30),
-  ROCK = new THREE.Color(0x77706a);
 
 const hash = (x: number, z: number) => {
   const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -26,11 +13,39 @@ const soft = (x: number, z: number) => {
     row = (k: number) => hash(i, k) + (hash(i + 1, k) - hash(i, k)) * u;
   return row(j) + (row(j + 1) - row(j)) * v;
 };
+/** hills on hills, -0.5 to 0.5 */
+const rough = (x: number, z: number) =>
+  soft(x, z) * 0.55 + soft(x * 2.3, z * 2.3) * 0.3 + soft(x * 5.1, z * 5.1) * 0.15 - 0.5;
 
+export interface Shape {
+  /** half length, half depth, height */ long: number;
+  deep: number;
+  high: number;
+  seed: number;
+  /** width of the sand, as a share of the land */ sand: number;
+}
+/** height above the water at a point of the land's own frame; below 0 is under water */
+export const heightOf =
+  ({long, deep, high, seed, sand}: Shape) =>
+  (x: number, z: number) => {
+    const wide = 1 + 0.55 * rough(x / (long * 0.42) + seed, z / (deep * 0.6) + seed),
+      inside = 1 - Math.hypot(x / long, z / deep) / wide;
+    if (inside < 0) return inside * high;
+    /* a flat beach first, then the slope */
+    const hill = ss(sand * 0.7, 0.75, inside);
+    return inside * 3 + hill * high * (1 + 0.8 * rough(x / (high * 1.6) + seed, z / (high * 1.6)));
+  };
+
+const SAND = new THREE.Color(0xe6c48e),
+  WET = new THREE.Color(0xa98659),
+  GRASS = new THREE.Color(0x6d8f3c),
+  WOOD = new THREE.Color(0x2f5d33),
+  ROCK = new THREE.Color(0x8a6a56);
+
+/** ground with sand, grass, forest floor and bare rock where it is steep */
 export function land(shape: Shape, fine: number) {
   const height = heightOf(shape),
-    cells = Math.round(fine * 1.1),
-    geo = new THREE.PlaneGeometry(shape.long * 3, shape.deep * 3, cells, Math.round(cells * 0.6)).rotateX(-Math.PI / 2),
+    geo = new THREE.PlaneGeometry(shape.long * 3, shape.deep * 3, fine, Math.round(fine * 0.6)).rotateX(-Math.PI / 2),
     pos = geo.attributes.position,
     colors: number[] = [],
     c = new THREE.Color();
@@ -38,22 +53,24 @@ export function land(shape: Shape, fine: number) {
     const x = pos.getX(i),
       z = pos.getZ(i),
       h = height(x, z),
-      steep = Math.hypot(height(x + 0.8, z) - h, height(x, z + 0.8) - h) / 0.8,
-      broad = soft(x * 0.23 + shape.seed, z * 0.23),
-      close = soft(x * 0.9, z * 0.9 + shape.seed);
+      steep = Math.hypot(height(x + 0.8, z) - h, height(x, z + 0.8) - h) / 0.8;
     pos.setY(i, Math.max(-1.5, h));
-    /* wet sand darkest at the water, a ragged tide mark, then dry */
-    c.copy(WET).lerp(SAND, ss(0.08, 0.32, h + (close - 0.5) * 0.14));
-    c.lerp(DRY, ss(0.45, 0.8, h));
-    c.lerp(GRASS, ss(0.85, 1.6, h + (broad - 0.5) * 1.1));
-    c.lerp(BRUSH, ss(0.42, 0.66, close) * ss(1.1, 2.2, h));
-    c.lerp(WOOD, ss(1.6, 3.4, h + (broad - 0.5) * 3) * 0.85);
-    c.lerp(SOIL, ss(0.6, 1.1, steep) * ss(0.55, 0.75, broad));
-    c.lerp(ROCK, ss(0.8, 1.35, steep) * ss(0.6, 1.4, h));
-    c.multiplyScalar(0.8 + 0.3 * close + 0.12 * hash(i, 3));
+    c.copy(WET).lerp(SAND, ss(0.05, 0.35, h));
+    c.lerp(GRASS, ss(0.9, 1.5, h)).lerp(WOOD, ss(1.6, 3.2, h) * 0.8);
+    c.lerp(ROCK, ss(0.75, 1.3, steep) * ss(0.6, 1.4, h));
+    c.multiplyScalar(0.86 + 0.28 * hash(i, 3));
     colors.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return {geo, height};
 }
+
+/** the waterline all the way round, as distances from the middle */
+export const waterline = (height: (x: number, z: number) => number, far: number, n = 120) =>
+  Array.from({length: n}, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    let r = far;
+    while (r > 0.5 && height(Math.sin(a) * r, Math.cos(a) * r) < 0.02) r -= far / 160;
+    return [a, r];
+  });

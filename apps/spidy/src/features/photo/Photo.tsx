@@ -1,6 +1,5 @@
 import {lazy, Suspense, useEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
-import {Loads} from '@/ui/Loads';
 import {fullHero} from '@/engine/lib/heroFiles';
 import {shutter} from './click';
 import './photo.css';
@@ -42,11 +41,9 @@ export function Photo() {
       <dialog id="photo" ref={box} aria-label="Your front page" onClose={close}>
         {open && (
           <>
-            <Loads close={close}>
-              <Suspense fallback={<p className="wait">Developing</p>}>
-                <PhotoDesk close={close} />
-              </Suspense>
-            </Loads>
+            <Suspense fallback={<p className="wait">Developing</p>}>
+              <PhotoDesk close={close} />
+            </Suspense>
             <div className="flash" aria-hidden="true" />
           </>
         )}

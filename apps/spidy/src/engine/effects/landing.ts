@@ -1,14 +1,13 @@
-/* what the world does around him: dust, shadow, sound words and sound cues. The one change from the original: the dust
-   is told how high above the ledge he is, so it lies on the ledge and not inside it */
+/* what the world does around him: dust, shadow, sound words and sound cues */
 import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
 import {HIP} from '@/engine/flight/leg';
-import type {makeDust} from '@/engine/effects/dust';
-import type {makeShade} from '@/engine/effects/shade';
-import type {makeWords} from '@/engine/effects/words';
+import type {makeDust} from './dust';
+import type {makeShade} from './shade';
+import type {makeWords} from './words';
 
 export interface Effects {
   dust: ReturnType<typeof makeDust>;
@@ -36,13 +35,7 @@ export function makeCues(e: Engine, {dust, shade, words}: Effects) {
       if (live && !wasLive[n] && at === null) sound.zip();
       wasLive[n] = live;
     }
-    const landed = at !== null && places[at].stance === 'stand' ? at : null;
-    /* a place says where its ledge is */
-    dust.update(
-      landed !== null && !reduced ? since : 9,
-      m.center,
-      landed === null ? HIP : m.center.y - places[landed].position[1],
-    );
+    dust.update(at !== null && places[at].stance === 'stand' && !reduced ? since : 9, m.center, HIP);
   }
 
   /** a word on the way to where the web goes */

@@ -13,8 +13,6 @@ import {makeResting} from './resting';
 
 /** length of the thread he hangs from */
 export const HANG_LENGTH = 15;
-/** how far round toward the way he will fly he turns on his feet: the rest he does in the leap */
-const READY = 0.4;
 /** how far into the crouch an easy landing folds him */
 const KNEES = 0.45;
 
@@ -51,13 +49,8 @@ export function makeGrounded(e: Engine) {
       const long = HANG_LENGTH - hit.down * rest;
       center.set(anchor.x, anchor.y - long * Math.cos(sway), anchor.z).addScaledVector(hit.way, long * Math.sin(sway));
     }
-    /* the thread has his right hand, unless what he does here pulls harder at it: on a web he points with either */
-    const carry = ss(0, 0.15, since) * (1 - ss(0.1, 0.6, grab));
-    if (carry >= held.R.w) {
-      held.R.w = carry;
-      held.R.to = anchor;
-      held.R.free = false;
-    }
+    held.R.w = ss(0, 0.15, since) * (1 - ss(0.1, 0.6, grab));
+    held.R.to = anchor;
     if (clinging) {
       copy();
       mix(POSES.hangOpen, blend, grab, target);
@@ -109,7 +102,7 @@ export function makeGrounded(e: Engine) {
     copy();
     mix(blend, POSES.leap, x, m.target);
     if (places[i].stance === 'hang') {
-      m.held.R.reach = 0.58 - 0.2 * x;
+      m.held.R.reach = 0.61 - 0.2 * x;
       m.held.R.real = true;
     }
   }
@@ -133,7 +126,7 @@ export function makeGrounded(e: Engine) {
       next = legs[way > 0 ? Math.min(last - 1, i) : Math.max(0, i - 1)],
       long = crouchTime(place),
       crouch = ss(0, 1, (s.charge * long) / (long - PUSH));
-    if (crouch > 0) m.yaw = lerpAngle(m.yaw, Math.atan2(next.F.x * way, next.F.z * way), crouch * READY);
+    if (crouch > 0) m.yaw = lerpAngle(m.yaw, Math.atan2(next.F.x * way, next.F.z * way), crouch * 0.75);
     if (hangs(place)) hang(i, crouch);
     else landing(i, crouch);
     if (crouch > 0) {

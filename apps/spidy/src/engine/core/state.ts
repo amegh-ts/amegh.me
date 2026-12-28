@@ -10,7 +10,6 @@ export const makeTrip = (station: number): Trip => ({
   time: 0,
   dt: 0,
   snap: true,
-  reframe: false,
   at: Math.round(station),
   goal: Math.round(station),
   leg: 0,
@@ -34,7 +33,6 @@ export const makeMotion = (): Motion => ({
   center: V(),
   heading: V(),
   yaw: 0,
-  yawBefore: 0,
   pitch: 0,
   roll: 0,
   planted: false,
@@ -64,13 +62,11 @@ export const makeMotion = (): Motion => ({
 /** clears what belongs to one frame only */
 export function resetMotion(m: Motion) {
   m.planted = false;
-  m.yawBefore = m.yaw;
   m.air = m.speed = m.yaw = m.pitch = m.roll = m.cling = m.taut = m.sprint = m.hug = 0;
   for (const h of [m.held.L, m.held.R]) {
     h.w = 0;
     h.reach = undefined;
     h.real = false;
-    h.free = false;
     h.sign = 0;
   }
 }

@@ -67,7 +67,7 @@ html:has(#options[open]) {
   background: var(--paper);
   color: var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
 }
 @media (hover: hover) {
   .op-shut:hover {
@@ -110,7 +110,7 @@ html:has(#options[open]) {
   background: #fff;
   color: var(--ink);
   font: 700 17px var(--head);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
   touch-action: manipulation;
 }
 .op-switch {

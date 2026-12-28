@@ -63,7 +63,7 @@
   background: none;
   color: var(--paper);
   font: 700 17px var(--head);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
 }
 #photo .looks button + button {
   border-left: 3px solid var(--paper);
@@ -81,7 +81,7 @@
 }
 #photo .btn:disabled {
   opacity: 0.55;
-  cursor: not-allowed;
+  cursor: default;
 }
 #photo .back {
   background: none;

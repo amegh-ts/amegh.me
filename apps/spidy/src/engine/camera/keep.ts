@@ -148,7 +148,7 @@ export function makeKeep(e: Engine) {
       const rest = i === 2 ? 1 : 0,
         rate = Math.abs(want[i] - rest) > Math.abs(first[i] - rest) ? OUT : BACK,
         k = 1 - Math.exp(-s.dt * rate);
-      if (s.snap || s.reframe) first[i] = eased[i] = want[i];
+      if (s.snap) first[i] = eased[i] = want[i];
       else {
         first[i] += (want[i] - first[i]) * k;
         eased[i] += (first[i] - eased[i]) * (1 - Math.exp(-s.dt * Math.max(rate, 7)));

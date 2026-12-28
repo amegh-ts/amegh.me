@@ -1,183 +1,65 @@
-/* the loader: every load of the city page starts inside the portal, the one he takes on amegh.me, and it breaks open on
-   the city. No portal for less motion, nor on the plain version.
-   It is drawn in a worker, so that it keeps moving while the city is built; without that on the page itself, and
-   without WebGL as the flat drawing */
+/* he came through the portal on amegh.me: the page starts inside it, and it tears open on the city */
 import {reduced} from '@/app/store';
-import {type Cross, readCross} from './cross';
-import {startFlat} from './flat';
-import {type Portal, type Size, startPortal, type Tell} from './portal';
-import type {FromWorker, ToWorker} from './portal.worker';
+import {loop, OPEN, rift} from './rift';
 
-/** the city is waited for no longer than this */
-const PATIENCE = 12000,
-  /* how long a worker has for its first picture, and the portal for breaking open, before it is given up */
-  WAKE = 3000,
-  BREAK = 2500;
+const STEP = 1000 / 12,
+  COLORS = ['#ff2e88', '#22c7ff', '#ffd23f', '#7a2cf0'];
 
-const measure = (): Size => ({w: innerWidth, h: innerHeight, dpr: globalThis.devicePixelRatio || 1});
-
-function startWorker(c: HTMLCanvasElement, tell: Tell, cross: Cross): Portal | null {
-  if (typeof Worker !== 'function' || !c.transferControlToOffscreen) return null;
-  const worker = new Worker(new URL('./portal.worker.ts', import.meta.url), {type: 'module'});
-  try {
-    const canvas = c.transferControlToOffscreen(),
-      send = (message: ToWorker, move?: Transferable[]) => worker.postMessage(message, move ?? []);
-    let wake: ReturnType<typeof setTimeout> | undefined = setTimeout(() => tell.fail(), WAKE);
-    const woke = () => clearTimeout(wake);
-    worker.onmessage = ({data}: MessageEvent<FromWorker>) => {
-      woke();
-      if (data.kind === 'first') tell.first();
-      else if (data.kind === 'done') tell.done(data);
-      else tell.fail();
-    };
-    worker.onerror = () => tell.fail();
-    send({kind: 'start', canvas, size: measure(), cross}, [canvas]);
-    return {
-      open: () => send({kind: 'open'}),
-      size: size => send({kind: 'size', size}),
-      stop: () => {
-        woke();
-        wake = undefined;
-        worker.terminate();
-      },
-    };
-  } catch {
-    worker.terminate();
-    return null;
-  }
-}
-
-const WAYS: ((c: HTMLCanvasElement, tell: Tell, cross: Cross) => Portal | null)[] = [
-  startWorker,
-  (c, tell, cross) => startPortal(c, measure(), tell, cross),
-  startFlat,
-];
-
-/* what index.html put up before any of this had loaded: ink behind everything and, for one who came through, the
-   rings of the crossing */
-const early = (id: 'crossing' | 'ink') => document.getElementById(id);
-const clearEarly = () => {
-  early('crossing')?.remove();
-  early('ink')?.remove();
-};
-/* no portal: the ink stays until the page has had a frame to draw itself */
-const none = () => {
-  early('crossing')?.remove();
-  requestAnimationFrame(() => requestAnimationFrame(clearEarly));
-};
-
-/** Runs before the page is built, after `gl` is on <html> or left off it. Takes the #portal mark out of the address, so
-    that a reload is an ordinary visit */
+/** Runs before the page is built. Takes the mark out of the address, so that a reload is an ordinary visit */
 export function arrive() {
-  const {through, ...from} = readCross(location.hash);
-  if (through) history.replaceState(null, '', location.pathname + location.search);
-  if (reduced) return none();
-  const root = document.documentElement;
-  /* no city to open on: not one frame of it */
-  if (!root.classList.contains('gl')) return none();
-
-  const cross: Cross = {...from, at: performance.timeOrigin};
-  const born = performance.now(),
-    page = document.getElementById('root'),
-    ears = new AbortController();
-  let canvas: HTMLCanvasElement | undefined,
-    portal: Portal | undefined,
-    way = 0,
-    opening = false,
-    over = false,
-    guard: ReturnType<typeof setTimeout> | undefined;
-
-  const drop = () => {
-    portal?.stop();
-    portal = undefined;
-    canvas?.remove();
-    canvas = undefined;
-  };
-  const done = () => {
-    if (over) return;
-    over = true;
-    ears.abort();
-    clearTimeout(guard);
-    clearTimeout(cap);
-    drop();
-    clearEarly();
-    page?.removeAttribute('inert');
-  };
-  const open = () => {
-    if (opening || over) return;
-    opening = true;
-    /* given up on the city: the loading screen under the portal goes too, and the cards are there to read */
-    if (!root.matches('.ready, :not(.gl)')) root.classList.add('late');
-    /* a portal that never says it is open must not stay over the page */
-    guard = setTimeout(done, BREAK);
-    portal?.open();
-  };
-  /* the next way of drawing it that will go. A canvas serves one way only, so each gets its own */
-  const begin = () => {
-    drop();
-    while (way < WAYS.length) {
-      const start = WAYS[way++],
-        c = document.createElement('canvas');
-      c.id = 'arrival';
-      c.setAttribute('aria-hidden', 'true');
-      /* clear over the rings of the crossing while they are there, else ink until the first picture */
-      if (c.style && !early('crossing')) c.style.background = '#0d0b1a';
-      document.body.append(c);
-      let failed = false;
-      try {
-        const made = start(
-          c,
-          {
-            first: () => {
-              if (c.style) c.style.background = '';
-              /* two frames on, the picture is surely on the screen */
-              requestAnimationFrame(() => requestAnimationFrame(clearEarly));
-            },
-            done,
-            fail: () => {
-              failed = true;
-              /* one that fails on the way in is dealt with below, one that fails later here */
-              if (canvas === c && !over) begin();
-            },
-          },
-          cross,
-        );
-        if (made && !failed) {
-          canvas = c;
-          portal = made;
-          if (opening) made.open();
-          return true;
-        }
-        made?.stop();
-      } catch (error) {
-        console.warn(error);
-      }
-      c.remove();
+  if (location.hash !== '#portal') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (reduced) return;
+  try {
+    /* whoever comes this way always gets the entrance */
+    localStorage.removeItem('spidy-entrance');
+  } catch {
+    /* private mode always plays it */
+  }
+  const root = document.documentElement,
+    c = document.createElement('canvas'),
+    g = c.getContext('2d')!,
+    k = Math.min(1, 1400 / Math.max(innerWidth, innerHeight)),
+    w = innerWidth,
+    h = innerHeight,
+    far = Math.hypot(w, h) / 2,
+    born = performance.now();
+  c.id = 'arrival';
+  c.setAttribute('aria-hidden', 'true');
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  document.body.append(c);
+  g.scale(k, k);
+  let step = 0,
+    open = 0,
+    last = -STEP;
+  const draw = () => {
+    step++;
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#0d0b1a';
+    g.fillRect(0, 0, w, h);
+    for (let n = 0; n < 4; n++) {
+      const q = ((step * 0.09 + n / 4) % 1) ** 1.6 * far * 1.15;
+      g.strokeStyle = COLORS[n];
+      g.lineWidth = 3 + q * 0.035;
+      g.stroke(loop(w / 2, h / 2, q, n * 30 + step * 3, 0.09, n));
     }
-    done();
-    return false;
+    if (!open) return;
+    const r = far * 1.75 * (open / 11) ** 1.8;
+    rift(g, w / 2, h / 2, r, step);
+    g.globalCompositeOperation = 'destination-out';
+    g.fill(loop(w / 2, h / 2, r * OPEN, step * 17, 0.05));
   };
-
-  const cap = setTimeout(open, PATIENCE);
-  /* waits for the city, or for the plain list of cards */
-  const tick = () => {
-    if (over || opening) return;
-    if (root.matches('.ready, :not(.gl)') || performance.now() - born > PATIENCE) return open();
+  const tick = (now: number) => {
+    if (now - last >= STEP - 4) {
+      last = now;
+      /* waits for the city, or for the plain list of cards, but never longer than twelve seconds */
+      if (open || root.matches('.ready, :not(.gl)') || now - born > 12000) open++;
+      if (open > 11) return c.remove();
+      draw();
+    }
     requestAnimationFrame(tick);
   };
-
-  /* what the portal covers can be neither clicked nor reached by Tab */
-  page?.setAttribute('inert', '');
-  if (!begin()) return;
-  const {signal} = ears;
-  globalThis.addEventListener?.('resize', () => portal?.size(measure()), {signal});
-  /* a hidden tab gets no drawings: nothing may be left waiting for one */
-  document.addEventListener?.(
-    'visibilitychange',
-    () => {
-      if (document.visibilityState === 'hidden') done();
-    },
-    {signal},
-  );
-  tick();
+  draw();
+  requestAnimationFrame(tick);
 }

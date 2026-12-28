@@ -23,7 +23,7 @@ html:has(dialog[open]) .wx {
   font: 700 15px/1.3 var(--head);
   color: var(--ink);
   border: 3px solid var(--ink);
-  cursor: var(--cur-pointer);
+  cursor: pointer;
   touch-action: manipulation;
 }
 .wx-chip {

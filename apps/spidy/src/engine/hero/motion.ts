@@ -97,8 +97,6 @@ const AIR: Record<string, [number, number]> = {
   webR: [8, 1],
   clasp: [6, 1],
   claspL: [6, 1],
-  soleL: [6, 1],
-  soleR: [6, 1],
   palms: [5, 1],
 };
 export function springs() {

@@ -1,11 +1,14 @@
-/* pictures drawn at start-up are authored as they should look, so they are marked as sRGB */
 import * as THREE from 'three';
-import {canvasTex as plain, type Draw} from '@/engine/lib/canvas.base';
 
-export type {Draw};
+/* pictures drawn at start-up, no files to load */
+export type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 export function canvasTex(w: number, h: number, draw: Draw) {
-  const t = plain(w, h, draw);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
   return t;
 }
 let gt: THREE.Texture | undefined;

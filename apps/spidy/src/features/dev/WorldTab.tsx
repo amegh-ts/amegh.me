@@ -8,7 +8,7 @@ import {isLive} from '@/content/weather';
 import {devPort} from '@/engine/core/devPort';
 import {apply, changes, dress, scene, setHour, sky} from './actions';
 import {toggleFestival} from './address';
-import {Btn, Row, Seg} from './parts';
+import {Btn, Row} from './parts';
 import {presets} from './presets';
 import {panel, SPEEDS, usePanel} from './state';
 
@@ -40,9 +40,6 @@ function Hour({
   }, []);
   return (
     <Row label="Hour in the city" find="time of day" kind="hour">
-      <output>
-        {shown}:00 <small>{forced === null && draft === null ? (sky ? '(noon)' : '(now)') : ''}</small>
-      </output>
       <input
         ref={slider}
         type="range"
@@ -55,16 +52,17 @@ function Hour({
         value={shown}
         onChange={e => setDraft(Number(e.target.value))}
       />
-      <Seg cols={3}>
-        <Btn kind="choice" id="hour-live" on={forced === null} do={() => void apply({hour: null}, {seconds: 0.5})}>
-          No hour
+      <output>
+        {shown}:00 {forced === null && draft === null ? (sky ? '(noon)' : '(now)') : ''}
+      </output>
+      <Btn id="hour-live" on={forced === null} do={() => void apply({hour: null}, {seconds: 0.5})}>
+        No hour
+      </Btn>
+      {HOURS.map(([name, h]) => (
+        <Btn key={name} id={`hour-${name.toLowerCase()}`} on={forced === h} do={() => void setHour(h)}>
+          {name} {h}
         </Btn>
-        {HOURS.map(([name, h]) => (
-          <Btn key={name} kind="choice" id={`hour-${name.toLowerCase()}`} on={forced === h} do={() => void setHour(h)}>
-            {name} <span className="dv-num">{h}</span>
-          </Btn>
-        ))}
-      </Seg>
+      ))}
     </Row>
   );
 }
@@ -74,35 +72,24 @@ function Clock() {
     city = document.documentElement.classList.contains('gl');
   return (
     <Row label="Animation clock" find="time pause step speed slow">
-      <div className="dv-acts">
-        <Btn id="pause" kind="toggle" off={!city} on={paused} do={() => panel.set({paused: !paused})}>
-          {paused ? 'Resume' : 'Pause'}
+      <Btn id="pause" off={!city} on={paused} do={() => panel.set({paused: !paused})}>
+        {paused ? 'Resume' : 'Pause'}
+      </Btn>
+      <Btn
+        id="step"
+        off={!city}
+        do={() => {
+          if (!paused) panel.set({paused: true});
+          devPort()?.step();
+        }}
+      >
+        Step 1 frame
+      </Btn>
+      {SPEEDS.map(s => (
+        <Btn key={s} id={`speed-${s}`} off={!city} on={speed === s} do={() => panel.set({speed: s, paused: false})}>
+          {s}x
         </Btn>
-        <Btn
-          id="step"
-          off={!city}
-          do={() => {
-            if (!paused) panel.set({paused: true});
-            devPort()?.step();
-          }}
-        >
-          Step 1 frame
-        </Btn>
-      </div>
-      <Seg cols={SPEEDS.length}>
-        {SPEEDS.map(s => (
-          <Btn
-            key={s}
-            kind="choice"
-            id={`speed-${s}`}
-            off={!city}
-            on={speed === s}
-            do={() => panel.set({speed: s, paused: false})}
-          >
-            <span className="dv-num">{s}x</span>
-          </Btn>
-        ))}
-      </Seg>
+      ))}
     </Row>
   );
 }
@@ -117,81 +104,61 @@ export function WorldTab() {
     github = words.get('github');
   return (
     <>
+      <Row label="Presets" find="scene">
+        {presets(kozhikodeToday()).map(p => (
+          <Btn key={p.id} id={`preset-${p.id}`} do={() => void scene(p.words)}>
+            {p.label}
+          </Btn>
+        ))}
+      </Row>
       <Hour forced={weather && hour !== null ? Number(hour) : null} sky={!!weather} />
       <Row label="Weather" find="sky">
-        <Seg cols={3}>
-          <Btn kind="choice" id="weather-live" on={!weather} do={() => void apply({weather: null, hour: null})}>
-            live
+        <Btn id="weather-live" on={!weather} do={() => void apply({weather: null, hour: null})}>
+          live
+        </Btn>
+        {MOODS.map(m => (
+          <Btn key={m} id={`weather-${m}`} on={weather === m} do={() => void sky({weather: m})}>
+            {m}
           </Btn>
-          {MOODS.map(m => (
-            <Btn key={m} kind="choice" id={`weather-${m}`} on={weather === m} do={() => void sky({weather: m})}>
-              {m}
-            </Btn>
-          ))}
-        </Seg>
+        ))}
         {!isLive() && <p className="dv-note">Live weather is off in Options. Picking a sky or an hour turns it on.</p>}
       </Row>
-      <Row label="Festival (up to 2)">
-        <Seg cols={2}>
-          <Btn kind="choice" id="festival-date" on={!festival} do={() => void dress({festival: null})}>
-            by date
-          </Btn>
-          <Btn kind="choice" id="festival-none" on={festival === 'none'} do={() => void dress({festival: 'none'})}>
-            none
-          </Btn>
-        </Seg>
-        <div className="dv-acts">
-          {FESTIVAL_IDS.map(id => (
-            <Btn
-              key={id}
-              kind="toggle"
-              id={`festival-${id}`}
-              on={!!festival?.split(',').includes(id)}
-              do={() => void dress({festival: toggleFestival(festival, id)})}
-            >
-              {id}
-            </Btn>
-          ))}
-        </div>
-      </Row>
       <Row label="Season">
-        <Seg cols={3}>
-          {['auto', ...SEASON_IDS].map(id => (
-            <Btn
-              key={id}
-              kind="choice"
-              id={`season-${id}`}
-              on={(season ?? 'auto') === id}
-              do={() => void dress({season: id === 'auto' ? null : id})}
-            >
-              {id}
-            </Btn>
-          ))}
-        </Seg>
+        {['auto', ...SEASON_IDS].map(id => (
+          <Btn
+            key={id}
+            id={`season-${id}`}
+            on={(season ?? 'auto') === id}
+            do={() => void dress({season: id === 'auto' ? null : id})}
+          >
+            {id}
+          </Btn>
+        ))}
       </Row>
-      <Row label="Presets" find="scene">
-        <div className="dv-pair">
-          {presets(kozhikodeToday()).map(p => (
-            <Btn key={p.id} id={`preset-${p.id}`} do={() => void scene(p.words)}>
-              {p.label}
-            </Btn>
-          ))}
-        </div>
+      <Row label="Festival (up to 2)">
+        <Btn id="festival-date" on={!festival} do={() => void dress({festival: null})}>
+          by date
+        </Btn>
+        <Btn id="festival-none" on={festival === 'none'} do={() => void dress({festival: 'none'})}>
+          none
+        </Btn>
+        {FESTIVAL_IDS.map(id => (
+          <Btn
+            key={id}
+            id={`festival-${id}`}
+            on={!!festival?.split(',').includes(id)}
+            do={() => void dress({festival: toggleFestival(festival, id)})}
+          >
+            {id}
+          </Btn>
+        ))}
       </Row>
       <Row label="GitHub headlines">
-        <Seg cols={3}>
-          {[null, 'demo', 'off'].map(v => (
-            <Btn
-              key={v ?? 'live'}
-              kind="choice"
-              id={`github-${v ?? 'live'}`}
-              on={github === v}
-              do={() => void dress({github: v})}
-            >
-              {v ?? 'live'}
-            </Btn>
-          ))}
-        </Seg>
+        {[null, 'demo', 'off'].map(v => (
+          <Btn key={v ?? 'live'} id={`github-${v ?? 'live'}`} on={github === v} do={() => void dress({github: v})}>
+            {v ?? 'live'}
+          </Btn>
+        ))}
       </Row>
       <Clock />
     </>

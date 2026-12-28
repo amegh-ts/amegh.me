@@ -3,16 +3,27 @@
    into a handful of drawing calls: what differs in their paint is carried on their points */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {clearOfPicture, HAZED, seen} from '@/engine/core/unseen';
-import {makeSheets} from '@/engine/core/sheets';
-import {pixelAt, seenFrom, type Eyes} from './farSeen';
-import {farPaint} from '@/engine/core/farPaint';
-import {cut, facing, fill, lean, set, thin} from './farShape';
+import {clearOfPicture, HAZED, seen} from './unseen';
+import {makeSheets} from './sheets';
+import {seenFrom, type Eyes} from './farSeen';
+import {farInk, farPaint} from './farPaint';
+import {billboard, cut, facing, fill, lean, ribbons, set} from './farShape';
 
+/** sprites under this width are comic words and labels, lost from far off */
+const SPRITE = 1;
 /** frames between two looks for newcomers */
 const EVERY = 20;
 
 const PAINTED = ['MeshToonMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial'];
+/** how the paints we know take the light: dimmed at night, turning with the season. Others stay on their own */
+const KNOWN: Record<string, [dim: number, leaf: number]> = {
+  toon: [1, 0],
+  rim: [1, 0],
+  'rim-by-point': [0, 0],
+  foliage: [1, 1],
+  'foliage-street': [1, 1],
+};
+const PLAIN = new THREE.MeshBasicMaterial().customProgramCacheKey();
 
 type Geo = THREE.BufferGeometry;
 type Sheets = ReturnType<typeof makeSheets>;
@@ -26,7 +37,7 @@ function painted(
   matrix: THREE.Matrix4,
   tint: THREE.Color,
 ) {
-  const leaf = material.userData.leaf ? 1 : 0,
+  const known = KNOWN[material.customProgramCacheKey()] ?? [0, 0],
     on = material.map ? sheets.place(material.map, from.attributes.uv as THREE.BufferAttribute) : sheets.white();
   if (!on) return null;
   const geo = cut(from, ['position', 'normal', 'uv']);
@@ -34,14 +45,29 @@ function painted(
   if (!geo.attributes.uv) fill(geo, 'uv', 2, [0, 0]);
   on.move(geo.attributes.uv as THREE.BufferAttribute);
   const own = material.vertexColors ? from.attributes.color : null,
-    lit = material.type === 'MeshBasicMaterial' ? 0 : 1,
+    points = from.attributes.aRim,
+    rim = material.userData.rim,
+    lit = material.type === 'MeshBasicMaterial' ? 0 : material.type === 'MeshToonMaterial' ? 1 : 2,
     glow = lit ? material.emissive.clone().multiplyScalar(material.emissiveIntensity) : new THREE.Color(0),
     {r, g, b} = material.color.clone().multiply(tint),
     alpha = material.transparent ? material.opacity : 1;
   fill(geo, 'color', 4, i => [r * (own?.getX(i) ?? 1), g * (own?.getY(i) ?? 1), b * (own?.getZ(i) ?? 1), alpha]);
   fill(geo, 'aEmit', 3, glow.toArray());
-  fill(geo, 'aLook', 2, [lit, leaf]);
+  const edge = rim ? [...rim.uRimC.value.toArray(), rim.uRim.value] : [0, 0, 0, 0];
+  fill(geo, 'aRim', 4, points ? i => [points.getX(i), points.getY(i), points.getZ(i), points.getW(i)] : edge);
+  fill(geo, 'aLook', 4, [lit, known[0], known[1], material.fog ? 1 : 0]);
+  fill(geo, 'aOff', 4, [0, 0, 0, 0]);
   return {geo: facing(set(geo, matrix), material.side), sheet: on.sheet};
+}
+
+/** an outline, its width and colour on its points */
+function inked(from: Geo, {uniforms}: THREE.ShaderMaterial, matrix: THREE.Matrix4) {
+  const geo = cut(from, ['position', 'normal']),
+    width = from.attributes.aW;
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  fill(geo, 'aW', 1, width ? i => [width.getX(i)] : [uniforms.uW.value]);
+  fill(geo, 'aC', 3, (uniforms.uC.value as THREE.Color).toArray());
+  return set(geo, matrix);
 }
 
 /** what of one copy goes into one joined drawing */
@@ -81,8 +107,15 @@ interface Pair {
   still: Still | null;
   parts: number;
   around: THREE.Sphere;
-  /** asked to be taken again, though nothing has joined it */
-  stale: boolean;
+}
+
+/** unlit, one colour all over: what sprites and lines are */
+function flatten(geo: Geo, {r, g, b}: THREE.Color, alpha: number, fog: boolean) {
+  fill(geo, 'color', 4, [r, g, b, alpha]);
+  fill(geo, 'aEmit', 3, [0, 0, 0]);
+  fill(geo, 'aRim', 4, [0, 0, 0, 0]);
+  fill(geo, 'aLook', 4, [0, 0, 0, fog ? 1 : 0]);
+  if (!geo.attributes.aOff) fill(geo, 'aOff', 4, [0, 0, 0, 0]);
 }
 
 /** what has joined `root` since its copy was taken */
@@ -118,6 +151,7 @@ export function makeFar(
     paints = new Map<string, THREE.Material>(),
     sheets = makeSheets(mobile ? 1024 : 2048, mobile ? 128 : 256),
     box = new THREE.Box3(),
+    at = new THREE.Vector3(),
     white = new THREE.Color(1, 1, 1),
     sphere = new THREE.Sphere();
   let beat = 0,
@@ -140,8 +174,6 @@ export function makeFar(
     const keep = (o: THREE.Object3D, twin: THREE.Object3D) => {
       twin.matrix.copy(o.matrixWorld);
       twin.matrixAutoUpdate = false;
-      /* a matrix that is not remade does not say it has changed: without this the copy stands at the world's origin */
-      twin.matrixWorldNeedsUpdate = true;
       twin.layers.mask = o.layers.mask;
       twin.renderOrder = o.renderOrder;
       twin.userData.standsFor = [o.uuid];
@@ -150,7 +182,7 @@ export function makeFar(
     };
     const share = (o: THREE.Object3D, kind: string, material: () => THREE.Material, geo: Geo) => {
       if (!geo.boundingSphere) geo.computeBoundingSphere();
-      const mask = seenFrom(eyes, home, geo.boundingSphere!, false);
+      const mask = seenFrom(eyes, home, geo.boundingSphere!, kind === 'ink');
       if (!mask) return geo.dispose();
       const key = `${kind}/${o.layers.mask}/${o.renderOrder}`;
       let into = shares.get(`${key}|${mask}`);
@@ -175,26 +207,26 @@ export function makeFar(
       share(o, kind, () => farPaint(sheet, {...how, ...lift}), geo);
     };
     function part(o: THREE.Mesh, material: THREE.Material, matrix: THREE.Matrix4, tint: THREE.Color) {
-      const shape = lean(o.geometry, () => {
-        const {radius} = (o.geometry as THREE.IcosahedronGeometry).parameters;
-        sphere.center.setFromMatrixPosition(matrix);
-        sphere.radius = radius * matrix.getMaxScaleOnAxis();
-        /* a ball under this many pixels across loses nothing by having few faces */
-        return !(seenFrom(eyes, home, sphere, false, 40) >> eyes.stops.length);
-      });
-      /* a material with nodes of its own cannot be baked onto points */
-      const node = material as unknown as {outputNode?: unknown; positionNode?: unknown; opacityNode?: unknown};
-      if (!PAINTED.includes(material.type) || node.outputNode || node.opacityNode) return false;
-      const done = painted(sheets, shape, material as THREE.MeshToonMaterial, matrix, tint);
-      if (done) {
-        done.geo.computeBoundingSphere();
-        /* what has no index or no faces left is left as it is */
-        const cell = 1.8 * pixelAt(eyes, home, done.geo.boundingSphere!),
-          less = thin(done.geo, cell);
-        if (less.index!.count) coat(o, material, done.sheet, less);
-        else less.dispose();
+      const own = material as THREE.ShaderMaterial,
+        shape = lean(o.geometry, () => {
+          const {radius} = (o.geometry as THREE.IcosahedronGeometry).parameters;
+          sphere.center.setFromMatrixPosition(matrix);
+          sphere.radius = radius * matrix.getMaxScaleOnAxis();
+          /* a ball under this many pixels across loses nothing by having few faces */
+          return !(seenFrom(eyes, home, sphere, false, 40) >> eyes.stops.length);
+        });
+      if (own.uniforms?.uW !== undefined) return (share(o, 'ink', farInk, inked(shape, own, matrix)), true);
+      if (PAINTED.includes(material.type)) {
+        const key = material.customProgramCacheKey();
+        if (!(key in KNOWN) && key !== PLAIN) return false;
+        const done = painted(sheets, shape, material as THREE.MeshToonMaterial, matrix, tint);
+        if (done) coat(o, material, done.sheet, done.geo);
+        return !!done;
       }
-      return !!done;
+      /* a shader of its own that works from where a point is in the city can share one drawing with its like */
+      if (!own.vertexShader?.includes('modelMatrix') || (o as THREE.InstancedMesh).isInstancedMesh) return false;
+      share(o, `own ${own.uuid}`, () => own, set(cut(o.geometry, Object.keys(o.geometry.attributes)), matrix));
+      return true;
     }
     function mesh(o: THREE.Mesh, material: THREE.Material) {
       if (!(o instanceof THREE.InstancedMesh)) {
@@ -217,6 +249,23 @@ export function makeFar(
         return keep(o, twin);
       }
     }
+    function sprite(o: THREE.Sprite) {
+      if (o.getWorldScale(at).x <= SPRITE) return;
+      const m = o.material,
+        geo = billboard(o),
+        on = m.map ? sheets.place(m.map, geo.attributes.uv as THREE.BufferAttribute) : sheets.white();
+      if (!on) return keep(o, new THREE.Sprite(m));
+      on.move(geo.attributes.uv as THREE.BufferAttribute);
+      flatten(geo, m.color, m.opacity, m.fog);
+      coat(o, m, on.sheet, geo);
+    }
+    function lines(o: THREE.LineSegments, m: THREE.LineBasicMaterial) {
+      const geo = ribbons(o),
+        on = sheets.white();
+      on.move(geo.attributes.uv as THREE.BufferAttribute);
+      flatten(geo, m.color, m.transparent ? m.opacity : 1, m.fog);
+      coat(o, m, on.sheet, geo);
+    }
     const walk = (o: THREE.Object3D) => {
       if (o !== root && !o.visible) return;
       still.from.push(o.uuid);
@@ -227,7 +276,9 @@ export function makeFar(
         material.visible &&
         !(material.transparent && material.opacity < 0.03)
       ) {
-        if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) mesh(o, material);
+        if (o instanceof THREE.Sprite) sprite(o);
+        else if (o instanceof THREE.LineSegments) lines(o, material as THREE.LineBasicMaterial);
+        else if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) mesh(o, material);
       }
       o.children.forEach(walk);
     };
@@ -294,9 +345,7 @@ export function makeFar(
     if (look)
       for (const o of scene.children)
         if (o.userData.far && !pairs.has(o))
-          pairs.set(o, {root: o, still: null, parts: -1, around: new THREE.Sphere(), stale: false});
-    /* copies asked to be taken again are taken one a call: all at once, they held up the first picture */
-    let again = 1;
+          pairs.set(o, {root: o, still: null, parts: -1, around: new THREE.Sphere()});
     for (const pair of pairs.values()) {
       const {root} = pair;
       if (!root.parent) {
@@ -304,7 +353,7 @@ export function makeFar(
         pairs.delete(root);
         continue;
       }
-      if (!root.visible && (look || !pair.still || pair.stale)) {
+      if (!root.visible && (look || !pair.still)) {
         const parts = size(root);
         /* what has joined it since goes into the copy only where that cannot be watched */
         const hidden =
@@ -313,10 +362,7 @@ export function makeFar(
           !seen(camera, pair.around) ||
           camera.position.distanceTo(pair.around.center) > HAZED;
         /* the rest of it may be in view while what is new is not */
-        const redo = pair.stale && again > 0;
-        if ((parts !== pair.parts || redo) && (hidden || clearOfPicture(camera, newcomers(root, pair.still!)))) {
-          if (redo) again--;
-          pair.stale = false;
+        if (parts !== pair.parts && (hidden || clearOfPicture(camera, newcomers(root, pair.still!)))) {
           drop(pair);
           /* what joined it late has not been put in place yet */
           pose(root);
@@ -336,7 +382,7 @@ export function makeFar(
   }
 
   /** every copy is taken again when next looked at */
-  const renew = () => pairs.forEach(p => (p.stale = !!p.still));
+  const renew = () => pairs.forEach(p => (p.parts = -1));
 
   /** the things the copies on show stand for, for the tests: what is left out is not among them */
   scene.userData.standing = () =>

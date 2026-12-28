@@ -1,6 +1,5 @@
 /* picks what a web may stick to: nothing in the way, in view, and never across his own body */
 import * as THREE from 'three';
-import {AVE, GY, INLET, SHORE_X} from '@/engine/city/layout';
 import type {Solid} from '@/engine/core/types';
 import {clamp, V} from '@/engine/lib/math';
 import {trace, type End} from './rays';
@@ -18,16 +17,8 @@ export interface ShotStance {
   /** can this point be seen, clear of the page */ sees: (p: THREE.Vector3) => boolean;
 }
 
-/* the street `trace` finds is water out past the shore and in the inlet */
-const wet = ({x, y, z}: THREE.Vector3) => y < GY + 0.01 && (x < SHORE_X || (x < -AVE && z > INLET[0] && z < INLET[1]));
-
 export function makeTargets(boxes: Solid[]) {
   const tmp = V();
-  /* what a web can stick to along a ray: silk does not stick to water */
-  const stick = (ray: THREE.Ray) => {
-    const hit = trace(ray, boxes);
-    return hit && !wet(hit.point) ? hit : null;
-  };
   const clear = (a: THREE.Vector3, b: THREE.Vector3) => {
     const d = V().subVectors(b, a),
       far = d.length(),
@@ -115,7 +106,7 @@ export function makeTargets(boxes: Solid[]) {
             .addScaledVector(right, Math.cos(a) * q)
             .addScaledVector(up, Math.sin(a) * q)
             .normalize();
-          const hit = stick(probe);
+          const hit = trace(probe, boxes);
           if (
             !hit ||
             !clear(from, hit.point) ||
@@ -128,9 +119,9 @@ export function makeTargets(boxes: Solid[]) {
     return list;
   };
 
-  /* a web needs something to stick to: open sky and water fall back to the closest building around the pointer */
+  /* a web needs something to stick to: open sky falls back to the closest building around the pointer */
   const find = (ray: THREE.Ray) => {
-    const first = stick(ray);
+    const first = trace(ray, boxes);
     if (first) return first;
     const side = V()
         .crossVectors(ray.direction, V(0, 1, 0))
@@ -146,7 +137,7 @@ export function makeTargets(boxes: Solid[]) {
           .addScaledVector(side, Math.cos(a) * q)
           .addScaledVector(up, Math.sin(a) * q)
           .normalize();
-        const hit = stick(probe);
+        const hit = trace(probe, boxes);
         if (hit) return hit;
       }
     return null;

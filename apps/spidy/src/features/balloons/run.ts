@@ -35,7 +35,7 @@ const MEMORY = 'spidy-balloons';
 const TARGETS = '.stop.in .stack li, .stop.in a, .stop.in button, .stop.in dl > div';
 /* what a balloon must never lie on */
 export const KEEP =
-  'nav, #rail, .snap, .options-btn, .dv-button, .dv-panel, .wx-chip, .festival-chip[data-on], .stop.in .copy, .stop.in .cap';
+  'nav, #rail, .snap, .options-btn, .dv-button, .wx-chip, .festival-chip[data-on], .stop.in .copy, .stop.in .cap';
 const root = document.documentElement;
 
 function recall(): {day: string; heard: string[]} {
@@ -191,12 +191,6 @@ export function run(parts: Parts, {store, stops, still, watchHero, watchDeeds}: 
     if (spot && spot.choice === aim.choice && spot.width === aim.width && !still) {
       spot.x += (aim.x - spot.x) * drift;
       spot.y += (aim.y - spot.y) * drift;
-      /* but not across his face: when he rises fast, or the view is framed anew, it is where it belongs at once */
-      const clear = Math.hypot(Math.max(0, Math.abs(spot.x - hx) - aim.a), Math.max(0, Math.abs(spot.y - hy) - aim.b));
-      if (clear < sight.radius) {
-        spot.x = aim.x;
-        spot.y = aim.y;
-      }
     } else spot = {x: aim.x, y: aim.y, choice: aim.choice, width: aim.width};
     const {a, b, width} = aim,
       {x, y} = spot,
@@ -302,9 +296,7 @@ export function run(parts: Parts, {store, stops, still, watchHero, watchDeeds}: 
   });
 
   return () => {
-    dismiss();
     clearTimeout(leaving);
-    layer.removeAttribute('data-off');
     life.abort();
     unwatch();
     unsubscribe();

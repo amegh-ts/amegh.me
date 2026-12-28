@@ -1,24 +1,7 @@
-import * as THREE from 'three/webgpu';
-import {
-  attribute,
-  color,
-  cos,
-  cross,
-  dot,
-  exp,
-  float,
-  fract,
-  mix,
-  positionGeometry,
-  sin,
-  smoothstep,
-  step,
-  uniform,
-  vec3,
-} from 'three/tsl';
+import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
 import {fracture} from '@/engine/lib/fracture';
-import {toon} from '@/engine/lib/materials';
+import {DIM, toon} from '@/engine/lib/materials';
 import {clamp, smoothstep as ss, V} from '@/engine/lib/math';
 import {FINE} from '@/engine/lib/merge';
 import {makeRandom} from '@/engine/lib/random';
@@ -57,6 +40,31 @@ const star = (outer: string, inner: string, seed: number) =>
     draw(82, inner, 0);
     draw(48, '#fffbe8', 0);
   });
+
+/* every shard flies on its own from one clock: out with drag, down with its weight, tumbling, and gone */
+const SHARD_VERTEX = `attribute vec3 aCentre,aWay,aAxis;attribute float aPhase,aEdge,aTone;
+uniform float uT;varying vec3 vN;varying float vEdge,vTone,vHot;
+vec3 turn(vec3 v,vec3 k,float a){return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));}
+void main(){
+  float life=${LIFE.toFixed(2)}*(.75+.25*fract(aPhase*7.31));
+  float grow=smoothstep(0.,.08,uT)*(1.-smoothstep(life*.55,life,uT));
+  float spin=aPhase*6.2832+uT*(5.+9.*fract(aPhase*3.17));
+  float out_=(1.-exp(-3.8*uT))*(.85+.85*fract(aPhase*5.53));
+  vec3 p=turn(position,aAxis,spin)*grow+aCentre+aWay*out_;
+  p.y-=1.3*uT*uT;
+  vN=normalize(normalMatrix*turn(normal,aAxis,spin));
+  vEdge=aEdge;vTone=aTone;
+  vHot=step(.65,aPhase)*step(.5,normal.z)*(1.-step(.2,uT));
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+}`,
+  SHARD_FRAGMENT = `uniform vec3 uA,uB,uInk,uDim;varying vec3 vN;varying float vEdge,vTone,vHot;
+void main(){
+  float lit=dot(normalize(vN),vec3(.4,.75,.53));
+  vec3 c=mix(uA,uB,vTone)*(lit>.45?1.12:lit>-.1?.86:.62);
+  c=mix(c,vec3(1.,.93,.66),vHot);
+  c=mix(uInk,c,step(.24,vEdge));
+  gl_FragColor=vec4(c*uDim,1.);
+}`;
 
 /** slabs cut from a disc, all in one shape: each point knows its own shard's start, way, spin and chance */
 function shardShape(count: number, seed: number) {
@@ -119,43 +127,24 @@ function shardShape(count: number, seed: number) {
   return shape;
 }
 
-/* every shard flies on its own from one clock: out with drag, down with its weight, tumbling, and gone */
-function shardPaint(uT: THREE.UniformNode<'float', number>, a: number, b: number) {
-  const at = (name: string) => attribute<'vec3'>(name, 'vec3'),
-    phase = attribute<'float'>('aPhase', 'float'),
-    edge = attribute<'float'>('aEdge', 'float'),
-    tone = attribute<'float'>('aTone', 'float'),
-    axis = at('aAxis');
-  const life = fract(phase.mul(7.31)).mul(0.25).add(0.75).mul(LIFE),
-    grow = smoothstep(0, 0.08, uT).mul(smoothstep(life.mul(0.55), life, uT).oneMinus()),
-    spin = phase.mul(6.2832).add(uT.mul(fract(phase.mul(3.17)).mul(9).add(5))),
-    out = float(1)
-      .sub(exp(uT.mul(-3.8)))
-      .mul(fract(phase.mul(5.53)).mul(0.85).add(0.85));
-  const turn = (v: THREE.Node<'vec3'>) =>
-    v
-      .mul(cos(spin))
-      .add(cross(axis, v).mul(sin(spin)))
-      .add(axis.mul(dot(axis, v)).mul(float(1).sub(cos(spin))));
-  const m = new THREE.MeshStandardNodeMaterial({roughness: 0.7});
-  m.positionNode = turn(positionGeometry)
-    .mul(grow)
-    .add(at('aCentre'))
-    .add(at('aWay').mul(out))
-    .sub(vec3(0, uT.mul(uT).mul(1.3), 0));
-  const paint = mix(color(a), color(b), tone);
-  m.colorNode = mix(color(INK), paint, step(0.24, edge));
-  m.emissiveNode = vec3(1, 0.8, 0.4)
-    .mul(step(0.65, phase).mul(step(0.2, uT).oneMinus()))
-    .mul(1.5);
-  return m;
-}
-
 /** pieces thrown out of a blast, one draw call. On the layer of fine things, so a struggling machine drops them */
 function makeShards(parent: THREE.Object3D, size: number, [a, b]: [number, number], seed: number) {
   const phone = !!globalThis.matchMedia?.('(max-width:820px),(pointer:coarse)').matches,
-    time = uniform(0),
-    shards = new THREE.Mesh(shardShape(phone ? PHONE_SHARDS : SHARDS, seed), shardPaint(time, a, b));
+    time = {value: 0},
+    shards = new THREE.Mesh(
+      shardShape(phone ? PHONE_SHARDS : SHARDS, seed),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uT: time,
+          uA: {value: new THREE.Color(a)},
+          uB: {value: new THREE.Color(b)},
+          uInk: {value: new THREE.Color(INK)},
+          uDim: DIM,
+        },
+        vertexShader: SHARD_VERTEX,
+        fragmentShader: SHARD_FRAGMENT,
+      }),
+    );
   shards.scale.setScalar(size);
   shards.layers.set(FINE);
   /* rain must not splash on them */

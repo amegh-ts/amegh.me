@@ -1,236 +1,76 @@
-/* the walls and streets of the whole route. The same boxes and the same seeded choices as before; the look is worked
-   out per pixel: brick, stone or glass, windows with rooms behind them, lit after dark. Near the camera built pieces
-   stand in front of the boxes (see `detail.ts`) */
-import * as THREE from 'three/webgpu';
-import {
-  abs,
-  attribute,
-  cameraViewMatrix,
-  float,
-  floor,
-  fract,
-  fwidth,
-  max,
-  mix,
-  mod,
-  normalWorld,
-  normalWorldGeometry,
-  normalize,
-  positionWorld,
-  smoothstep,
-  step,
-  texture,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl';
-import type {StopPlace} from '@/engine/core/types';
+import * as THREE from 'three';
 import {BLOCK, Z0} from '@/engine/city/layout';
-import {wetten} from '@/realistic/rain';
-import {live, NOISE} from '@/engine/core/shared';
-import {makeDetail} from './detail';
-import {air, FLOOR, h, masonry, pane, rgb, windowOf, type F, type V3} from './walls';
+import {footing, GROUNDING} from '@/engine/effects/contact';
+import building from '@/engine/shaders/building.frag.glsl?raw';
+import {FOG, NOISE} from '@/engine/shaders';
+import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
+import {U} from '@/engine/sky/uniforms';
 
-export function wallMat(places: StopPlace[]) {
-  const s = air();
-  const m = new THREE.MeshStandardNodeMaterial();
-  /* the box is one unit; its place and size come from each copy's matrix, its seed and style from aInfo */
-  const info = attribute<'vec3'>('aInfo', 'vec3'),
-    seed = info.x,
-    type = info.y,
-    ground = info.z;
-  const n = normalWorldGeometry,
-    at = positionWorld,
-    roof = step(0.5, n.y),
-    sx = step(0.5, abs(n.x)),
-    along = mix(at.x, at.z, sx),
-    right = vec3(sx.oneMinus(), 0, sx);
-
-  const curtain = step(1.5, type).mul(step(type, 2.5)),
-    bay = mix(float(2.6), float(1.7), curtain).add(floor(seed.mul(7)).mul(0.1)),
-    cell = vec2(along.div(bay), at.y.add(2).div(FLOOR)),
-    id = floor(cell),
-    f = fract(cell),
-    w = fwidth(cell).max(vec2(0.001)),
-    box = (x0: F, x1: F, y0: F, y1: F) =>
-      smoothstep(x0.sub(w.x), x0.add(w.x), f.x)
-        .mul(smoothstep(x1.sub(w.x), x1.add(w.x), f.x).oneMinus())
-        .mul(smoothstep(y0.sub(w.y), y0.add(w.y), f.y))
-        .mul(smoothstep(y1.sub(w.y), y1.add(w.y), f.y).oneMinus()),
-    pane0 = windowOf(seed, type).at,
-    x0 = pane0.x,
-    x1 = pane0.y,
-    y0 = pane0.z,
-    y1 = pane0.w,
-    /* some buildings draw a line at every floor */
-    floors = step(0.55, h(vec2(floor(seed.mul(131)), 2))).mul(step(f.y, 0.05)),
-    glass = box(x0, x1, y0, y1).mul(roof.oneMinus()),
-    frame = box(x0.sub(0.04), x1.add(0.04), y0.sub(0.05), y1.add(0.04)).mul(roof.oneMinus()).sub(glass).max(0),
-    far = smoothstep(0.3, 0.8, max(w.x, w.y));
-
-  const uvw = vec2(along, at.y),
-    stone = masonry(uvw, seed, type),
-    room = pane(id, f.sub(vec2(x0, y0)).div(vec2(x1.sub(x0), y1.sub(y0))), seed, type, right, n, float(0));
-  const low = ground
-    .mul(smoothstep(-2, 10, at.y).oneMinus())
-    .mul(0.13)
-    .oneMinus();
-  let wall: V3 = stone.colour.mul(low);
-  wall = mix(wall, stone.trim, max(max(frame, step(f.y, 0.035).mul(curtain)), floors));
-  wall = mix(wall, rgb(0x3f5232), s.moss.mul(smoothstep(0.6, 0.85, texture(NOISE, uvw.mul(0.05)).r)).mul(0.5));
-
-  /* a flat roof: gravel and felt in sheets, with small stains only: broad ones read as holes from above */
-  const flat = at.xz,
-    gravel = texture(NOISE, flat.mul(0.9)),
-    stain = texture(NOISE, flat.mul(0.31)),
-    sheet = fract(flat.div(vec2(3.4, 2.2))),
-    seam = max(step(sheet.x, 0.012), step(sheet.y, 0.018)),
-    top = rgb(0x55524e)
-      .mul(
-        h(floor(flat.div(vec2(3.4, 2.2))))
-          .mul(0.12)
-          .add(0.94),
-      )
-      .mul(gravel.g.sub(0.5).mul(0.55).add(1))
-      .mul(stain.a.sub(0.5).mul(0.22).add(1))
-      .mul(smoothstep(0.66, 0.8, stain.r).mul(-0.14).add(1))
-      .mul(seam.mul(-0.3).add(1));
-
-  /* from far off the windows of a building melt into one tone */
-  const share = glass.mul(far.oneMinus()).add(mix(float(0.3), float(0.75), curtain).mul(far).mul(roof.oneMinus()));
-  m.colorNode = mix(mix(wall, room.colour, share), top, roof).mul(float(1).sub(s.wet.mul(0.3).mul(share.oneMinus())));
-  m.roughnessNode = mix(
-    mix(
-      mix(stone.rough, float(0.45), s.wet),
-      mix(float(0.9), float(0.3), s.wet.mul(smoothstep(0.4, 0.7, stain.a))),
-      roof,
-    ),
-    room.rough.add(far.mul(0.25)),
-    share,
-  );
-  m.metalnessNode = share.mul(room.metal);
-  const bump = vec2(
-      smoothstep(x0, x0.add(0.06), f.x)
-        .oneMinus()
-        .sub(smoothstep(x1.sub(0.06), x1, f.x)),
-      smoothstep(y1.sub(0.06), y1, f.y).sub(smoothstep(y0, y0.add(0.06), f.y).oneMinus()),
-    ).mul(frame.add(glass.mul(0.6))),
-    side = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(0, 0, roof.mul(0.001)))),
-    rough = vec2(gravel.r, gravel.a).sub(0.5).mul(0.3).mul(roof);
-  m.normalNode = normalize(
-    cameraViewMatrix.mul(
-      vec4(
-        normalize(
-          n
-            .add(side.mul(bump.x.mul(0.5).mul(far.oneMinus())))
-            .add(vec3(rough.x, bump.y.mul(0.5).mul(far.oneMinus()), rough.y)),
-        ),
-        0,
-      ),
-    ).xyz,
-  );
-  /* one warm average far off, so towers do not sparkle */
-  m.emissiveNode = mix(
-    room.emissive.mul(glass),
-    rgb(0xffb870)
-      .mul(h(id.add(seed)).mul(0.05))
-      .mul(s.night),
-    far,
-  )
-    .mul(roof.oneMinus())
-    .add(wall.mul(s.pool(n)).mul(roof.oneMinus()).mul(0.9));
-  const wetted = wetten(m, {porosity: 0.55});
-  live.ready.add(() => makeDetail(wetted, places));
-  return wetted as THREE.MeshStandardNodeMaterial;
+/* walls and streets */
+export function wallMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: `attribute vec3 aInfo;varying vec2 vUv,vSz;varying float vD,vTop,vShade,vY;varying vec3 vI,vP;varying float vN,vNz;
+  void main(){vec3 sc=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);vec3 q=position*sc;
+    vTop=step(.5,normal.y);bool sx=abs(normal.x)>.5;
+    vUv=vTop>.5?q.xz+sc.xz*.5:vec2(sx?q.z+sc.z*.5:q.x+sc.x*.5,q.y);vSz=vTop>.5?sc.xz:vec2(sx?sc.z:sc.x,sc.y);
+    vI=aInfo;vShade=vTop>.5?1.:sx?(normal.x>0.?1.08:.66):.86;
+    vec4 w=instanceMatrix*vec4(position,1.);vY=w.y;vP=w.xyz;vN=normal.x;vNz=normal.z;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: FOG + NOISE + GROUNDING + lampGlsl(lampSlots()) + building,
+  });
 }
 
-export function groundMat(_mobile: boolean) {
-  const s = air();
-  const m = new THREE.MeshStandardNodeMaterial();
-  const at = positionWorld,
-    x = at.x,
-    z = at.z,
-    ax = abs(x),
-    w = fwidth(at.xz).max(vec2(0.001)),
-    band = (v: F, half: number, soft: F) => smoothstep(float(half).sub(soft), float(half).add(soft), abs(v)).oneMinus(),
-    cz = mod(float(Z0).sub(z), BLOCK).sub(76),
-    avenue = band(x, 7.4, w.x),
-    cross = band(cz, 4.6, w.y).mul(step(7.4, ax)),
-    asphalt = max(avenue, cross),
-    kerb = band(ax.sub(7.55), 0.18, w.x).mul(cross.oneMinus()),
-    gutter = band(ax.sub(7.15), 0.22, w.x).mul(cross.oneMinus()),
-    line = max(band(ax.sub(0.14), 0.06, w.x), band(ax.sub(3.6), 0.06, w.x).mul(step(0.55, fract(z.div(7))))).mul(
-      avenue,
-    ),
-    zebra = band(abs(cz).sub(6.4), 1.1, w.y)
-      .mul(step(0.5, fract(x.div(1.2))))
-      .mul(avenue);
-  const fine = texture(NOISE, at.xz.mul(0.53)),
-    mid = texture(NOISE, at.xz.mul(0.071)),
-    broad = texture(NOISE, at.xz.mul(0.013)),
-    slab = fract(at.xz.div(1.6)),
-    seam = max(step(slab.x, 0.025), step(slab.y, 0.025)).mul(smoothstep(0.03, 0.09, max(w.x, w.y)).oneMinus()),
-    paving = rgb(0x89857e)
-      .mul(
-        h(floor(at.xz.div(1.6)))
-          .mul(0.22)
-          .add(0.89),
-      )
-      .mul(mid.a.sub(0.5).mul(0.45).add(1))
-      .mul(fine.g.sub(0.5).mul(0.35).add(1))
-      .mul(float(1).sub(seam.mul(0.45))),
-    /* where wheels run it is polished and darker; patches and cracks elsewhere */
-    wheel = band(abs(ax.sub(1.9)).sub(0.75), 0.35, float(0.3)).add(band(abs(ax.sub(5.4)).sub(0.75), 0.35, float(0.3))),
-    patch = step(0.66, texture(NOISE, floor(at.xz.div(vec2(2.4, 5))).mul(0.137)).r),
-    crack = smoothstep(0.012, 0.03, abs(texture(NOISE, at.xz.mul(0.09)).b.sub(0.5)))
-      .oneMinus()
-      .mul(step(0.5, broad.a)),
-    tar = rgb(0x434345)
-      .mul(mid.r.sub(0.5).mul(0.45).add(1))
-      .mul(fine.g.sub(0.5).mul(0.7).add(1))
-      .mul(wheel.mul(-0.2).add(1))
-      .mul(patch.mul(-0.22).add(1))
-      .mul(crack.mul(-0.45).add(1)),
-    /* drain gratings in the gutter and a manhole now and then */
-    grate = band(mod(z, 19).sub(9.5), 0.45, w.y)
-      .mul(gutter)
-      .mul(step(0.5, fract(z.mul(7)))),
-    hole = vec2(x.sub(1.9), mod(z, 31).sub(15.5)),
-    cover = smoothstep(0.42, 0.46, hole.length()).oneMinus().mul(avenue),
-    /* paint is rubbed thin where wheels cross it, and flakes */
-    paintWear = smoothstep(0.3, 0.62, fine.r.add(mid.g.sub(0.5)))
-      .mul(wheel.mul(-0.35).add(1))
-      .mul(fine.g.mul(0.5).add(0.7));
-  let c: V3 = mix(paving, tar, asphalt);
-  /* kerb stones a metre long, with their joints */
-  c = mix(
-    c,
-    rgb(0x9d9a93)
-      .mul(mid.a.mul(0.4).add(0.8))
-      .mul(step(0.05, fract(z)).mul(0.3).add(0.7))
-      .mul(
-        h(vec2(floor(z), x.sign()))
-          .mul(0.2)
-          .add(0.9),
-      ),
-    kerb,
-  );
-  c = mix(c, c.mul(0.6), gutter.mul(0.7));
-  c = mix(c, rgb(0xbfbaa9), max(line, zebra).mul(paintWear).mul(0.9));
-  c = mix(
-    c,
-    rgb(0x444345).mul(
-      step(0.5, fract(hole.x.mul(6)))
-        .mul(0.3)
-        .add(0.8),
-    ),
-    cover,
-  );
-  c = c.mul(grate.mul(-0.75).add(1));
-  m.colorNode = c;
-  m.roughnessNode = mix(float(0.85), float(0.93).sub(wheel.mul(0.18)), asphalt).sub(cover.mul(0.4));
-  m.metalnessNode = cover.mul(0.6);
-  const broken = fine.a.mul(0.8).add(0.3);
-  m.emissiveNode = c.mul(s.pool(normalWorld)).mul(1.9).add(s.streaks().mul(s.wet).mul(broken).mul(0.9));
-  return wetten(m, {porosity: 0.75, pools: true}) as unknown as THREE.MeshStandardMaterial;
+export function groundMat(mobile: boolean) {
+  return new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: `varying vec3 vW;varying float vD,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal.y;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: `uniform float uNight,uRain,uWet,uTime,uDust,uMoss,uMist,uDarkness,uCover,uVeil;uniform vec3 uStreet,uHor;varying vec3 vW;varying float vN;${FOG}${NOISE}${GROUNDING}${footing(mobile)}
+  ${lampGlsl(lampSlots(mobile))}
+  float road(float a,float half_){return 1.-smoothstep(half_-.05,half_+.05,abs(a));}
+  void main(){vec3 c=vec3(.60,.58,.62);float x=vW.x,z=vW.z;
+    c*=1.-.10*step(.94,max(fract(x*.5),fract(z*.5)));
+    float cz=mod(${Z0.toFixed(1)}-z,${BLOCK.toFixed(1)})-76.;
+    float ax=abs(x),xr=abs(ax-53.)<abs(ax)?(abs(ax-99.)<abs(ax-53.)?ax-99.:ax-53.):x;float hw=ax<30.?9.5:4.6;
+    float av=road(xr,hw),cr=road(cz,3.6);vec3 tar=vec3(.27,.27,.35)*(1.+.08*(h(floor(vW.xz*.7))-.5));
+    float curb=max(road(xr,hw+.35),road(cz,3.95));c=mix(c,vec3(.80,.78,.78),curb);c=mix(c,tar,max(av,cr));
+    if(av>.5&&abs(cz)>7.){
+      if(ax<30.){float dash=step(.5,fract(z*.14));c=mix(c,vec3(.95,.93,.88),dash*(road(ax-4.9,.1)));c=mix(c,vec3(.98,.76,.18),road(ax-.25,.09));}
+      else c=mix(c,vec3(.98,.76,.18),road(xr,.1)*step(.5,fract(z*.14)));}
+    if(cr>.5&&abs(xr)>hw+3.)c=mix(c,vec3(.98,.76,.18),road(cz,.1)*step(.5,fract(x*.14)));
+    if(av>.5&&abs(abs(cz)-5.4)<1.2)c=mix(c,vec3(.95,.94,.90),step(.45,fract(xr*.62)));
+    if(cr>.5&&abs(abs(xr)-hw-1.6)<1.1)c=mix(c,vec3(.95,.94,.90),step(.45,fract(cz*.62)));
+    if(vN<.5)c=vec3(.42,.40,.46);
+    c*=mix(vec3(.74,.74,.88),vec3(1.),smoothstep(12.,45.,ax));
+    /* dust drifts in from the kerbs in summer; in the monsoon green comes up at the edges */
+    float edge_=smoothstep(hw-4.,hw+.5,abs(xr))*(.55+.45*n2(vW.xz*.7));
+    c=mix(c,vec3(.82,.66,.45),uDust*(1.-min(1.,uWet))*(.2+.5*edge_));c=mix(c,vec3(.16,.27,.11),uMoss*.55*edge_*step(.42,n2(vW.xz*1.9))*step(abs(abs(xr)-hw),3.));
+    c*=uStreet;
+    /* painted shade at the foot of the buildings, in three flat steps */
+    if(vN>.5){float d=footing(vW.xz),e=fwidth(d)*.7+.001,shade_=.44*tone(d,.7,e)+.3*tone(d,1.6,e)+.26*tone(d,3.,e);
+      c*=mix(vec3(1.),vec3(.56,.55,.76),shade_*grounding(uNight,uDarkness,uMist,uCover,uVeil));}
+    /* after real rain: the street darkens, and puddles and the far end of the road give the sky back */
+    if(uWet>0.&&vN>.5){float wet=uWet*(1.-smoothstep(28.,42.,ax)*.6),pool=smoothstep(.5,.62,n2(vW.xz*vec2(.23,.085))),graze=smoothstep(10.,150.,vD);
+      c*=mix(vec3(1.),vec3(.68,.72,.82),wet);c=mix(c,uHor,wet*clamp(pool*.34+graze*.3,0.,.5));
+      c+=uHor*wet*.14*smoothstep(.45,.1,abs(fract(x*.9)-.5))*step(.72,h(vec2(floor(x*.9),floor(z/7.))));}
+    if(uNight>.4){float n=smoothstep(.4,1.,uNight),side=x<0.?-1.:1.,lz=(84.-z)/13.7,dz=(fract(lz+.5)-.5)*13.7,dx=ax-8.2;
+      /* pools under the street lamps, and shop lights drawn long on the wet road */
+      c+=n*vec3(1.,.62,.30)*.42*smoothstep(1.,.0,length(vec2(dx/5.,dz/5.5)));
+      float sx=floor(x*1.3),st=h(vec2(sx,floor(z/9.+h(vec2(sx,1.))*4.))),wob=.6+.4*sin(z*2.3+uTime*3.+sx);
+      c+=n*max(uRain,uWet)*step(ax,10.)*step(.66,st)*wob*mix(vec3(.75,.10,.12),vec3(.75,.45,.16),step(.86,st))*.42*smoothstep(.5,.15,abs(fract(x*1.3)-.5))*mix(1.,.4+.95*step(.45,n2(vec2(x*2.,z*.8))),min(1.,max(uRain,uWet)));}
+    /* the nearest lamps: a warm disc in two flat steps, and on a wet road a broken streak drawn toward the eye */
+    if(uDarkness>0.&&vN>.5){float se=length(fwidth(vW.xz))*.7+.02,wetn=min(1.,max(uRain,uWet)),disc=0.,glint=0.,blur=clamp(se*1.5-.3,0.,1.);
+      for(int i=0;i<LAMPS;i++){vec4 L=uLamp[i];if(L.w<=0.)continue;
+        vec2 rel=vW.xz-L.xz;float d=length(rel);disc=max(disc,L.w*(.55*tone(d,3.2,se)+.45*tone(d,6.5,se)));
+        if(wetn>0.){vec2 eye=cameraPosition.xz-L.xz;float far_=max(length(eye),.001);vec2 u=eye/far_;
+          float along=dot(rel,u),across=dot(rel,vec2(-u.y,u.x)),up=max(L.y-.5,1.);
+          /* where the lamp would be mirrored, and how long the street smears it */
+          float mid=far_*up/(up+max(cameraPosition.y-.5,1.)),len=3.+far_*.16;
+          float run=1.-smoothstep(.55*len,len,abs(along-mid));
+          across+=(n2(vec2(along*1.4,L.z))-.5)*.9;
+          float dash=mix(step(.42,n2(vec2(across*.9+L.z,along*1.7))),.55,blur);
+          glint=max(glint,L.w*run*dash*(.55*tone(abs(across),.3,se)+.45*tone(abs(across),.9,se)));}}
+      c+=uLampColor*disc*.34*(1.-.35*wetn);
+      c+=mix(uLampColor,vec3(1.),.3*step(.75,glint))*glint*wetn*.9;}
+    gl_FragColor=vec4(mix(fogged(c),mix(uFog,vec3(1.,.96,.92),.45),uMist*smoothstep(12.+60.*max(uMist-.42,0.),90.+160.*max(uMist-.42,0.),vD)*(1.-uNight*.6)),1.);}`,
+  });
 }

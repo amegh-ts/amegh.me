@@ -206,10 +206,10 @@ type Limb = (typeof LIMBS)[number];
 const ACROSS = [-0.25, 0.2] as const;
 function crawled(body: number, limbs: Record<Limb, number>, lifted: Limb[] = [], sway = 0) {
   const p = pose({hips: [0, 0, 0]}, POSES.cling);
-  p.hips = [POSES.cling.hips[0] + ACROSS[0] * body, POSES.cling.hips[1] + ACROSS[1] * body, POSES.cling.hips[2]];
-  p.hr = [-6, -4 + sway * 0.6, sway];
-  p.ch = [-2, -3, 2 - sway * 0.8];
-  p.hd = [4, -26 * Math.min(1, body * 2), 2];
+  p.hips = [POSES.cling.hips[0] + ACROSS[0] * body, POSES.cling.hips[1] + ACROSS[1] * body, 0.07];
+  p.hr = [12, -6 + sway * 0.6, sway];
+  p.ch = [2, -4, 3 - sway * 0.8];
+  p.hd = [-10, -26 * Math.min(1, body * 2), 2];
   for (const k of LIMBS) {
     const [x, y, z] = POSES.cling[k];
     p[k] = [x + ACROSS[0] * limbs[k], y + ACROSS[1] * limbs[k], z + (lifted.includes(k) ? 0.15 : 0)];
@@ -237,8 +237,8 @@ const crawlKeys = () => {
   stride(['lh', 'rf'], 1, 1, -7);
   /* a good look at what is stuck there */
   const look = crawled(1, at);
-  look.hd = [6, -44, -8];
-  look.hips[2] += 0.06;
+  look.hd = [-4, -44, -8];
+  look.hips[2] = 0.13;
   keys.push([t + 0.5, look], [t + PAUSED - 0.3, look]);
   t += PAUSED;
   stride(['lh', 'rf'], 0.5, 0.75, 7);
@@ -252,7 +252,7 @@ const steps = crawlKeys();
 const crawl: Act = {stance: 'cling', length: steps[steps.length - 1][0], keys: steps};
 
 const hello = pose(
-  {lh: [0.52, 1.72, 0.26], le: [1, -0.6, 0], webL: 0, hips: [-0.04, 0.97, 0.19], hd: [4, 6, -6], ch: [-2, 4, -4]},
+  {lh: [0.52, 1.72, 0.26], le: [1, -0.6, 0], webL: 0, hips: [-0.04, 0.97, 0.12], hd: [-6, 6, -6], ch: [2, 4, -4]},
   POSES.cling,
 );
 const wave: Act = {
@@ -282,7 +282,6 @@ const leanOut = pose(
     lf: [0.12, 0.56, 0.56],
     lk: [0.6, 0.5, 1],
     lfp: [40, 10],
-    soleL: 0,
   },
   POSES.cling,
 );
@@ -291,7 +290,7 @@ const swingOut: Act = {
   length: 5,
   keys: [
     [0, POSES.cling],
-    [0.35, pose({hips: [0.04, 0.93, 0.13], hr: [-4, 4, 0]}, POSES.cling)],
+    [0.35, pose({hips: [0.04, 0.93, 0.03], hr: [12, 4, 0]}, POSES.cling)],
     [1.1, leanOut],
     [3.8, leanOut],
     [4.6, POSES.cling],

@@ -11,10 +11,6 @@
 #balloons[data-off] {
   visibility: visible;
 }
-/* no more frames come once the graphics context is lost, so nothing would take a balloon away */
-html:not(.gl) #balloons {
-  display: none;
-}
 #balloons .pop {
   position: absolute;
   left: 0;

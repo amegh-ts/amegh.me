@@ -1,12 +1,9 @@
-/* the original Goblin, in pebbled hide, creased cloth and worn leather: same parts, poses and timing. The Green Goblin: scaly green skin, purple tunic, gloves and boots, a long cap that flaps behind him, a mad grin */
-import {fine} from './fine';
+/* the Green Goblin: scaly green skin, purple tunic, gloves and boots, a long cap that flaps behind him, a mad grin */
 import * as THREE from 'three';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {makeBrawler, patch} from '@/engine/lib/brawler';
 import {canvasTex} from '@/engine/lib/canvas';
-import {flat} from '@/engine/lib/materials';
-import {im, mesh} from '@/engine/lib/shapes';
-import {cloth, leather as hide, skin as flesh, soft, steel, stuff} from './stuff';
+import {flat, toon} from '@/engine/lib/materials';
+import {im, loft, mesh} from '@/engine/lib/shapes';
 
 const GREEN = 0x6cc04a,
   PURPLE = 0x9a55e0,
@@ -16,8 +13,8 @@ const scales = () => {
   const t = canvasTex(64, 64, (g, w) => {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, w, w);
-    g.strokeStyle = '#b8c6a4';
-    g.lineWidth = 4;
+    g.strokeStyle = '#a9c795';
+    g.lineWidth = 5;
     for (const [x, y] of [
       [0, 0],
       [64, 0],
@@ -39,22 +36,11 @@ const scales = () => {
 /** a pumpkin with a face that glows */
 export function makePumpkin(parent: THREE.Object3D, size: number) {
   const g = new THREE.Group(),
-    /* waxy rind, mottled, ribbed from stalk to foot */
-    skin = stuff(0xff8a1e, {
-      real: 0xc2601a,
-      mottle: 0.45,
-      grain: [4, 1.2, 4],
-      bump: 0.55,
-      vary: 0.45,
-      patchy: 0.3,
-      roughness: 0.4,
-      flesh: 0.12,
-      sheen: 0.8,
-    }),
-    light = flat(0xffd45a);
+    skin = toon(0xff8a1e, {rim: 0.4, rimColor: 0xffe0a0}),
+    light = flat(0xffe860);
   parent.add(g);
   g.scale.setScalar(size);
-  const body = soft(
+  const body = loft(
     [
       [-0.8, 0.45, 0.45],
       [-0.5, 0.88, 0.88],
@@ -65,15 +51,7 @@ export function makePumpkin(parent: THREE.Object3D, size: number) {
     {ripple: 0.07, ripples: 9, n: 36},
   );
   im(body, skin, 0, 0, 0, g, 1);
-  im(
-    new THREE.CylinderGeometry(0.1, 0.17, 0.4, fine(18)),
-    stuff(0x4f7a2c, {real: 0x525a30, grain: [18, 2, 18], bump: 1, vary: 0.6, roughness: 0.85}),
-    0.04,
-    0.95,
-    0,
-    g,
-    0.8,
-  ).rotation.z = -0.25;
+  im(new THREE.CylinderGeometry(0.1, 0.17, 0.4, 7), toon(0x4f7a2c), 0.04, 0.95, 0, g, 0.8).rotation.z = -0.25;
   for (const s of [-1, 1])
     patch(
       body,
@@ -112,32 +90,14 @@ export function makePumpkin(parent: THREE.Object3D, size: number) {
 }
 
 export function makeRider(parent: THREE.Object3D) {
-  const hideSkin = {
-      real: 0x637d45,
-      flush: 0,
-      mottle: 0.6,
-      patchy: 0.55,
-      bump: 0.75,
-      vary: 0.34,
-      grain: [17, 17, 17] as [number, number, number],
-      roughness: 0.46,
-    },
-    skin = flesh(GREEN, {...hideSkin, map: scales()}),
-    face = flesh(GREEN, hideSkin),
-    dark = flesh(0x3f8030, {...hideSkin, real: 0x354a26}),
-    purple = cloth(PURPLE, {
-      real: 0x50396a,
-      mottle: 0.3,
-      folds: [4, 30, 4],
-      foldDepth: 0.5,
-      sheen: 2,
-      side: THREE.DoubleSide,
-    }),
-    leather = hide(0x8a5526, {real: 0x5f3f24}),
+  const skin = toon(GREEN, {rim: 0.5, rimColor: 0xe6ffb0, map: scales()}),
+    face = toon(GREEN, {rim: 0.5, rimColor: 0xe6ffb0}),
+    dark = toon(0x3f8030),
+    purple = toon(PURPLE, {rim: 0.5, rimColor: 0xf0c8ff, side: THREE.DoubleSide}),
+    leather = toon(0x8a5526),
     ink = flat(0x1a0d20, {side: THREE.DoubleSide}),
-    white = stuff(0xd8ceb0, {roughness: 0.18, vary: 0.25, emissive: 0x2a271c, side: THREE.DoubleSide}),
-    /* wet and alight */
-    yellow = stuff(0xc9a81e, {roughness: 0.04, bump: 0, emissive: 0x8a7410, side: THREE.DoubleSide});
+    white = flat(0xfff6da, {side: THREE.DoubleSide}),
+    yellow = flat(0xffe23a, {side: THREE.DoubleSide});
   const body = makeBrawler(parent, {
       chest: purple,
       hips: purple,
@@ -151,7 +111,7 @@ export function makeRider(parent: THREE.Object3D) {
 
   /* ragged tunic hem, belt with a buckle, satchel on a strap */
   im(
-    soft(
+    loft(
       [
         [-0.27, 0.27, 0.23],
         [-0.12, 0.225, 0.185],
@@ -167,7 +127,7 @@ export function makeRider(parent: THREE.Object3D) {
     1,
   );
   im(
-    soft([
+    loft([
       [0.0, 0.2, 0.158],
       [0.07, 0.19, 0.15],
     ]),
@@ -178,15 +138,7 @@ export function makeRider(parent: THREE.Object3D) {
     root,
     0.7,
   );
-  im(
-    new RoundedBoxGeometry(0.09, 0.08, 0.03, 3, 0.01),
-    steel(0xffc84a, {real: 0xb08c3c, roughness: 0.3}),
-    0,
-    0.035,
-    0.155,
-    root,
-    0.6,
-  );
+  im(new THREE.BoxGeometry(0.09, 0.08, 0.03), toon(0xffc84a), 0, 0.035, 0.155, root, 0.6);
   leather.side = THREE.DoubleSide;
   patch(
     torso,
@@ -207,12 +159,12 @@ export function makeRider(parent: THREE.Object3D) {
   const bag = new THREE.Group();
   bag.position.set(-0.27, -0.06, 0.04);
   root.add(bag);
-  im(new RoundedBoxGeometry(0.13, 0.19, 0.24, 4, 0.04), leather, 0, 0, 0, bag, 0.8);
+  im(new THREE.BoxGeometry(0.13, 0.19, 0.24), leather, 0, 0, 0, bag, 0.8);
   makePumpkin(bag, 0.075).position.set(0, 0.13, 0.05);
 
   /* head: pointed chin, sharp cheeks, heavy brows */
   head.scale.setScalar(1.22);
-  const skull = soft(
+  const skull = loft(
     [
       [-0.05, 0.022, 0.024, 0, 0.115],
       [0.0, 0.058, 0.06, 0, 0.085],
@@ -242,10 +194,6 @@ export function makeRider(parent: THREE.Object3D) {
       0.004,
     );
     patch(skull, eye, yellow, head, 0.008);
-    /* the light caught in each eye */
-    const glint = mesh(new THREE.CircleGeometry(0.0045, fine(8)), flat(0xfffdf0), 0, 0, 0, head);
-    glint.position.copy(skull.userData.at(s * 0.52, 0.208, 0.016));
-    glint.rotation.y = s * 0.52;
     patch(
       skull,
       [
@@ -258,13 +206,13 @@ export function makeRider(parent: THREE.Object3D) {
       head,
       0.012,
     );
-    const brow = im(new THREE.CapsuleGeometry(0.017, 0.1, fine(6), fine(14)), dark, s * 0.065, 0.232, 0.122, head, 0.5);
+    const brow = im(new THREE.CapsuleGeometry(0.017, 0.1, 3, 8), dark, s * 0.065, 0.232, 0.122, head, 0.5);
     brow.rotation.set(0, s * 0.5, Math.PI / 2 + s * 0.5);
-    const cheek = im(new THREE.SphereGeometry(0.036, fine(20), fine(16)), face, s * 0.083, 0.095, 0.09, head, 0.4);
+    const cheek = im(new THREE.SphereGeometry(0.036, 10, 8), face, s * 0.083, 0.095, 0.09, head, 0.4);
     cheek.scale.set(1, 0.75, 0.8);
     /* long pointed ears */
     const ear = im(
-      soft([
+      loft([
         [-0.05, 0.02, 0.012],
         [0.02, 0.045, 0.02],
         [0.1, 0.03, 0.014, s * 0.01],
@@ -279,7 +227,7 @@ export function makeRider(parent: THREE.Object3D) {
     );
     ear.rotation.set(-0.45, 0, -s * 0.95);
   }
-  const nose = im(new THREE.ConeGeometry(0.027, 0.13, fine(24)), face, 0, 0.125, 0.172, head, 0.6);
+  const nose = im(new THREE.ConeGeometry(0.027, 0.13, 8), face, 0, 0.125, 0.172, head, 0.6);
   nose.rotation.x = 1.95;
   /* a grin from ear to ear, with teeth; the jaw drops when he laughs */
   const grin = new THREE.Group();
@@ -304,16 +252,16 @@ export function makeRider(parent: THREE.Object3D) {
   }
   patch(skull, lips, ink, grin, 0.004);
   patch(skull, row, white, grin, 0.009);
-  const shout = mesh(new THREE.CircleGeometry(0.036, fine(14)), ink, 0, 0.03, 0.158, head);
+  const shout = mesh(new THREE.CircleGeometry(0.036, 14), ink, 0, 0.03, 0.158, head);
   shout.rotation.x = 0.35;
 
   /* the cap: a band, a dome, and a tail in four links that drags behind */
   im(
-    soft([
+    loft([
       [0.225, 0.138, 0.146],
       [0.275, 0.138, 0.146],
     ]),
-    hide(SHADE, {real: 0x2f2048}),
+    toon(SHADE),
     0,
     0,
     0,
@@ -330,7 +278,7 @@ export function makeRider(parent: THREE.Object3D) {
     link.position.y = i ? (i === 1 ? 0.1 : 0.125) : 0.265;
     on.add(link);
     im(
-      soft([
+      loft([
         [-0.012, r * 0.97, r * 1.03],
         [long * 0.5, (r + next) * 0.52, (r + next) * 0.54],
         [long + 0.012, next, next],
@@ -345,15 +293,7 @@ export function makeRider(parent: THREE.Object3D) {
     tail.push(link);
     on = link;
   }
-  im(
-    new THREE.SphereGeometry(0.03, fine(18), fine(14)),
-    steel(0xffc84a, {real: 0xb08c3c, roughness: 0.3}),
-    0,
-    0.14,
-    0,
-    on,
-    0.6,
-  );
+  im(new THREE.SphereGeometry(0.03, 10, 8), toon(0xffc84a), 0, 0.14, 0, on, 0.6);
   return {
     ...body,
     /** `laugh` opens the grin, `shock` turns it into a cry */

@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import {toon} from '@/engine/lib/materials';
 import {joined, place, still, type Part} from '@/engine/lib/merge';
 
@@ -46,6 +46,6 @@ export function bridge(scene: THREE.Scene) {
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({color: 0x3c4058})));
-  place(g, joined(parts), toon(0xffffff, {vertexColors: true, surface: 'metal'} as Parameters<typeof toon>[1]), true);
+  place(g, joined(parts), toon(0xffffff, {vertexColors: true}), true);
   still(g);
 }

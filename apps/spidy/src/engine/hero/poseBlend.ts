@@ -61,8 +61,6 @@ export function mirror(p: Pose, out: Pose = {} as Pose): Pose {
   out.webR = p.webL;
   out.clasp = p.clasp;
   out.claspL = p.claspL;
-  out.soleL = p.soleR;
-  out.soleR = p.soleL;
   out.palms = p.palms;
   return out;
 }
