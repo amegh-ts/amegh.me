@@ -2,9 +2,10 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it, vi} from 'vitest';
 import * as THREE from 'three';
+import {wind} from '@/engine/sky/wind';
 import type {Kit} from '@/engine/hero/suit';
 import {holds} from './collide.kit';
-import {makeDrape, OUTER, TROUSERS} from './drape';
+import {makeDrape, OUTER, PLEATS, TAILS, TROUSERS} from './drape';
 import {track} from './motion';
 import {POSES, type Pose} from './poses';
 import {makeRunner} from './skeleton';
@@ -95,49 +96,96 @@ describe('the dhoti', () => {
     expect(bad).toEqual([]);
   }, 30_000);
 
-  it.each([25, 60, 120])('holds together through a flight at %i frames a second', fps => {
-    const {rig, look: see} = hang(),
-      path = track(
-        (
-          [
-            [0, 'coil'],
-            [0.35, 'leap'],
-            [0.8, 'catch'],
-            [1.2, 'low'],
-            [1.7, 'kick'],
-            [2.1, 'fling'],
-            [2.5, 'tuck'],
-            [2.9, 'sprawl'],
-            [3.3, 'drop'],
-            [3.7, 'touch'],
-            [3.95, 'land'],
-            [4.8, 'stand'],
-          ] as const
-        ).map(([t, name]) => [t, POSES[name]]),
-      ),
-      pose = {} as Pose;
-    let inside = 0,
-      pulled = 0,
-      past = 0;
-    for (let i = 0; i <= 5.5 * fps; i++) {
-      const t = i / fps,
-        on = Math.min(1, t / 3.95);
-      path(t, pose);
-      rig.root.position.set(0, Math.sin(on * Math.PI * 2) * -3, on * 60);
-      /* once round, forwards */
-      rig.root.rotation.x = Math.min(1, Math.max(0, (t - 2.3) / 0.65)) * Math.PI * 2;
-      rig.pose(pose, t, look, holds(), 1, i ? 1 / fps : 0);
-      const is = see();
-      expect(is.lost).toBe(0);
-      inside = Math.max(inside, is.inside);
-      pulled = Math.max(pulled, is.pulled);
-      past = Math.max(past, is.past);
+  it.each([25, 60, 120])(
+    'holds together through a flight at %i frames a second',
+    fps => {
+      const {rig, look: see} = hang(),
+        path = track(
+          (
+            [
+              [0, 'coil'],
+              [0.35, 'leap'],
+              [0.8, 'catch'],
+              [1.2, 'low'],
+              [1.7, 'kick'],
+              [2.1, 'fling'],
+              [2.5, 'tuck'],
+              [2.9, 'sprawl'],
+              [3.3, 'drop'],
+              [3.7, 'touch'],
+              [3.95, 'land'],
+              [4.8, 'stand'],
+            ] as const
+          ).map(([t, name]) => [t, POSES[name]]),
+        ),
+        pose = {} as Pose;
+      let inside = 0,
+        pulled = 0,
+        past = 0;
+      for (let i = 0; i <= 5.5 * fps; i++) {
+        const t = i / fps,
+          on = Math.min(1, t / 3.95);
+        path(t, pose);
+        rig.root.position.set(0, Math.sin(on * Math.PI * 2) * -3, on * 60);
+        /* once round, forwards */
+        rig.root.rotation.x = Math.min(1, Math.max(0, (t - 2.3) / 0.65)) * Math.PI * 2;
+        rig.pose(pose, t, look, holds(), 1, i ? 1 / fps : 0);
+        const is = see();
+        expect(is.lost).toBe(0);
+        inside = Math.max(inside, is.inside);
+        pulled = Math.max(pulled, is.pulled);
+        past = Math.max(past, is.past);
+      }
+      expect(inside).toBeLessThan(0.02);
+      expect(pulled).toBeLessThan(0.05);
+      /* a leg may push it further than it would go by itself, but by no more than the leg is thick */
+      expect(past).toBeLessThan(Math.max(...OUTER.map(o => o.ra)));
+      /* and at the end it hangs as if nothing had happened */
+      expect(see().pulled).toBeLessThan(0.01);
+    },
+    30_000,
+  );
+
+  /** stands him for `seconds`, and says how fast the pleats and tails then move, metres a second */
+  function stand(h: ReturnType<typeof hang>, seconds: number, strength: number) {
+    Object.assign(wind, {x: 1, z: 0, strength});
+    const {points, away, like} = h.drape,
+      was = new Float32Array(points.length);
+    let sum = 0,
+      count = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      was.set(points);
+      h.rig.pose(POSES.stand, 0, look, holds(), 0, 1 / 60);
+      /* the last second is measured */
+      if (i < (seconds - 1) * 60) continue;
+      for (let n = 0; n < away.length; n++) {
+        if (!away[n] || (like[n] !== PLEATS && like[n] !== TAILS)) continue;
+        point.fromArray(points, n * 3);
+        sum += point.distanceTo(near.fromArray(was, n * 3)) * 60;
+        count++;
+      }
     }
-    expect(inside).toBeLessThan(0.02);
-    expect(pulled).toBeLessThan(0.05);
-    /* a leg may push it further than it would go by itself, but by no more than the leg is thick */
-    expect(past).toBeLessThan(Math.max(...OUTER.map(o => o.ra)));
-    /* and at the end it hangs as if nothing had happened */
-    expect(see().pulled).toBeLessThan(0.01);
-  });
+    return sum / count;
+  }
+
+  it('lies still in still air and stirs in a breeze', () => {
+    const h = hang();
+    h.rig.pose(POSES.stand, 0, look, holds(), 0, 0);
+    expect(stand(h, 10, 0)).toBeLessThan(0.003);
+    expect(stand(h, 3, 0.3)).toBeGreaterThan(0.01);
+    expect(h.look().inside).toBeLessThan(0.01);
+    expect(h.look().pulled).toBeLessThan(0.01);
+  }, 30_000);
+
+  it('comes through a frame of half a second', () => {
+    const h = hang();
+    h.rig.pose(POSES.stand, 0, look, holds(), 0, 0);
+    h.rig.root.position.set(0, 0, 20);
+    h.rig.pose(POSES.leap, 0, look, holds(), 0, 0.5);
+    for (let i = 0; i < 30; i++) h.rig.pose(POSES.leap, 0, look, holds(), 0, 1 / 60);
+    const is = h.look();
+    expect(is.lost).toBe(0);
+    expect(is.inside).toBeLessThan(0.02);
+    expect(is.pulled).toBeLessThan(0.03);
+  }, 30_000);
 });

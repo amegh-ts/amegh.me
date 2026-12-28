@@ -13,8 +13,8 @@ def pc(keys):
 SIDE = pc([(1.18, .153), (1.112, .163), (1.06, .176), (1.0, .186), (.93, .194), (.865, .198)])
 FRONT = pc([(1.18, .138), (1.112, .146), (1.06, .152), (1.0, .154), (.93, .150), (.865, .142)])
 BACK = pc([(1.18, .068), (1.112, .080), (1.06, .098), (1.0, .120), (.93, .130), (.865, .128)])
-WIDE = pc([(.865, .104), (.78, .112), (.66, .110), (.54, .100), (.45, .096), (.395, .090), (.36, .080), (.335, .0665)])
-DEEP = pc([(.865, .128), (.78, .124), (.66, .117), (.54, .106), (.45, .099), (.395, .095), (.36, .086), (.335, .0730)])
+WIDE = pc([(.865, .102), (.78, .101), (.66, .093), (.54, .081), (.45, .085), (.395, .088), (.36, .078), (.335, .0665)])
+DEEP = pc([(.865, .126), (.78, .113), (.66, .101), (.54, .088), (.45, .090), (.395, .093), (.36, .084), (.335, .0730)])
 AXZ = pc([(.865, .006), (.66, .008), (.52, -.002), (.42, -.022), (.335, -.027)])   # the calf lies behind the shin
 AXX = pc([(.865, .104), (.66, .110), (.45, .117), (.335, .127)])
 
@@ -34,9 +34,14 @@ def fold(c, y):
     """how far the cloth stands out in folds, in metres. c: column, 0 front to M back to M+IN front again"""
     a = c / (M + IN) * 2 * np.pi
     deep = ss(1.03, .88, y) * (1 - .35 * ss(.62, .45, y))
-    fan = np.sin(a * 9 + 2.2 * np.sin(a) + (y - .7) * 5 * np.cos(a)) * .0062 + np.sin(a * 4 - 1 + (y - .7) * 9) * .0040
-    gather = np.sin(a * 11) * .0050 * ss(.44, .385, y) * ss(.335, .36, y)
-    return fan * deep * ss(.345, .43, y) + gather
+    fan = np.sin(a * 9 + 2.2 * np.sin(a) + (y - .7) * 5 * np.cos(a)) * .0035 + np.sin(a * 4 - 1 + (y - .7) * 9) * .0025
+    # a few soft folds that fall from the waist: round ridges, narrow troughs
+    d = np.sin(a * 5 + .8 * np.sin(2 * a) + (y - .7) * 2.5 * np.sin(a))
+    drop = (.6 - (1 - d)**1.6 * .5) * .017 * ss(1.04, .9, y) * ss(.43, .58, y)
+    # gathered into the band, and hanging a little over it
+    pinch = ss(.52, .43, y) * ss(.338, .375, y)
+    gather = (np.sin(a * 11 + 1.6 * np.sin(a * 3)) * .0085 + .004) * pinch
+    return fan * deep * ss(.345, .43, y) + drop + gather
 
 def legweights(p, y, s, under):
     """bones and shares for a point of the trousers, s: which leg"""
@@ -81,7 +86,7 @@ def build():
     zf, zb = m.pos[G[PEL][0]][2], m.pos[G[PEL][M]][2]
     under = [G[PEL][M]]
     for i in range(1, IN):
-        t = i / IN; z = zb + (zf - zb) * t; y = FORK - .058 * np.sin(np.pi * t)**.75
+        t = i / IN; z = zb + (zf - zb) * t; y = FORK - .085 * np.sin(np.pi * t)**.75
         under.append(m.add((0., y, z), ((M + i) / (M + IN), (WAIST - y) * 1000 / UH), {'hips': .4, 'thL': .3, 'thR': .3}, 95, 0))
     p = m.pos[G[PEL][0]]
     under.append(m.add(p, (1., (WAIST - FORK) * 1000 / UH), m.w[G[PEL][0]], m.far[G[PEL][0]], 0))

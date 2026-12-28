@@ -307,6 +307,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
       kit.rest,
       bones,
       root,
+      NARROW,
     );
   }
   castCoarsely(
