@@ -6,7 +6,7 @@ import {crouchTime, PUSH, pushing} from '@/engine/flight/clock';
 import {lean} from '@/engine/flight/lean';
 import {HIP, PERIOD} from '@/engine/flight/leg';
 import {lerpAngle, rad, smoothstep as ss, V} from '@/engine/lib/math';
-import {makeCatch, runOut, squat} from './impact';
+import {makeCatch, runOut, SPRING, squat, WEIGHT} from './impact';
 import {mix} from './poseBlend';
 import {POSES, type Pose} from './poses';
 import {makeResting} from './resting';
@@ -63,8 +63,10 @@ export function makeGrounded(e: Engine) {
       mix(POSES.hangOpen, blend, grab, target);
     }
     const gone = (since - 0.45) / 0.6;
-    if (!clinging) threads.use(1, {hand: 'R', end: anchor, f: 1});
-    else if (grab < 0.4) threads.use(0, {hand: 'R', end: anchor, f: charge > 0 ? ss(0.3, 0.75, charge) : 1});
+    /* his weight, and on top of it what the give of the thread adds and takes as he bobs on it */
+    const pull = Math.max(0, WEIGHT - hit.down * SPRING) * (1 - grab);
+    if (!clinging) threads.use(1, {hand: 'R', end: anchor, f: 1, pull});
+    else if (grab < 0.4) threads.use(0, {hand: 'R', end: anchor, f: charge > 0 ? ss(0.3, 0.75, charge) : 1, pull});
     else if (charge === 0 && gone < 1) threads.use(0, {hand: null, end: anchor, f: 1, fall: Math.max(0, gone)});
     [m.pitch, m.roll] = lean(center, anchor, face());
     m.pitch *= 1 - grab;

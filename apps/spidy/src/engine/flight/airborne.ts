@@ -8,6 +8,7 @@ import {clamp, lerpAngle, smoothstep as ss, UP, V} from '@/engine/lib/math';
 import {HANG_LENGTH} from '@/engine/hero/grounded';
 import {wayOf, type Way} from './clock';
 import {lean} from './lean';
+import {makeLoad, pullOf} from './load';
 import {HIP, LEAN, PERIOD, RUN} from './leg';
 import {flipOf, helps, makePoseLines, tied} from './poseLine';
 
@@ -20,6 +21,15 @@ export const TURN = 0.4;
     face a stop, in radians a second */
 const ROUND = 0.5,
   FACE = 7.5;
+
+/** a web is shot this many flight seconds before its catch, and is this long on its way: he sees it strike, and it hangs
+    slack a moment before his weight comes on it. After a turn over there is only time for a late, quick one */
+const EARLY = 0.46,
+  LATE = 0.25,
+  SHOT = 0.24,
+  QUICK = 0.17;
+/** seconds before a stop within which what the line has given is taken back, so that he comes down on the spot */
+const HOME = 0.22;
 
 /** an angle as its equal within half a turn of 0 */
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -80,7 +90,9 @@ export function makeAirborne(e: Engine) {
     spot = V(),
     anchor = V(),
     plain = V(),
+    tied_ = V(),
     turn = makeTurn(),
+    load = makeLoad(),
     drawn = [0, 0, 0];
   /** the flight he is on, and the way he faced when he left the ground */
   let flight: Way | null = null,
@@ -102,6 +114,7 @@ export function makeAirborne(e: Engine) {
     m.shown = leg + clamp(tau / l.T, 0.001, 0.999);
     if (way !== flight) {
       flight = way;
+      load.reset();
       /* on from exactly where he stood, whatever he was busy with. Put into a flight half way, there is no such place */
       faced0 = !s.snap && Math.abs(tau - (back ? l.T : 0)) < 0.3 ? m.yawBefore : stopYaw(from);
     }
@@ -183,6 +196,8 @@ export function makeAirborne(e: Engine) {
       toward = faced ? leg : leg + 1,
       mark = (k: number) => (faced ? l.T - l.ends[3 - k]! : l.ends[k]!);
     poseLine(leg, faced)(clock, target);
+    let pull = 0,
+      carrier: {n: number; end: typeof anchor; side: number} | null = null;
     for (const n of [0, 1]) {
       const k = faced ? 1 - n : n;
       /* on the way home, a swing he never got to has no line */
@@ -194,20 +209,32 @@ export function makeAirborne(e: Engine) {
         /* see `helps` */
         keeps = helps(l, k),
         early = l.web && !k ? l.hauls - 0.1 : 0.1,
-        lo = keeps && (k === 0) !== faced ? early : t0 - 0.24,
+        over = flip === n,
+        shot = over ? QUICK : SHOT,
+        /* never before he has let the last one go */
+        lo = keeps && (k === 0) !== faced ? early : Math.max(n ? mark(1) + 0.05 : 0.1, t0 - (over ? LATE : EARLY)),
         hi = keeps && (k === 0) === faced ? l.T - Math.max(early, hangs(places[toward]!) ? 0.3 : 0.1) : t1;
       if (clock <= lo - 0.12 || clock >= hi + 0.5 || (l.wall && k === 0)) continue;
       if (clock <= hi + 0.1) {
         const h = held[hand];
         h.w = Math.max(h.w, ss(lo - 0.12, lo + 0.08, clock) * (1 - ss(hi, hi + 0.1, clock)));
         h.to = end;
-        h.sign = 1 - ss(lo + 0.19, lo + 0.31, clock);
+        /* the hand closes on it as it strikes */
+        h.sign = 1 - ss(lo + shot - 0.02, lo + shot + 0.08, clock);
         /* coming round, the hand that takes the line over is on its way to it before the change */
         if (faced !== back) Object.assign(held[hand === 'L' ? 'R' : 'L'], {w: h.w, to: end, sign: h.sign});
       }
       if (clock > hi) threads.use(n, {hand: null, end, f: 1, fall: (clock - hi) / 0.5});
-      else if (clock > lo)
-        threads.use(n, {hand, end, f: clamp((clock - lo) / 0.18), slack: 1 - ss(lo + 0.16, lo + 0.29, clock)});
+      else if (clock > lo) {
+        const f = clamp((clock - lo) / shot);
+        /* only a line that has struck, and is not on its way out of his hand, carries anything */
+        if (f === 1 && !s.snap) {
+          const now = pullOf((t, out) => l.flown(t, way.back, out, way.turned), tau, s.rate, end);
+          if (!carrier || now > pull) carrier = {n, end: tied_.copy(end), side: hand === 'L' ? 1 : -1};
+          pull = Math.max(pull, now);
+        }
+        threads.use(n, {hand, end, f});
+      }
     }
     /* the thread he has just hauled himself off with falls behind him */
     const behind = places[faced ? leg + 1 : leg]!;
@@ -251,5 +278,16 @@ export function makeAirborne(e: Engine) {
     /* flown, as `center` is: the bare path runs on past the touchdown, which would read as speed */
     l.flown(tau + 0.02, way.back, spot, way.turned);
     m.speed = spot.distanceTo(center) / 0.02;
+
+    /* and last what the line does to him: how far it gives, and how his body swings under his hand */
+    if (s.snap) load.reset();
+    load.step(s.dt, pull, center, carrier && carrier.end, carrier ? carrier.side : 0);
+    if (carrier) threads.used(carrier.n)!.pull = load.pull;
+    const ahead = (s.rate < 0 ? tau : l.T - tau) / Math.max(0.1, Math.abs(s.rate)),
+      since = (s.rate < 0 ? l.T - tau : tau) / Math.max(0.1, Math.abs(s.rate)),
+      free = ss(0, HOME, ahead) * ss(0, 0.15, since) * (1 - m.sprint);
+    load.move(center, free);
+    m.pitch += load.lag * free;
+    m.roll += load.lean * free;
   };
 }

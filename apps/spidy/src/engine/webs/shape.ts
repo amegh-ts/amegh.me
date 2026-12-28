@@ -1,19 +1,16 @@
-/* the shape of a line being shot and of the wave that runs along it once it has struck: worked out, not simulated, since
-   both are over in less than half a second. No allocation */
+/* the way a web flies, and the shiver of a short line held between two points. No allocation */
 import * as THREE from 'three';
-import {smoothstep as ss, V} from '@/engine/lib/math';
+import {V} from '@/engine/lib/math';
 
 export const POINTS = 25;
 export const points = () => Array.from({length: POINTS}, () => V());
 
-/** seconds a struck line takes to take up its slack, and its wave to die */
-const TAKE = 0.03,
-  DIE = 0.11;
+/** seconds in which a shiver dies */
+const DIE = 0.11;
 
 const across = V(),
   over = V(),
   along = V(),
-  tip = V(),
   Y = new THREE.Vector3(0, 1, 0);
 
 function frame(a: THREE.Vector3, b: THREE.Vector3) {
@@ -30,39 +27,10 @@ function frame(a: THREE.Vector3, b: THREE.Vector3) {
 /** how far along its way the tip is, `u` of the flight time gone: fast off the wrist, slowed by the air */
 export const travel = (u: number) => (1 - Math.exp(-1.1 * Math.min(1, u))) / (1 - Math.exp(-1.1));
 
-/** `u`: share of the flight gone. `since`: seconds after the hit (0 while it flies). `t`: its own clock */
-export function shot(
-  out: THREE.Vector3[],
-  hand: THREE.Vector3,
-  to: THREE.Vector3,
-  u: number,
-  since: number,
-  t: number,
-  seed = 0,
-) {
-  const d = frame(hand, to),
-    f = travel(u),
-    taken = u < 1 ? 1 : Math.exp(-since / TAKE),
-    arch = Math.min(1.8, d * 0.028),
-    curl = Math.min(0.3, 0.05 + d * 0.012) * taken,
-    wave = u < 1 ? 0 : Math.min(0.5, 0.07 + d * 0.016) * Math.exp(-since / DIE) * ss(0, 0.03, since);
-  tip.lerpVectors(hand, to, f);
-  for (let i = 0; i < out.length; i++) {
-    const s = i / (out.length - 1),
-      p = out[i]!.lerpVectors(hand, tip, s),
-      /* it lies along the arc the tip has flown, which droops to the straight line as it goes tight */
-      g = f * s;
-    p.y += 4 * arch * (u < 1 ? g * (1 - g) : s * (1 - s) * taken);
-    /* loose curls behind the tip only */
-    const near = ss(0.62, 0.86, s) * (1 - ss(0.96, 1, s) * 0.6),
-      turn = (1 - s) * 46 - t * 34 + seed;
-    if (near > 0 && curl > 0.002)
-      p.addScaledVector(across, Math.sin(turn) * curl * near).addScaledVector(over, Math.cos(turn * 0.8) * curl * near);
-    /* the slack of a moving line: a shallow belly */
-    p.y -= Math.sin(Math.PI * s) * d * 0.012 * taken * f;
-    if (wave > 0.002)
-      p.addScaledVector(over, wave * Math.sin(Math.PI * s) * Math.sin(Math.PI * 2 * (1.6 * s + 6.5 * since)));
-  }
+/** where the tip of a web is, `u` of its flight from `from` to `to` gone: it is thrown a little high */
+export function arc(out: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, u: number) {
+  const f = travel(u);
+  out.lerpVectors(from, to, f).y += 4 * Math.min(1.8, from.distanceTo(to) * 0.028) * f * (1 - f);
   return out;
 }
 

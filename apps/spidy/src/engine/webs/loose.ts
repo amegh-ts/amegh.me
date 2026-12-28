@@ -1,30 +1,23 @@
-/* lines he has let go of. Each starts as the line it was, snaps back a little, whips up, falls and swings from its anchor
-   on the one rope model, strikes the walls it meets, and thins to nothing while still moving. One pool for the city */
+/* lines he has let go of. Each goes on as the very line it was: what it was stretched by flings it back, it falls and
+   swings from its anchor, strikes the walls it meets, and thins to nothing while still moving. One pool for the city */
 import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import type {Solid} from '@/engine/core/types';
 import {smoothstep as ss, V} from '@/engine/lib/math';
 import {FULL, wind} from '@/engine/sky/wind';
-import {makeThread} from '@/engine/lib/thread';
+import {makeCord, type Cord} from './cord';
 import {POINTS, points as line} from './shape';
-import {makeStrand, RADIUS, weak} from './silk';
+import {makeStrand, RADIUS} from './silk';
+import type {Fall} from './held';
 
 const MOST = 8,
   /** with this many out, the oldest is seen off early, so that none has to vanish to make room */
   CROWD = 6,
   RUSH = 0.25,
-  CALM = 0.4;
+  CALM = 0.4,
+  /** units a second his fingers twist it with as they open */
+  FLICK = 14;
 
-export interface Drop {
-  /** where it stays stuck */ pin: THREE.Vector3;
-  /** its free end, and how fast that moves */ end: THREE.Vector3;
-  velocity: THREE.Vector3;
-  /** how hard it whips up as it is let go: 1 if not said */ flick?: number;
-  /** seconds */ life: number;
-  points: number;
-  /** times as thick as a held strand it was drawn as it was let go */ wide?: number;
-  /** of the wall it is pinned to, facing out */ wall?: THREE.Vector3 | null;
-}
 export type Loose = ReturnType<typeof make>;
 
 const spline = (p: number, q: number, r: number, z: number, f: number) =>
@@ -49,7 +42,7 @@ export function smooth(through: THREE.Vector3[], count: number, out: THREE.Vecto
 function make(scene: THREE.Scene) {
   const all = Array.from({length: MOST}, () => ({
       strand: makeStrand(scene),
-      rope: makeThread(),
+      cord: makeCord(),
       age: 0,
       life: 0,
       /* 1 until it is being seen off, then down to 0 */
@@ -60,7 +53,6 @@ function make(scene: THREE.Scene) {
     })),
     through = line(),
     drawn = line(),
-    speed = V(),
     air = V();
   type One = (typeof all)[number];
   let solids: readonly Solid[] = [];
@@ -92,20 +84,19 @@ function make(scene: THREE.Scene) {
     walls(boxes: readonly Solid[]) {
       solids = boxes;
     },
-    spawn({pin, end: tip, velocity, life, points, flick = 1, wide = 1}: Drop) {
-      const long = pin.distanceTo(tip);
-      if (long < 0.5) return;
-      const o = room();
-      /* let go, the stretched silk snaps back and flicks its end up */
-      speed.copy(velocity).y += Math.min(11, 3 + long * 0.35) * flick;
-      o.rope.lay(pin, tip, weak() ? Math.min(points, 10) : 18, false, speed);
-      o.rope.rest = long * 0.965;
-      o.rope.solids(solids);
-      Object.assign(o, {age: 0, life: reduced ? CALM : life * 1.25, left: 1, rushed: false, out: true, wide});
+    /** goes on with a line as he had it, and gives back one that is free. `stuck`: its far end holds */
+    take(cord: Cord, stuck: boolean, {life, walls, wide = 1}: Fall) {
+      const o = room(),
+        spare = o.cord;
+      cord.free('hand', FLICK);
+      if (!stuck) cord.free('tip');
+      cord.solids(walls ?? solids);
+      Object.assign(o, {cord, age: 0, life: reduced ? CALM : life, left: 1, rushed: false, out: true, wide});
+      return spare;
     },
     clear: () => all.forEach(end),
-    /** `behind`: him. No loose line is drawn across him */
-    update(dt: number, _eye: THREE.Vector3, behind: THREE.Vector3 | null = null) {
+    /** `behind`: him. No loose line is drawn across him, nor right before the camera at `eye` */
+    update(dt: number, eye: THREE.Vector3, behind: THREE.Vector3 | null = null) {
       const blown = wind.strength * FULL * 0.4;
       air.set(wind.x * blown, 0, wind.z * blown);
       for (const o of all) {
@@ -116,18 +107,17 @@ function make(scene: THREE.Scene) {
           end(o);
           continue;
         }
-        if (!reduced) o.rope.step(dt, air);
-        const {count} = o.rope,
+        if (!reduced) o.cord.step(dt, air);
+        const {count} = o.cord,
           k = strength(o);
-        /* from the free end to the pin, as a held line runs from hand to hold */
-        for (let i = 0; i < count; i++) o.rope.read(count - 1 - i, through[i]!);
+        for (let i = 0; i < count; i++) o.cord.read(i, through[i]!);
         smooth(through, count, drawn);
         /* a line that was thickened on screen thins to its own size, not all at once */
         const wide = 1 + (o.wide - 1) * (1 - ss(0, 0.4, o.age));
         o.strand.draw(drawn, RADIUS * (0.45 + 0.55 * k) * wide, s => {
-          if (!behind) return k;
-          const d = drawn[Math.round(s * (POINTS - 1))]!.distanceTo(behind);
-          return k * Math.max(0, Math.min(1, (d - 1.3) / 1.3));
+          const at = drawn[Math.round(s * (POINTS - 1))]!,
+            seen = k * ss(5, 11, at.distanceTo(eye));
+          return behind ? seen * Math.max(0, Math.min(1, (at.distanceTo(behind) - 1.3) / 1.3)) : seen;
         });
       }
     },

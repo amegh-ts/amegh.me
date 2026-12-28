@@ -97,16 +97,14 @@ Not proven or not done. The first three matter most.
 
 1. **No real phone has ever been tested.** All phone numbers come from a phone-sized window on this Mac. Ask the owner to
    try theirs. WebGPU needs https, so plain Wi-Fi addresses show only the WebGL 2 fallback.
-2. **Webs, just changed and not looked at since:**
-   - At Trace (and Skills) he could hang from no visible line. Probable cause: the rule that lets go of an overstretched
-     line also ran while he hangs still. Changed in `engine/webs/held.ts` and `threads.ts`; look at arrival and three
-     seconds of rest, noon and night.
+2. **Webs, rebuilt as a real cord (`webs/cord.ts`, `webs/held.ts`, `flight/load.ts`):**
+   - The pull on a line is worked out from the path of the flight, and the give of the line and the lag of the body hang on
+     that path. The paths and their timing did not change, so the city stays clear of them (`city/clearance.test.ts` tests
+     the give as well).
+   - Looked at in a window without a graphics card only, on desktop and phone size, by day. Not looked at: night, and a real
+     phone.
    - Cranes were added above the hanging stops as anchors. Check that they cover no ledger, web, card or sign, on desktop
      and phone.
-   - In flight, after he shoots a second line, his arm still aims at the old anchor. Fix it in a new version of
-     `engine/flight/airborne.ts` (only the hand's direction, never path or timing), or switch the second line off by
-     passing `false` as `swing` in `threads.ts`.
-   - Far lines are faint before white facades on a phone.
 3. **First visit is slow:** 4.7 to 4.9 s cold until the live city (goal 3 s), longest freeze about 360 ms. A still picture
    covers the wait from 0.1 s. Ideas: build the city in slices, wait only for the programs of the first stop, share more
    programs (143 pipelines on desktop).

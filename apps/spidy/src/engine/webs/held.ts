@@ -1,98 +1,162 @@
-/* a line in his hand: shot out, then a rope between fist and anchor. Under his weight it is straight and shivers as it
-   catches; when the fist comes nearer faster than the line is taken in, it sags on the rope model */
+/* a line one end of which is in his hand. It leaves the wrist, flies, sticks, hangs slack until his weight comes on it,
+   is drawn straight and hums, and when he lets go the very same line falls away: see `cord.ts` */
 import * as THREE from 'three';
 import {reduced} from '@/app/store';
-import {smoothstep as ss, V} from '@/engine/lib/math';
+import type {Solid} from '@/engine/core/types';
+import {clamp, smoothstep as ss, V} from '@/engine/lib/math';
 import {FULL, wind} from '@/engine/sky/wind';
-import {makeThread} from '@/engine/lib/thread';
-import {smooth} from './loose';
-import {points, shiver, shot} from './shape';
+import {GIVE, makeCord, type Cord} from './cord';
+import {looseOf, smooth} from './loose';
+import {arc, points} from './shape';
 import {makeStrand, RADIUS, weak} from './silk';
 
-/** units of line taken in a second: faster than he ever closes on an anchor, so the line that carries him never hangs
-    loose while his body shows the pull */
-const REEL = 240;
+/** the pull that stretches silk as far as it goes, units a second squared */
+export const HARD = 200;
+/** the pull from which on a line is drawn straight */
+const TAUT = 28,
+  /** a line that carries nothing is this much longer than the way it spans */
+  SLACK = 0.012,
+  /** units a second of slack his hand takes in, and seconds in which a load takes up what is left */
+  REEL = 70,
+  TAKE = 0.022,
+  /** units a second of side to side a web comes off the wrist with */
+  STIR = 13,
+  /** share of its flight by which it is longer than its way: it curls */
+  CURL = 0.03;
 
-/** development only: how well the drawn line and his motion agree */
-export const fit = {length: 0, rest: 0, slack: 0, anchor: [0, 0, 0]};
+/** development only: how the last held line is doing */
+export const fit = {length: 0, rest: 0, pull: 0};
 if (import.meta.env.DEV) (window as unknown as {__silk: typeof fit}).__silk = fit;
 
+export interface Look {
+  /** times as thick as a held strand is */ wide?: number;
+  hairs?: boolean;
+  seed?: number;
+}
+export interface Fall {
+  /** seconds until it is gone */ life: number;
+  walls?: readonly Solid[];
+  wide?: number;
+}
+
+/** all there is to know of a line, so that it can change hands */
+interface Line {
+  cord: Cord;
+  on: boolean;
+  out: number;
+  anchor: THREE.Vector3;
+  left: THREE.Vector3;
+}
+
 export function makeHeld(scene: THREE.Scene) {
-  if (import.meta.env.DEV) Object.assign(fit, {scene, length: 0});
   const strand = makeStrand(scene),
-    rope = makeThread(),
+    loose = looseOf(scene),
     path = points(),
     through = points(),
+    tip = V(),
     anchor = V(),
+    left = V(),
     air = V();
-  let on = false,
-    caught = 0,
-    flown = 0;
+  let cord = makeCord(),
+    on = false,
+    /** how much of the way the tip has made */ out = 0,
+    seeds = 0;
 
-  return {
-    drop() {
-      on = false;
-      flown = 0;
-      strand.hide();
+  function show(count: number, radius: number, hairs: boolean) {
+    for (let i = 0; i < count; i++) cord.read(i, through[i]!);
+    strand.draw(smooth(through, count, path), radius, 1, hairs);
+  }
+
+  function drop() {
+    on = false;
+    out = 0;
+    strand.hide();
+  }
+
+  const held = {
+    get on() {
+      return on;
     },
-    /** `end`: how far the tip has got, `hold`: the anchor */
+    /** its far end is stuck */
+    get stuck() {
+      return on && out >= 1;
+    },
+    anchor,
+    /** gone at once */
+    drop,
+    /** `end`: what it goes to. `f`: how much of the flight there is over, 0 to 1. `pull`: what it carries, units a
+        second squared. `snap`: it has been there all along. True on the frame it strikes */
     draw(
       hand: THREE.Vector3,
       end: THREE.Vector3,
-      hold: THREE.Vector3,
       f: number,
-      slack: number,
+      pull: number,
       dt: number,
-      snap: boolean,
-      /** times as thick as a held strand is */
-      wide = 1,
+      snap = false,
+      {wide = 1, hairs = true, seed}: Look = {},
     ) {
-      const radius = RADIUS * wide;
-      if (f < 1 && !reduced) {
-        on = false;
-        flown += dt;
-        strand.draw(shot(path, hand, hold, f, 0, flown), radius);
-        return;
-      }
-      const d = hand.distanceTo(hold);
-      if (!on || snap || anchor.distanceToSquared(hold) > 1) {
-        on = true;
-        caught = flown && !snap ? 0 : 9;
-        rope.lay(hand, hold, weak() ? 12 : 20, true);
-        rope.rest = d * (1 + 0.004 * slack);
-        anchor.copy(hold);
-      }
-      caught += dt;
-      /* paid out at once as he drops, taken in only so fast */
-      rope.rest = d > rope.rest ? d : Math.max(d, rope.rest - REEL * dt);
-      const slackBy = rope.rest - d,
-        taut = 1 - ss(0.02, 0.25, slackBy);
-      if (import.meta.env.DEV) {
-        fit.length = d;
-        fit.rest = rope.rest;
-        fit.slack = slackBy;
-        fit.anchor = hold.toArray();
-      }
+      const radius = RADIUS * wide,
+        d = hand.distanceTo(end);
       if (reduced) {
-        path.forEach((p, i) => p.lerpVectors(hand, hold, i / (path.length - 1)));
-        strand.draw(path, radius);
-        return;
+        on = true;
+        out = f;
+        anchor.copy(end);
+        path.forEach((p, i) => p.lerpVectors(hand, end, (f * i) / (path.length - 1)));
+        strand.draw(path, radius, 1, hairs);
+        return false;
       }
-      rope.hold(hand, hold);
+      const before = out;
+      if (!on || snap) {
+        on = true;
+        left.copy(hand);
+        const flying = f < 1 && !snap;
+        cord.lay(hand, flying ? hand : end, weak(), flying ? STIR : 0, seed ?? (seeds += 1.7));
+        out = flying ? 0 : 1;
+      }
+      anchor.copy(end);
+      if (f < 1) {
+        arc(tip, left, end, f);
+        cord.hold(hand, tip);
+        cord.rest = hand.distanceTo(tip) * (1 + CURL * (1 - 0.6 * f));
+        out = f;
+      } else {
+        out = 1;
+        cord.hold(hand, end);
+        /* loaded it is as short as the load leaves it, unloaded it sags: his hand takes in only so much a second */
+        const k = ss(0, TAUT, pull),
+          hangs = Math.max(d * (1 + SLACK), cord.rest - REEL * dt),
+          pulled = d / (1 + GIVE * clamp(pull / HARD, 0, 1.3));
+        cord.rest +=
+          (hangs + (pulled - hangs) * k - cord.rest) *
+          (1 - Math.exp(-dt / (k < 1 && cord.rest > hangs ? TAKE * 0.5 : TAKE)));
+        /* it does not run out through his fist */
+        if (cord.rest < d * 0.97) cord.rest = d * 0.97;
+      }
       const blown = wind.strength * FULL * 0.4;
-      air.set(wind.x * blown, 0, wind.z * blown);
-      rope.step(dt, air);
-      rope.stiffen(hand, hold, taut);
-      const {count} = rope;
-      for (let i = 0; i < count; i++) rope.read(i, through[i]!);
-      through[0]!.copy(hand);
-      through[count - 1]!.copy(hold);
-      smooth(through, count, path);
-      /* it hardly lags the two points it is tied to */
-      if (taut > 0.999) path.forEach((p, i) => p.lerpVectors(hand, hold, i / (path.length - 1)));
-      shiver(path, Math.min(0.45, 0.05 + d * 0.022), caught, 2);
+      cord.step(dt, air.set(wind.x * blown, 0, wind.z * blown));
       /* stretched silk is a little thinner */
-      strand.draw(path, radius * (1 - 0.1 * taut));
+      show(cord.count, radius * (1 - 0.12 * ss(0, HARD, pull)), hairs);
+      if (import.meta.env.DEV) Object.assign(fit, {length: d, rest: cord.rest, pull});
+      return before < 1 && out >= 1 && !snap;
+    },
+    /** let go of: it falls from where it is stuck, or as a whole if it never got there */
+    release(fall: Fall) {
+      if (on && !reduced) cord = loose.take(cord, out >= 1, fall);
+      drop();
+    },
+    give: (): Line => ({cord, on, out, anchor: anchor.clone(), left: left.clone()}),
+    take(it: Line) {
+      ({cord, on, out} = it);
+      anchor.copy(it.anchor);
+      left.copy(it.left);
+    },
+    /** changes places with another: the line went over to his other hand */
+    swap(other: {give(): Line; take(it: Line): void}) {
+      const mine = held.give();
+      held.take(other.give());
+      other.take(mine);
     },
   };
+  return held;
 }
+export type Held = ReturnType<typeof makeHeld>;

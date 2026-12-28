@@ -1,7 +1,8 @@
 /* today's flights past the city as built: neither he nor his web goes through a building or anything fixed to one */
 import * as THREE from 'three';
 import {describe, expect, it, vi} from 'vitest';
-import {arrival, makeLeg} from '@/engine/flight/leg';
+import {arrival, makeLeg, PERIOD} from '@/engine/flight/leg';
+import {makeLoad, pullOf} from '@/engine/flight/load';
 import {V} from '@/engine/lib/math';
 import {stops} from '@/stops/scenes';
 import {build} from './build';
@@ -53,6 +54,23 @@ describe.each([
           l.flown(t, back, p);
           if (all.some(b => b.distanceToPoint(p) < BODY)) hits.push(`leg ${i} at ${t.toFixed(2)}`);
         }
+    });
+    expect(hits).toEqual([]);
+  });
+
+  it('pass clear of it also where the line gives under him', () => {
+    const p = V(),
+      hits: string[] = [];
+    legs.forEach((l, i) => {
+      const load = makeLoad();
+      for (let t = 0; t < l.T - GROUND; t += PERIOD / 60) {
+        const n = [0, 1].find(k => t >= l.ends[k * 2]! && t <= l.ends[k * 2 + 1]! && !(l.wall && !k)),
+          end = n === undefined ? null : l.anchors[n]!;
+        l.flown(t, false, p);
+        load.step(1 / 60, end ? pullOf((q, out) => l.flown(q, false, out), t, PERIOD, end) : 0, p, end, 1);
+        load.move(p, 1);
+        if (t > GROUND && all.some(b => b.distanceToPoint(p) < BODY)) hits.push(`leg ${i} at ${t.toFixed(2)}`);
+      }
     });
     expect(hits).toEqual([]);
   });
