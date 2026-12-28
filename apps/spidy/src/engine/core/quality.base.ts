@@ -31,7 +31,7 @@ const PATIENT = {LOOKED: 5, SEEN: 3},
   QUICK = {LOOKED: 2, SEEN: 2};
 /* up: one level after `UP` comfortable stretches in a row, with time to spare. Every time it has to step down again from
    a level it climbed back to, the wait doubles, and after `RETRIES` such falls the level stays for the visit */
-const UP = 25,
+const UP = 8,
   BUSY = 12,
   RETRIES = 3;
 

@@ -19,6 +19,7 @@ import {
   mod,
   pow,
   renderOutput,
+  rtt,
   screenCoordinate,
   screenUV,
   sin,
@@ -34,10 +35,13 @@ import type {Node} from 'three/webgpu';
 import {bloom} from 'three/examples/jsm/tsl/display/BloomNode.js';
 import {fxaa} from 'three/examples/jsm/tsl/display/FXAANode.js';
 import {ao} from 'three/examples/jsm/tsl/display/GTAONode.js';
+import {crisp} from '@/engine/core/crisp';
+import {smoothShade} from '@/engine/core/occlusion';
 import {U} from '@/engine/sky/uniforms';
 import {compiled} from '@/engine/core/warm';
 import {makeShafts} from '@/engine/core/shafts';
 import {live, look} from '@/engine/core/shared';
+import {sample} from '@/engine/look/sample';
 
 export type Post = ReturnType<typeof makePost>;
 export type Finish = 'full' | 'lite' | 'cine';
@@ -319,17 +323,49 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     return e.greaterThan(0).select(out, c);
   };
 
+  /* the passes drawn at the scene's size, which is under the canvas's: resized with it */
+  type Sized = {width: number | null; height: number | null; setSize(w: number, h: number): void};
+  const sized: {pass: Sized; share: number}[] = [];
+  const atScene = (node: unknown, share = 1, type: THREE.TextureDataType = THREE.UnsignedByteType) => {
+    const pass = rtt(node as Node<'vec4'>, Math.ceil(now.width * share), Math.ceil(now.height * share), {type});
+    sized.push({pass: pass as unknown as Sized, share});
+    return pass;
+  };
+  /* one pixel of the scene, as a share of its picture */
+  const texel = uniform(new THREE.Vector2(1, 1));
+  const sizeScene = (width: number, height: number) => {
+    now.setSize(width, height);
+    texel.value.set(1 / now.width, 1 / now.height);
+    for (const {pass, share} of sized) {
+      pass.width = Math.ceil(width * share);
+      pass.height = Math.ceil(height * share);
+      pass.setSize(pass.width, pass.height);
+    }
+  };
+  /* bloom and occlusion size themselves by the canvas: they are held to the scene */
+  const held = <T extends object>(node: T) => {
+    const own = node as unknown as {setSize(w: number, h: number): void},
+      set = own.setSize.bind(own);
+    own.setSize = () => set(now.width, now.height);
+    return node;
+  };
+
   const make = (full: boolean, shaded = false) => {
     const scene = texture(now.texture);
     let shade: F | null = null;
     if (shaded) {
-      const occlusion = ao(texture(now.depthTexture!), null as unknown as Node<'vec3'>, live.camera!);
+      const occlusion = held(ao(texture(now.depthTexture!), null as unknown as Node<'vec3'>, live.camera!));
       occlusion.resolutionScale = 0.5;
       occlusion.radius.value = 1.3;
       occlusion.thickness.value = 1.2;
       occlusion.samples.value = 6;
-      shade = mix(float(1), occlusion.getTextureNode().r.mul(occlusion.getTextureNode().r), 0.9);
+      const soft = smoothShade(live.camera!, texture(now.depthTexture!), texel),
+        half = atScene(soft.blur(occlusion.getTextureNode()), 0.5, THREE.HalfFloatType),
+        smooth = soft.read(half);
+      shade = mix(float(1), smooth.mul(smooth), 0.9);
     }
+    /* taken now: the graph is built later, when `shafts` may be another */
+    const beams = shaded ? shafts : null;
     const output = Fn(() => {
       /* the fringing on a landing, at half what the site asks for */
       const o = vec2(u.uSplit, u.uSplit.mul(-0.45)).mul(u.uR).div(u.uRes).mul(0.5);
@@ -341,8 +377,8 @@ export function makePost(renderer_: unknown, mobile: boolean) {
           scene.sample(screenUV.sub(vec2(o.x, o.y.negate()))).b,
         );
       if (shade) hdr = hdr.mul(shade);
-      if (shaded && shafts) hdr = shafts.apply(hdr);
-      if (full) hdr = hdr.add(bloom(scene, mobile ? 0.25 : 0.32, 0.5, 1.05).rgb.mul(u.uBloom));
+      if (beams) hdr = beams.apply(hdr);
+      if (full) hdr = hdr.add(held(bloom(scene, mobile ? 0.25 : 0.32, 0.5, 1.05)).rgb.mul(u.uBloom));
       /* tone map, then give back the contrast and colour that the soft curve takes */
       const shown = renderOutput(vec4(hdr, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb,
         curved = mix(shown, shown.mul(shown).mul(vec3(3).sub(shown.mul(2))), 0.3);
@@ -369,11 +405,6 @@ export function makePost(renderer_: unknown, mobile: boolean) {
           .select(vec3(1, 0.95, 0.85), vec3(0.05, 0.04, 0.1)),
         m.mul(0.6),
       );
-      c = c.add(
-        h(screenCoordinate.xy.add(fract(u.uTime).mul(7)))
-          .sub(0.5)
-          .mul(0.018),
-      );
       if (full) {
         c = u.uPull.greaterThan(0).select(u.uPortal.greaterThan(0.5).select(portal(c), pull(c)), c);
         c = u.uWipe.greaterThan(0).select(web(c), c);
@@ -382,7 +413,13 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     });
     const pipeline = new THREE.RenderPipeline(renderer);
     pipeline.outputColorTransform = false;
-    pipeline.outputNode = mobile ? output() : fxaa(output());
+    /* graded and edge smoothed at the scene's size, then brought to the screen's own pixels along its edges and
+       sharpened. The grain goes on after, so that it is as fine as the screen and is not sharpened */
+    const graded = atScene(output()),
+      smooth = atScene(fxaa(graded)),
+      /* no film grain: only enough to keep the sky from banding, under one step of the screen's colour, and still */
+      grain = h(screenCoordinate.xy).sub(0.5).div(255);
+    pipeline.outputNode = vec4(crisp(smooth, texel).add(grain), 1);
     return pipeline;
   };
   const full = make(true),
@@ -391,7 +428,10 @@ export function makePost(renderer_: unknown, mobile: boolean) {
      plain one for a little while: its programs are made aside, and nothing shows until it takes over */
   let deep: THREE.RenderPipeline | null = null,
     warming = 0,
-    shafts: ReturnType<typeof makeShafts> | null = null;
+    prepared = false,
+    shafts: ReturnType<typeof makeShafts> | null = null,
+    /** the same two with the lighting sample's long beams, made only once it has its still shadow map */
+    long: {shafts: ReturnType<typeof makeShafts>; deep: THREE.RenderPipeline} | null = null;
 
   const facing = new THREE.Vector3();
   /* the values the rest of the site writes each frame */
@@ -500,10 +540,40 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       renderer.setRenderTarget(null);
       /* both finishing passes, the one of this level last, so that a change of level finds the other made */
       for (const pipeline of live.tier === 'low' ? [full, lite] : [lite, full]) pipeline.render();
+      /* and the deepest, for a desktop that starts at the full level: nothing of it comes in after the city is shown */
+      if (!mobile && live.tier === 'full') {
+        const {beams, pass} = deepen(scene, camera);
+        beams?.render(renderer, now.width, now.height, true);
+        renderer.setRenderTarget(null);
+        pass.render();
+        prepared = true;
+      }
     } finally {
       collecting = null;
     }
     await Promise.race([Promise.all(waits), new Promise(done => setTimeout(done, 20000))]);
+  };
+  /* the pass with occlusion and shafts, and the one with long beams once there are still maps: made the first time
+     asked for */
+  const deepen = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => {
+    const sun = () =>
+      scene.children.find(o => o.castShadow && (o as THREE.DirectionalLight).isDirectionalLight) as
+        THREE.DirectionalLight | undefined;
+    if (!deep) {
+      /* the sun's shadow map is there once shadows have been drawn: the shafts are read from it */
+      const from = sun();
+      if (from?.shadow.map) shafts = makeShafts(from, now.depthTexture!, camera);
+      deep = make(true, true);
+    }
+    const far = sample.weight > 0.01 && sample.far?.();
+    if (far && !long) {
+      const kept = shafts,
+        made = makeShafts(sun()!, now.depthTexture!, camera, far);
+      shafts = made;
+      long = {shafts: made, deep: make(true, true)};
+      shafts = kept;
+    }
+    return far && long ? {beams: long.shafts, pass: long.deep} : {beams: shafts, pass: deep};
   };
   const draw = (
     scene: THREE.Scene,
@@ -535,20 +605,15 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     /* the low level takes the plain pass, but the wipe and the pull live in the whole one */
     const moving = u.uWipe.value > 0 || u.uPull.value > 0;
     let shown = kind === 'lite' || (live.tier === 'low' && !moving) ? lite : full;
-    if (!mobile && into === null && shown === full && live.tier === 'full' && drawn > 100) {
-      if (!deep) {
-        /* the sun's shadow map is there once shadows have been drawn: the shafts are read from it */
-        const sun = scene.children.find(o => o.castShadow && (o as THREE.DirectionalLight).isDirectionalLight) as
-          THREE.DirectionalLight | undefined;
-        if (sun?.shadow.map) shafts = makeShafts(sun, now.depthTexture!, camera);
-        deep = make(true, true);
-      }
+    if (!mobile && into === null && shown === full && live.tier === 'full' && (drawn > 100 || prepared)) {
+      const {beams, pass} = deepen(scene, camera);
       warming ||= performance.now();
-      const ready = performance.now() - warming > 3000;
-      shafts?.render(renderer, now.width, now.height, !ready);
+      /* made ahead with the rest, it is used from the first picture */
+      const ready = prepared || performance.now() - warming > 3000;
+      beams?.render(renderer, now.width, now.height, !ready);
       renderer.setRenderTarget(into);
-      if (ready) shown = deep;
-      else deep.render();
+      if (ready) shown = pass;
+      else pass.render();
     }
     skipped = false;
     shown.render();
@@ -594,7 +659,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
         res = u.uRes.value.clone(),
         kept = [u.uR.value, u.uWipe.value, u.uPull.value, u.uSplit.value];
       renderer.setDrawingBufferSize(width, height, 1);
-      now.setSize(width, height);
+      sizeScene(width, height);
       u.uRes.value.set(width, height);
       u.uR.value = height / 900;
       u.uWipe.value = u.uPull.value = u.uSplit.value = 0;
@@ -607,7 +672,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       photo = false;
       paper.drawImage(renderer.domElement, 0, 0);
       renderer.setDrawingBufferSize(size.x, size.y, ratio);
-      now.setSize(old.width, old.height);
+      sizeScene(old.width, old.height);
       u.uRes.value.copy(res);
       fresh = true;
       [u.uR.value, u.uWipe.value, u.uPull.value, u.uSplit.value] = kept as [number, number, number, number];
@@ -616,10 +681,12 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     keep(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       u.uPull.value = u.uWipe.value = 0;
       draw(scene, camera, old);
+      /* the passes draw once a frame: without a new one, the next drawing would show this picture again */
+      newFrame();
     },
     resize(width: number, height: number, ratio: number) {
       fresh = true;
-      now.setSize(Math.round(width * ratio), Math.round(height * ratio));
+      sizeScene(Math.round(width * ratio), Math.round(height * ratio));
       old.setSize(now.width, now.height);
       u.uRes.value.set(width * ratio, height * ratio);
       u.uR.value = ratio;
@@ -632,6 +699,8 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       full.dispose();
       deep?.dispose();
       shafts?.dispose();
+      long?.shafts.dispose();
+      long?.deep.dispose();
       lite.dispose();
       live.target = null;
     },

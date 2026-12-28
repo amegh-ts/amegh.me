@@ -6,6 +6,7 @@ import {cameraPosition, exp, float, fog as fogOf, positionWorld, uniform} from '
 import {phaseNow} from '@/engine/sky/day';
 import {U} from '@/engine/sky/uniforms';
 import {live, look, setLook} from '@/engine/core/shared';
+import {sample, turnSun} from '@/engine/look/sample';
 import {drawPoints} from '@/engine/lib/points';
 import {showStill} from './still';
 
@@ -65,6 +66,11 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
     amount = float(1).sub(exp(away.sub(14).max(0).mul(thickness).mul(low).negate()));
   scene.fogNode = fogOf(color, amount.clamp(0, 0.97));
 
+  /* the city's lighting: warm sun and blue shade at noon, a golden edge on him at dusk */
+  const warm = new THREE.Color(0xffd9a6),
+    blue = new THREE.Color(0x8fb0f0),
+    cool = rim.color.clone(),
+    gold = new THREE.Color(0xffad4f);
   const side = new THREE.Vector3(),
     way = new THREE.Vector3(),
     towards = new THREE.Vector3();
@@ -89,13 +95,18 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
       top: U.uTop.value,
       horizon: U.uHor.value,
     });
+    turnSun();
     color.value.copy(look.haze);
     thickness.value = look.thickness;
     sun.color.copy(look.sun);
-    sun.intensity = look.sunPower;
-    fill.color.copy(look.fillUp);
+    sun.color.lerp(warm, 0.6 * sample.noon);
+    sun.color.lerp(gold, sample.gold);
+    sun.intensity = look.sunPower * (1 + 0.3 * sample.noon) * (1 + sample.gain);
+    fill.color.copy(look.fillUp).lerp(blue, 0.6 * sample.noon);
+    fill.color.lerp(warm, sample.gold);
     fill.groundColor.copy(look.fillDown);
-    fill.intensity = look.fill + flash * 3.5;
+    /* where the bounce is baked, the plain fill gives up its share, or light would be counted twice */
+    fill.intensity = look.fill * (1 - 0.45 * sample.noon) * (1 - 0.12 * sample.dusk) * (1 + sample.lift) + flash * 3.5;
     live.focus.copy(key.target.position);
     sun.target.position.copy(live.focus);
     camera.getWorldDirection(side).setY(0).normalize();
@@ -104,6 +115,7 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
     towards
       .set(-side.z * -0.55 - side.x * 0.68, look.sunDir.y, side.x * -0.55 - side.z * 0.68)
       .lerp(look.sunDir, THREE.MathUtils.smoothstep(dark, 0.7, 1))
+      .lerp(sample.dir, sample.sun)
       .normalize();
     sun.position.copy(live.focus).addScaledVector(towards, 100);
     /* a film crew's lamps after dark: a cool edge from behind him, warm thrown up from the street */
@@ -116,8 +128,10 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
       .addScaledVector(side, -3)
       .add(way.set(side.z * 3, -0.6, -side.x * 3));
     /* on a wet ledge the cool edge lamp lays a broad grey glare: it is held back in rain */
-    rim.intensity = (2 + dark * 55) * (1 - 0.55 * U.uRain.value);
-    under.intensity = 1 + dark * 38;
+    rim.color.copy(cool).lerp(gold, sample.dusk);
+    rim.intensity = (2 + dark * 55 + 200 * sample.dusk * sample.edge) * (1 - 0.55 * U.uRain.value);
+    /* against a sun from ahead his near side is lifted */
+    under.intensity = 1 + dark * 38 + 4 * sample.noon + 20 * sample.dusk;
     let near = 900;
     for (const hut of live.huts) {
       const d = hut.distanceToSquared(live.focus);
@@ -132,7 +146,7 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
        last shadow would stay printed on the ground */
     shadow.autoUpdate = live.tier === 'full' || live.tier === 'medium';
     shadow.intensity = shadow.autoUpdate ? 1 : 0;
-    scene.environmentIntensity = look.env;
+    scene.environmentIntensity = look.env * (1 - 0.35 * sample.noon) * (1 + 0.5 * sample.lift);
   });
   live.renderer = renderer;
   /* for measuring from the console or a test */

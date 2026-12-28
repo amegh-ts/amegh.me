@@ -170,7 +170,7 @@ export function train(scene: THREE.Scene): StopScene {
   root.userData.far = true;
   scene.add(root);
   const ironwork = toon(0xffffff, {vertexColors: true, surface: 'paint', metalness: 0.55, roughness: 0.55});
-  mesh(track(), ironwork, 0, 0, 0, root);
+  mesh(track(), ironwork, 0, 0, 0, root).name = 'viaduct';
   const cars = new THREE.Group();
   cars.name = 'train';
   /* where it waits to come in */

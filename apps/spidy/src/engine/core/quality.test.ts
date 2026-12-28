@@ -98,11 +98,11 @@ describe('quality', () => {
     run(q, 16.7, 3);
     run(q, 40, 7);
     expect(q.level).toBe(2);
-    run(q, 16.7, 20);
+    run(q, 16.7, 4);
     expect(q.level).toBe(2);
-    run(q, 16.7, 8);
+    run(q, 16.7, 7);
     expect(q.level).toBe(1);
-    run(q, 16.7, 28);
+    run(q, 16.7, 11);
     expect(q.level).toBe(0);
   });
   it('does not climb while frames are on time but the page is busy', () => {
@@ -127,10 +127,10 @@ describe('quality', () => {
     };
     run(q, 16.7, 4);
     const waits = [climb(), climb(), climb(), climb()];
-    expect(waits[0]).toBeGreaterThanOrEqual(24);
-    expect(waits[0]).toBeLessThan(30);
-    expect(waits[1]).toBeGreaterThan(45);
-    expect(waits[2]).toBeGreaterThan(95);
+    expect(waits[0]).toBeGreaterThanOrEqual(7);
+    expect(waits[0]).toBeLessThan(13);
+    expect(waits[1]).toBeGreaterThan(15);
+    expect(waits[2]).toBeGreaterThan(31);
     expect(waits[3]).toBe(300);
   });
   it('stays down while the slowness persists', () => {

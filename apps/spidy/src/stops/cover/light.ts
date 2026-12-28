@@ -13,4 +13,15 @@ export const light: Light = {
   glow: [1, 0.72, 0.48],
   lit: [1.1, 0.97, 0.93],
   below: [0.28, 0.2, 0.38],
+  /* the low sun comes up the avenue, so its beams stand behind the water tower */
+  sun: {
+    noon: [150, 55],
+    dusk: [-10, 20],
+    beams: 1,
+    edge: 1,
+    /* at noon only: the roofs, tanks and glass are lifted out of their shade */
+    lift: [0.5, 0],
+    gain: [0.3, 0],
+    gold: [0.2, 0],
+  },
 };

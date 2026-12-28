@@ -1,5 +1,6 @@
 /* everything that is water in the air: drops, far curtains, splashes, drips, mist and the halos round lamps. All of it
    moves in the vertex stage from LIVE.time, the same on WebGPU and WebGL 2 */
+import {live} from '@/engine/core/shared';
 import * as THREE from 'three/webgpu';
 import type {Node} from 'three/webgpu';
 import {
@@ -115,7 +116,8 @@ function makeShared(world: World) {
         } else tints[i]!.set(0, 0, 0);
       }
       const {camera, renderer, scene} = world;
-      renderer.getDrawingBufferSize(size);
+      /* by the pixels the scene is drawn with, which are fewer than the canvas's */
+      size.y = live.target?.height ?? renderer.getDrawingBufferSize(size).y;
       pix.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom / Math.max(1, size.y);
       if (env && scene.environment) env.value = scene.environment;
       envStrength.value = scene.environmentIntensity;

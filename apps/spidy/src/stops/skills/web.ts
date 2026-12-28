@@ -23,6 +23,7 @@ import {
   vec3,
 } from 'three/tsl';
 import {spring, ticker} from '@/engine/hero/give';
+import {sample} from '@/engine/look/sample';
 import {rad, smoothstep, UP, V} from '@/engine/lib/math';
 import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
@@ -181,11 +182,13 @@ export function makeWeb(parent: THREE.Object3D) {
     uWet: uniform(0),
     /* 1 under a bright sky, 0 after dark */
     uNoon: uniform(1),
+    /* the low sun on the silk, in the city's lighting */
+    uGold: uniform(0),
   };
   group.userData.sag = weight.sag;
   const xy = positionGeometry.xy,
     out = length(xy),
-    {uTime, uTouch, uSag, uAt, uLit, uDay, uWet, uNoon} = uniforms,
+    {uTime, uTouch, uSag, uAt, uLit, uDay, uWet, uNoon, uGold} = uniforms,
     ring = length(xy.sub(uTouch.xy)),
     touched = exp(uTouch.z.mul(-2.4).sub(ring.mul(0.5)))
       .mul(0.2)
@@ -221,7 +224,11 @@ export function makeWeb(parent: THREE.Object3D) {
       .add(hung.mul(0.24))
       .mul(mix(float(0.45), float(1), him))
       .mul(float(1).sub(uLit.mul(0.45))),
-    silver = mix(vec3(0.42, 0.47, 0.56), vec3(1, 0.95, 0.86), catches).mul(uDay),
+    silver = mix(
+      mix(vec3(0.42, 0.47, 0.56), vec3(1, 0.95, 0.86), catches),
+      mix(vec3(0.95, 0.66, 0.36), vec3(1.7, 1.2, 0.55), catches),
+      uGold,
+    ).mul(uDay),
     /* high up and past the veil the sky is behind it, and against a bright sky silk is seen dark */
     shaded = smooth_(-1.4, 0.8, xy.y)
       .mul(smooth_(1.25, 1.9, rim))
@@ -230,9 +237,11 @@ export function makeWeb(parent: THREE.Object3D) {
     glint = smooth_(0.66, 0.8, texture(NOISE, xy.mul(1.7).add(vec2(uTime.mul(0.021), uTime.mul(-0.013)))).g)
       .mul(patch.add(0.25))
       .mul(uNoon.oneMinus()),
-    thread_ = mix(silver, vec3(0.02, 0.03, 0.055), shaded.mul(float(1).sub(catches.mul(0.25)))).add(
-      vec3(1.5, 1.7, 2.2).mul(glint),
-    );
+    thread_ = mix(
+      silver,
+      vec3(0.02, 0.03, 0.055),
+      shaded.mul(float(1).sub(catches.mul(0.25))).mul(uGold.mul(-0.75).add(1)),
+    ).add(vec3(1.5, 1.7, 2.2).mul(glint));
   paint.colorNode = mix(thread_, vec3(1, 0.6, 0.01), min(float(1), lit.mul(1.5)));
   paint.opacityNode = mix(a.add(shaded.mul(0.36)).add(glint.mul(0.6)).min(1), mix(float(0.55), float(1), him), lit);
   const silk = new THREE.Mesh(thread.done(), paint);
@@ -288,6 +297,7 @@ export function makeWeb(parent: THREE.Object3D) {
       uniforms.uDay.value = 1 - 0.52 * dark + U.uFlash.value;
       /* wet silk is heavy with water and shows more */
       uniforms.uWet.value = wet;
+      uniforms.uGold.value = sample.dusk;
       uniforms.uNoon.value = (1 - smoothstep(0.35, 0.75, dark)) * (1 - Math.min(1, U.uCover.value) * 0.5);
       drops.visible = wet > 0.04;
       (drops.material as THREE.MeshBasicMaterial).color.setRGB(0.75, 0.85, 1).multiplyScalar(1.25 - 0.6 * dark);

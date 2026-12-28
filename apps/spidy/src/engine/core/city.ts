@@ -25,6 +25,7 @@ import {makeIdle} from '@/engine/hero/idle';
 import {makeRunner} from '@/engine/hero/skeleton';
 import type {Kit} from '@/engine/hero/suit';
 import {listen} from '@/engine/input/pointer';
+import {type Ground, join, rich, sample, SUN} from '@/engine/look/sample';
 import {lens} from '@/engine/lib/line';
 import {inkK} from '@/engine/lib/materials';
 import {FINE, restWhileHidden} from '@/engine/lib/merge';
@@ -208,6 +209,8 @@ export function createCity(
   /** the sharpest this screen is drawn: read again when the window moves to another */
   const sharpest = () => Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75);
   let sharp = sharpest();
+  /** the canvas has the screen's own pixels; the scene is drawn with fewer and brought up in the finishing pass */
+  const canvasRatio = () => Math.min(devicePixelRatio || 1, 2);
   const quality = makeQuality(sharp, relayout, {
     mode: store.get().graphics,
     weak: modest(navigator),
@@ -257,7 +260,7 @@ export function createCity(
   function layout() {
     measure(view, canvas);
     Object.assign(seeing, {height: view.height, fov: view.fov});
-    renderer.setPixelRatio(quality.ratio);
+    renderer.setPixelRatio(canvasRatio());
     renderer.setSize(view.width, view.height, false);
     post.resize(view.width, view.height, quality.ratio);
     camera.aspect = view.width / view.height;
@@ -276,6 +279,24 @@ export function createCity(
     follow = makeFollow(engine),
     cues = makeCues(engine, {dust, shade, words});
   listen(engine);
+  /* each stop's sun, and what the city's lighting is made from */
+  const ground: Ground = {
+    stops: stops.map(s => ({position: s.place.position, azimuth: s.place.azimuth, sun: s.light.sun ?? SUN})),
+    tower: stops.findIndex(s => s.id === 'experience'),
+    boxes: city.boxes,
+    phone: mobile,
+    movers: () => [
+      hero.root,
+      threads.bangles.L.root,
+      threads.bangles.R.root,
+      ...groups,
+      ...cranes.flat(),
+      ...scene.children.filter(o => o.name === 'traffic'),
+    ],
+  };
+  join(ground);
+  /* for trying a stop's sun from the console or a test */
+  if (import.meta.env.DEV) Object.assign(window, {__suns: ground.stops.map(s => s.sun)});
   const living: CityExtra[] = [];
   /* development: what each extra added, so that it can be taken out and put back */
   const added: THREE.Object3D[] = [];
@@ -369,6 +390,7 @@ export function createCity(
     U.uHero.value.copy(motion.center).sub(camera.position).normalize();
     U.uTime.value = time;
     WATER.uSeaTime.value = still;
+    sample.at = shown;
     setLight(lights, shown, soft, key, fog);
     const gale = live(trip.dt, soft, key, fog);
     /* in a dark sky the light follows him a little */
@@ -585,7 +607,12 @@ export function createCity(
     'resize',
     () => {
       const now = sharpest();
-      if (now === sharp && canvas.clientWidth === view.width && canvas.clientHeight === view.height) {
+      if (
+        now === sharp &&
+        renderer.getPixelRatio() === canvasRatio() &&
+        canvas.clientWidth === view.width &&
+        canvas.clientHeight === view.height
+      ) {
         /* a phone's address bar: only how the stops are framed depends on what is visible */
         if (!view.narrow) return;
         frameStops(view, places);
@@ -642,6 +669,14 @@ export function createCity(
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
     far.sync(true, trip.station, quality.level >= LEVEL.lazy);
     const loads = extras.map(load => load());
+    /* made before the first compile: added afterwards, every program would be made a second time, in view */
+    if (rich()) {
+      const heavy = await import('@/engine/look/kit');
+      if (signal.aborted) return;
+      sample.at = trip.station;
+      if (shared.renderer?.hasInitialized()) heavy.makeKit(ground);
+      else shared.ready.add(() => heavy.makeKit(ground));
+    }
     await Promise.all([
       compiledShown(renderer, scene, camera),
       post.warm(),

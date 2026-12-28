@@ -25,6 +25,7 @@ import {MOON} from '@/engine/sky/day';
 import {lampPosts, makeLampGlow} from '@/engine/sky/night';
 import {U} from '@/engine/sky/uniforms';
 import {live, look, NOISE} from '@/engine/core/shared';
+import {sample} from '@/engine/look/sample';
 
 export function makeSky(scene: THREE.Scene) {
   const c = {
@@ -41,7 +42,9 @@ export function makeSky(scene: THREE.Scene) {
     disc_ = uniform(0),
     moon = uniform(0),
     night = uniform(0),
-    flash = uniform(0);
+    flash = uniform(0),
+    /* the lighting sample's brighter evening toward the sun */
+    glow = uniform(0);
   live.before.add(() => {
     for (const key of ['zenith', 'horizon', 'lit', 'belly', 'haze', 'sun'] as const) c[key].value.copy(look[key]);
     sunDir.value.copy(look.sunDir);
@@ -54,6 +57,7 @@ export function makeSky(scene: THREE.Scene) {
     moon.value =
       U.uMoon.value * Math.min(1, Math.max(0, (U.uDarkness.value - 0.6) * 2.5)) * Math.max(0, 1 - U.uRain.value * 3);
     flash.value = U.uFlash.value;
+    glow.value = sample.dusk * (1 - U.uCover.value);
   });
 
   /* by direction: gradient, soft clouds, sun or moon, stars */
@@ -79,6 +83,7 @@ export function makeSky(scene: THREE.Scene) {
       tone = mix(c.lit, c.belly, thick.mul(0.9)).add(c.sun.mul(toSun.pow(8)).mul(thick.oneMinus()).mul(0.12));
     let col = mix(base, tone.mul(fine.mul(0.16).add(1)), amount.mul(smoothstep(0, 0.14, y)));
     col = mix(c.haze, col, smoothstep(-0.02, cover.mul(0.12).add(0.1), y));
+    col = col.add(vec3(0.75, 0.36, 0.1).mul(toSun.pow(4)).mul(glow));
     const face = vec3(...MOON).normalize(),
       m = dir.dot(face).max(0);
     if (disc) {

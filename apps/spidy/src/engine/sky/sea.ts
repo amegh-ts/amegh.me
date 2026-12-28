@@ -338,11 +338,15 @@ export function makeSea(scene: THREE.Scene, mobile: boolean) {
 
     /* drawn only while the bay is looked at from near by, with nothing behind it */
     const base = glass.reflector,
+      canvas = new THREE.Vector2(),
       draw = base.updateBefore.bind(base),
       clear = new THREE.Color(),
       bay = new THREE.Vector3(-35, 4, -290);
     base.updateBefore = frame => {
       if (u.mirror.value <= 0) return;
+      /* by the pixels the scene is drawn with, not the canvas's, which the finishing pass brings it up to */
+      if (live.target)
+        base.resolutionScale = (0.45 * live.target.height) / frame.renderer!.getDrawingBufferSize(canvas).y;
       const renderer = frame.renderer!,
         alpha = renderer.getClearAlpha();
       renderer.getClearColor(clear as never);

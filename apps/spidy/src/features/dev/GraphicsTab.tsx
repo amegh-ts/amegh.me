@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {reduced, useStore} from '@/app/store';
 import {devPort} from '@/engine/core/devPort';
+import {sample, setSample, watch} from '@/engine/look/sample';
 import {changes, chooseGraphics, dress, holdGraphics} from './actions';
 import {Btn, Row, Seg} from './parts';
 import {panel, usePanel} from './state';
@@ -12,6 +13,7 @@ export function GraphicsTab() {
   useSyncExternalStore(changes.subscribe, changes.get);
   const graphics = useStore(s => s.graphics),
     held = devPort()?.quality.held?.() ?? null,
+    lit = useSyncExternalStore(watch, () => sample.on),
     {areas, markers, box} = usePanel();
   return (
     <>
@@ -44,6 +46,24 @@ export function GraphicsTab() {
           {LEVELS.map(level => (
             <Btn key={level} kind="choice" id={`gfx-${level}`} on={held === level} do={() => void holdGraphics(level)}>
               level {level}
+            </Btn>
+          ))}
+        </Seg>
+      </Row>
+      <Row label="Lighting" find="light shadows sun beams tower">
+        <Seg cols={2}>
+          {([false, true] as const).map(on => (
+            <Btn
+              key={String(on)}
+              kind="choice"
+              id={on ? 'sample-new' : 'sample-old'}
+              on={lit === on}
+              do={() => {
+                setSample(on);
+                devPort()?.step();
+              }}
+            >
+              {on ? 'new' : 'old'}
             </Btn>
           ))}
         </Seg>

@@ -14,6 +14,8 @@ const EACH = 12;
 /** how far bays are drawn, and how far in full, by level: desktop, then phone */
 const REACH = {full: [150, 40], medium: [90, 28]},
   PHONE = {full: [34, 15], medium: [26, 12]};
+/** a box whose bays are left out, because something else stands there: see `look/kit.ts` */
+export const dropped = {box: -1};
 /** buildings a phone draws in full */
 const NEAREST = 3;
 
@@ -55,9 +57,10 @@ export function cellCull(
   return (camera: THREE.PerspectiveCamera) => {
     camera.updateMatrixWorld();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (view.equals(last) && tier === live.tier) return;
+    const now = `${live.tier} ${dropped.box}`;
+    if (view.equals(last) && tier === now) return;
     last.copy(view);
-    tier = live.tier;
+    tier = now;
     frustum.setFromProjectionMatrix(view, camera.coordinateSystem);
     const level = live.tier === 'full' ? 'full' : live.tier === 'medium' ? 'medium' : null,
       [reach, whole] = level ? (phone ? PHONE : REACH)[level] : [0, 0],
@@ -65,6 +68,7 @@ export function cellCull(
     near.clear();
     const inView: number[] = [];
     for (let i = 0; i < count; i++) {
+      if (cells.building[i] === dropped.box) continue;
       ball.center.fromArray(middle, i * 3);
       const d = ball.center.distanceTo(eye);
       if (d > reach) continue;
