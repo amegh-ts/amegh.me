@@ -63,7 +63,7 @@ Full details: [docs/releasing.md](docs/releasing.md).
 
 ## Env files and secrets (dotenvx)
 
-Env files are committed, and this repo is public. So a secret in `apps/<app>/.env` is encrypted with [dotenvx](https://dotenvx.com). `pnpm env:check` (part of `pnpm check` and CI) fails on a readable one.
+Env files are committed, and this repo is public. So a secret in `apps/<app>/.env` is encrypted with [dotenvx](https://dotenvx.com). `pnpm env:check` (part of `pnpm check` and CI) fails on a readable one, also one left in a comment. It is not a secret scanner: a secret written as ordinary text in a comment, or given a `VITE_` name, gets through.
 
 These commands run inside the app's folder, so the key stays next to its `.env`:
 
