@@ -6,6 +6,8 @@ import {
   abs,
   attribute,
   cameraViewMatrix,
+  dFdx,
+  dFdy,
   float,
   floor,
   fract,
@@ -29,7 +31,8 @@ import {BLOCK, Z0} from '@/engine/city/layout';
 import {wetten} from '@/realistic/rain';
 import {live, NOISE} from '@/engine/core/shared';
 import {makeDetail} from './detail';
-import {air, FLOOR, h, masonry, pane, rgb, windowOf, type F, type V3} from './walls';
+import {LAYER, sample, TILE} from './maps';
+import {air, FLOOR, grime, h, masonry, pane, rgb, windowOf, type F, type V3} from './walls';
 
 export function wallMat(places: StopPlace[]) {
   const s = air();
@@ -69,19 +72,26 @@ export function wallMat(places: StopPlace[]) {
     far = smoothstep(0.3, 0.8, max(w.x, w.y));
 
   const uvw = vec2(along, at.y),
-    stone = masonry(uvw, seed, type),
+    stone = masonry(uvw, seed, type, at.x.mul(n.z).sub(at.z.mul(n.x)), {is: roof, at: at.xz}),
     room = pane(id, f.sub(vec2(x0, y0)).div(vec2(x1.sub(x0), y1.sub(y0))), seed, type, right, n, float(0));
   const low = ground
     .mul(smoothstep(-2, 10, at.y).oneMinus())
     .mul(0.13)
     .oneMinus();
-  let wall: V3 = stone.colour.mul(low);
+  const inPane = f.sub(vec2(x0, y0)).div(vec2(x1.sub(x0), y1.sub(y0))),
+    foot = ground
+      .mul(smoothstep(-2, 2.5, at.y).oneMinus())
+      .mul(0.3)
+      .oneMinus();
+  let wall: V3 = stone.colour
+    .mul(low)
+    .mul(foot)
+    .mul(mix(grime(uvw, inPane, f.y), float(1), far));
   wall = mix(wall, stone.trim, max(max(frame, step(f.y, 0.035).mul(curtain)), floors));
   wall = mix(wall, rgb(0x3f5232), s.moss.mul(smoothstep(0.6, 0.85, texture(NOISE, uvw.mul(0.05)).r)).mul(0.5));
 
-  /* a flat roof: gravel and felt in sheets, with small stains only: broad ones read as holes from above */
+  /* a flat roof: felt in sheets, with small stains only: broad ones read as holes from above */
   const flat = at.xz,
-    gravel = texture(NOISE, flat.mul(0.9)),
     stain = texture(NOISE, flat.mul(0.31)),
     sheet = fract(flat.div(vec2(3.4, 2.2))),
     seam = max(step(sheet.x, 0.012), step(sheet.y, 0.018)),
@@ -91,7 +101,7 @@ export function wallMat(places: StopPlace[]) {
           .mul(0.12)
           .add(0.94),
       )
-      .mul(gravel.g.sub(0.5).mul(0.55).add(1))
+      .mul(stone.scan.ratio)
       .mul(stain.a.sub(0.5).mul(0.22).add(1))
       .mul(smoothstep(0.66, 0.8, stain.r).mul(-0.14).add(1))
       .mul(seam.mul(-0.3).add(1));
@@ -116,14 +126,20 @@ export function wallMat(places: StopPlace[]) {
       smoothstep(y1.sub(0.06), y1, f.y).sub(smoothstep(y0, y0.add(0.06), f.y).oneMinus()),
     ).mul(frame.add(glass.mul(0.6))),
     side = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(0, 0, roof.mul(0.001)))),
-    rough = vec2(gravel.r, gravel.a).sub(0.5).mul(0.3).mul(roof);
+    /* the scan's own relief: joints and stones on a wall, grit on a roof */
+    relief = side
+      .mul(stone.lean.x)
+      .add(vec3(0, stone.lean.y, 0))
+      .mul(share.oneMinus().mul(frame.oneMinus()).mul(roof.oneMinus()))
+      .add(vec3(stone.scan.lean.x, 0, stone.scan.lean.y.negate()).mul(roof));
   m.normalNode = normalize(
     cameraViewMatrix.mul(
       vec4(
         normalize(
           n
             .add(side.mul(bump.x.mul(0.5).mul(far.oneMinus())))
-            .add(vec3(rough.x, bump.y.mul(0.5).mul(far.oneMinus()), rough.y)),
+            .add(vec3(0, bump.y.mul(0.5).mul(far.oneMinus()), 0))
+            .add(relief),
         ),
         0,
       ),
@@ -168,17 +184,17 @@ export function groundMat(_mobile: boolean) {
   const fine = texture(NOISE, at.xz.mul(0.53)),
     mid = texture(NOISE, at.xz.mul(0.071)),
     broad = texture(NOISE, at.xz.mul(0.013)),
-    slab = fract(at.xz.div(1.6)),
-    seam = max(step(slab.x, 0.025), step(slab.y, 0.025)).mul(smoothstep(0.03, 0.09, max(w.x, w.y)).oneMinus()),
-    paving = rgb(0x89857e)
-      .mul(
-        h(floor(at.xz.div(1.6)))
-          .mul(0.22)
-          .add(0.89),
-      )
-      .mul(mid.a.sub(0.5).mul(0.45).add(1))
-      .mul(fine.g.sub(0.5).mul(0.35).add(1))
-      .mul(float(1).sub(seam.mul(0.45))),
+    /* asphalt, concrete kerbs or pavers under this pixel: one look for all three */
+    onKerb = step(0.5, kerb),
+    onRoad = step(0.5, asphalt),
+    layer = mix(mix(float(LAYER.pavers), float(LAYER.concrete), onKerb), float(LAYER.asphalt), onRoad),
+    tile = mix(
+      mix(float(TILE[LAYER.pavers]!), float(TILE[LAYER.concrete]!), onKerb),
+      float(TILE[LAYER.asphalt]!),
+      onRoad,
+    ),
+    scan = sample(layer, at.xz.div(tile), [dFdx(at.xz).div(tile), dFdy(at.xz).div(tile)]),
+    paving = rgb(0x89857e).mul(scan.ratio).mul(scan.ao).mul(mid.a.sub(0.5).mul(0.35).add(1)),
     /* where wheels run it is polished and darker; patches and cracks elsewhere */
     wheel = band(abs(ax.sub(1.9)).sub(0.75), 0.35, float(0.3)).add(band(abs(ax.sub(5.4)).sub(0.75), 0.35, float(0.3))),
     patch = step(0.66, texture(NOISE, floor(at.xz.div(vec2(2.4, 5))).mul(0.137)).r),
@@ -186,11 +202,11 @@ export function groundMat(_mobile: boolean) {
       .oneMinus()
       .mul(step(0.5, broad.a)),
     tar = rgb(0x434345)
-      .mul(mid.r.sub(0.5).mul(0.45).add(1))
-      .mul(fine.g.sub(0.5).mul(0.7).add(1))
+      .mul(mix(vec3(1), scan.ratio, 1.15))
+      .mul(mid.r.sub(0.5).mul(0.35).add(1))
       .mul(wheel.mul(-0.2).add(1))
       .mul(patch.mul(-0.22).add(1))
-      .mul(crack.mul(-0.45).add(1)),
+      .mul(crack.mul(-0.25).add(1)),
     /* drain gratings in the gutter and a manhole now and then */
     grate = band(mod(z, 19).sub(9.5), 0.45, w.y)
       .mul(gutter)
@@ -206,7 +222,8 @@ export function groundMat(_mobile: boolean) {
   c = mix(
     c,
     rgb(0x9d9a93)
-      .mul(mid.a.mul(0.4).add(0.8))
+      .mul(scan.ratio)
+      .mul(mid.a.mul(0.3).add(0.85))
       .mul(step(0.05, fract(z)).mul(0.3).add(0.7))
       .mul(
         h(vec2(floor(z), x.sign()))
@@ -216,7 +233,8 @@ export function groundMat(_mobile: boolean) {
     kerb,
   );
   c = mix(c, c.mul(0.6), gutter.mul(0.7));
-  c = mix(c, rgb(0xbfbaa9), max(line, zebra).mul(paintWear).mul(0.9));
+  /* paint lies thin over the grain of the road: its cracks show through */
+  c = mix(c, rgb(0xbfbaa9).mul(mix(vec3(1), scan.ratio, 0.35)), max(line, zebra).mul(paintWear).mul(0.9));
   c = mix(
     c,
     rgb(0x444345).mul(
@@ -228,9 +246,11 @@ export function groundMat(_mobile: boolean) {
   );
   c = c.mul(grate.mul(-0.75).add(1));
   m.colorNode = c;
-  m.roughnessNode = mix(float(0.85), float(0.93).sub(wheel.mul(0.18)), asphalt).sub(cover.mul(0.4));
+  m.roughnessNode = scan.rough.add(0.04).sub(wheel.mul(asphalt).mul(0.18)).clamp(0.5, 0.97).sub(cover.mul(0.4));
+  const lean = scan.lean.mul(cover.oneMinus());
+  m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(lean.x, 1, lean.y.negate())), 0)).xyz);
   m.metalnessNode = cover.mul(0.6);
   const broken = fine.a.mul(0.8).add(0.3);
   m.emissiveNode = c.mul(s.pool(normalWorld)).mul(1.9).add(s.streaks().mul(s.wet).mul(broken).mul(0.9));
-  return wetten(m, {porosity: 0.75, pools: true}) as unknown as THREE.MeshStandardMaterial;
+  return wetten(m, {porosity: 0.75, pools: true, height: scan.height}) as unknown as THREE.MeshStandardMaterial;
 }

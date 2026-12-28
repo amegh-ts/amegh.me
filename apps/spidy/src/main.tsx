@@ -7,6 +7,7 @@ import {createRoot} from 'react-dom/client';
 import App from '@/app/App';
 import {smallHero} from '@/app/smallHero';
 import {preloadHero} from '@/engine/lib/heroFiles';
+import {wallData} from '@/engine/lib/wallFiles';
 import {wantsPlain} from '@/app/prefs';
 import {reduced} from '@/app/store';
 import {arrive} from '@/features/arrival';
@@ -24,6 +25,7 @@ classList.toggle('calm', reduced);
 /* the city's code and the hero's files set off together, before the page is even drawn */
 if (webgl) {
   preloadHero(smallHero());
+  wallData().catch(() => {});
   import('@/app/startScene').catch(() => {});
 }
 

@@ -1,10 +1,13 @@
 /* a small facade kit: rules say what a front of a building carries, and the fronts the stop cameras see get it. Three
    shapes, scaled per copy, so the whole city's kit is three drawing calls and their outlines */
 import * as THREE from 'three';
+import type {MeshStandardNodeMaterial} from 'three/webgpu';
+import {float, mix, normalViewGeometry, normalize, vec3, vec4} from 'three/tsl';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {StopPlace} from '@/engine/core/types';
 import {toon} from '@/engine/lib/materials';
 import {makeRandom} from '@/engine/lib/random';
+import {LAYER, onFaces} from './maps';
 import {WALLS} from './walls';
 
 export type Kind = 'cornice' | 'parapet' | 'course' | 'hood' | 'fin' | 'balcony' | 'awning';
@@ -256,11 +259,22 @@ const SHAPE: Record<Kind, 'box' | 'balcony' | 'awning'> = {
   awning: 'awning',
 };
 
+/** the trims are dressed stone: the concrete scan under each one's own colour */
+function trimPaint() {
+  const mat = toon(0xffffff, {surface: 'stone'} as object),
+    node = mat as unknown as MeshStandardNodeMaterial,
+    scan = onFaces(LAYER.concrete);
+  node.colorNode = vec4(mix(vec3(1), scan.ratio, 1.2).mul(mix(float(1), scan.ao, 0.7)), 1);
+  node.roughnessNode = scan.rough.add(0.1).clamp(0.55, 0.95);
+  node.normalNode = normalize(normalViewGeometry.add(scan.tilt));
+  return mat;
+}
+
 /** one group, so the copies are not taken for things standing on roofs */
 export function facadeMeshes(list: Placed[], _mobile: boolean) {
   const group = new THREE.Group(),
     geos = shapes(),
-    mat = toon(0xffffff, {surface: 'stone'} as object),
+    mat = trimPaint(),
     M = new THREE.Matrix4(),
     P = new THREE.Vector3(),
     Q = new THREE.Quaternion(),

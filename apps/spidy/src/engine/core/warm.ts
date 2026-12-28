@@ -2,6 +2,7 @@
    takes a real object to walk, so parts are compiled one by one */
 import * as THREE from 'three';
 import type {WebGPURenderer} from 'three/webgpu';
+import {mapsIn} from '@/engine/city/maps';
 import {prepareAhead, watchPasses} from '@/engine/core/ahead';
 import {outOfSight} from '@/engine/core/unseen';
 import {live} from '@/engine/core/shared';
@@ -48,7 +49,7 @@ export async function compiled(
     the last one, just before the first picture, waits for both */
 let early: Promise<void> | undefined;
 export async function compiledShown(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-  await compiled(renderer, scene, camera);
+  await Promise.all([compiled(renderer, scene, camera), mapsIn()]);
   if (early) await Promise.all([early, live.prepare?.()]);
   else early = live.prepare?.();
 }

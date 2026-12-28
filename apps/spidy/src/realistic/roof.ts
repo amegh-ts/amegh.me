@@ -1,11 +1,12 @@
 /* his roof, nearest the camera: the ledge his hands and feet rest on, parapet, deck and what stands on it */
 import * as THREE from 'three/webgpu';
-import {color, float, fract, mix, positionWorld, vec3} from 'three/tsl';
+import {color, float, fract, mix, normalize, normalViewGeometry, positionWorld, smoothstep, vec3} from 'three/tsl';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {bumpNormal} from 'three/examples/jsm/generators/city/CityGeneratorUtils.js';
 import type {Lot} from '@/engine/city/layout';
 import {GY} from '@/engine/city/layout';
+import {LAYER, meanOf, onFaces} from '@/engine/city/maps';
 import {LIVE, type World} from './world';
 import {grain, speck, stone, streaks} from './noise';
 import {wetten} from './rain/wet';
@@ -54,24 +55,24 @@ function deck() {
   let c = color(0x4a4744).mul(grit.mul(0.3).add(grain(1.6).mul(0.22)).add(1));
   c = mix(c, color(0x2a2724), stain.mul(0.65));
   c = mix(c, color(0x1c1b1b), patch.mul(0.8));
-  m.colorNode = mix(c, color(0x131212), lap.mul(0.8));
+  const scan = onFaces(LAYER.felt);
+  m.colorNode = mix(c, color(0x131212), lap.mul(0.8)).mul(scan.ratio);
   m.roughnessNode = float(0.9).sub(stain.mul(0.18)).sub(patch.mul(0.28)).sub(lap.mul(0.2)).add(grit.mul(0.06));
-  m.normalNode = bumpNormal(grit.mul(0.006).add(grain(3).mul(0.008)).add(lap.mul(0.018)).add(patch.mul(0.01)));
+  m.normalNode = normalize(bumpNormal(grain(3).mul(0.008).add(lap.mul(0.018)).add(patch.mul(0.01))).add(scan.tilt));
   return {m, joint: lap.oneMinus()};
 }
 
-/** brickwork in running bond, for the stair hut and the walls under the roof */
+/** the red brick scan, for the stair hut and the walls under the roof */
 function brick(base: number, windows: boolean) {
   const m = new THREE.MeshStandardNodeMaterial(),
+    scan = onFaces(LAYER.red),
     across = positionWorld.x.add(positionWorld.z),
-    row = positionWorld.y.div(0.17),
-    r = row.floor(),
-    col = across.div(0.42).add(r.mod(2).mul(0.5)),
-    joint = fract(col).sub(0.5).abs().smoothstep(0.45, 0.485).max(fract(row).sub(0.5).abs().smoothstep(0.4, 0.46)),
-    one = col.floor().add(r.mul(57)).mul(12.9898).sin().mul(43758.5453).fract();
-  let c = color(base).mul(one.mul(0.4).add(0.8)).mul(streaks(1.1).mul(0.35).add(1)).mul(speck(9).mul(0.12).add(1));
-  c = mix(c, color(0x8a8478), joint.mul(0.55));
-  let rough: THREE.Node<'float'> = float(0.88);
+    joint = smoothstep(0.45, 0.72, scan.height).oneMinus();
+  let c = mix(color(base), meanOf(float(LAYER.red)), 0.5)
+    .mul(scan.ratio)
+    .mul(scan.ao)
+    .mul(streaks(1.1).mul(0.35).add(1));
+  let rough: THREE.Node<'float'> = scan.rough;
   let glow: THREE.Node<'vec3'> = vec3(0, 0, 0);
   if (windows) {
     const u = across.div(2.6),
@@ -92,7 +93,7 @@ function brick(base: number, windows: boolean) {
   m.colorNode = c;
   m.roughnessNode = rough;
   m.emissiveNode = glow;
-  m.normalNode = bumpNormal(joint.oneMinus().mul(0.012).add(speck(16).mul(0.003)));
+  m.normalNode = normalize(normalViewGeometry.add(scan.tilt.mul(1.15)));
   return {m, joint: joint.oneMinus()};
 }
 
@@ -119,12 +120,22 @@ export function join(g: THREE.Group) {
 
 /** the roof's materials. `pools`: water also stands on the level faces of the stonework, as the whole site wants */
 export function roofMaterials(pools = false) {
+  /* the stonework: the concrete scan over its own paint */
+  const dressed = (s: Parameters<typeof stone>[0]) => {
+    const m = stone(s),
+      scan = onFaces(LAYER.concrete);
+    m.colorNode = (m.colorNode as THREE.Node<'vec3'>)
+      .mul(mix(vec3(1), scan.ratio, 0.45))
+      .mul(mix(float(1), scan.ao, 0.6));
+    m.normalNode = normalize((m.normalNode as THREE.Node<'vec3'>).add(scan.tilt));
+    return m;
+  };
   const felt = deck(),
     hutBrick = brick(0x8a5844, false),
     /* hollows a stride across: the noise the rain fills puddles by is far broader than anything on a roof */
     hollow = grain(0.55).add(0.62).clamp(0, 1),
     mineral = (s: Parameters<typeof stone>[0], porosity: number, runs = false) =>
-      wetten(stone(s), {porosity, pools, runs: runs && !pools, height: pools ? hollow : undefined}),
+      wetten(dressed(s), {porosity, pools, runs: runs && !pools, height: pools ? hollow : undefined}),
     lens = new THREE.MeshStandardNodeMaterial({color: 0x777777, roughness: 0.3});
   lens.emissiveNode = color(0xffc27a).mul(LIVE.dark).mul(7);
   return {

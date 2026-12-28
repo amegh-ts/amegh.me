@@ -8,7 +8,6 @@ import {
   float,
   floor,
   fract,
-  fwidth,
   max,
   mix,
   normalize,
@@ -23,6 +22,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
+import {LAYER, meanOf, sample, TILE} from './maps';
 import {lampSlots} from '@/engine/sky/lamps';
 import {U} from '@/engine/sky/uniforms';
 import {live, NOISE} from '@/engine/core/shared';
@@ -112,44 +112,96 @@ export function windowOf(seed: F, type: F) {
 
 let walls: ReturnType<typeof uniformArray<'color'>> | null = null;
 
-/** the masonry of one point of a wall. `uvw`: along the wall and up, in metres */
-export function masonry(uvw: V2, seed: F, type: F) {
+/* what each of the 24 wall colours is made of, and how far the scan is pulled towards that colour */
+const MADE_OF: number[] = [
+  /* brick: red, tan, and painted brick */
+  [LAYER.red, LAYER.red, LAYER.tan, LAYER.red, LAYER.tan, LAYER.red],
+  /* stone and render */
+  [LAYER.stone, LAYER.stone, LAYER.concrete, LAYER.plaster, LAYER.plaster, LAYER.stone],
+  /* between the panes of a glass tower */
+  [LAYER.concrete, LAYER.concrete, LAYER.concrete, LAYER.concrete, LAYER.concrete, LAYER.concrete],
+  /* long-window fronts */
+  [LAYER.concrete, LAYER.plaster, LAYER.concrete, LAYER.tan, LAYER.plaster, LAYER.concrete],
+].flat();
+const TINTED: number[] = [
+  [0.45, 0.6, 0.55, 0.55, 0.8, 0.85],
+  [0.6, 0.65, 0.8, 0.75, 0.85, 0.65],
+  [1, 1, 1, 1, 1, 1],
+  [0.85, 0.85, 0.85, 0.7, 0.85, 0.85],
+].flat();
+let madeOf: ReturnType<typeof uniformArray<'float'>> | null = null,
+  tinted: ReturnType<typeof uniformArray<'float'>> | null = null,
+  tiles: ReturnType<typeof uniformArray<'float'>> | null = null;
+
+/** the masonry of one point of a wall. `uvw`: along the wall and up, in metres. `u`: the same place counted from left
+    to right as seen, for the scan to lie the right way round. `flat`: where the face is a flat roof instead */
+export function masonry(uvw: V2, seed: F, type: F, u: F = uvw.x, flat?: {is: F; at: V2}) {
   walls ??= uniformArray<'color'>(
     WALLS.flat().map(c => new THREE.Color(c)),
     'color',
   );
-  const base = walls.element(type.add(0.5).toInt().mul(6).add(wallPick(seed).toInt())) as unknown as V3,
-    trim = mix(rgb(0xcfc4ad), rgb(0x9aa3aa), step(1.5, type).mul(step(type, 2.5)));
+  madeOf ??= uniformArray<'float'>(MADE_OF, 'float');
+  tinted ??= uniformArray<'float'>(TINTED, 'float');
+  tiles ??= uniformArray<'float'>(TILE, 'float');
+  const which = type.add(0.5).toInt().mul(6).add(wallPick(seed).toInt()),
+    base = walls.element(which) as unknown as V3,
+    trim = mix(rgb(0xcfc4ad), rgb(0x9aa3aa), step(1.5, type).mul(step(type, 2.5))),
+    tower = step(1.5, type).mul(step(type, 2.5));
+  let layer = madeOf.element(which) as unknown as F;
+  /* each building starts the tile somewhere else, and half of them lay it the other way round */
+  const mirror = step(0.5, h(vec2(floor(seed.mul(211)), 9)))
+      .mul(2)
+      .sub(1),
+    offset = vec2(h(vec2(floor(seed.mul(89)), 11)), h(vec2(floor(seed.mul(149)), 13)));
+  let uv: V2 = vec2(u.mul(mirror), uvw.y.negate())
+    .div(tiles.element(layer.add(0.5).toInt()) as unknown as F)
+    .add(offset);
+  if (flat) {
+    layer = mix(layer, float(LAYER.felt), flat.is);
+    uv = mix(uv, flat.at.div(TILE[LAYER.felt]!), flat.is);
+  }
+  const scan = sample(layer, uv),
+    own = mix(meanOf(madeOf.element(which) as unknown as F), base, tinted.element(which) as unknown as F),
+    /* painted over, a wall keeps its joints and grain but loses the many colours of its bricks */
+    grey = scan.ratio.dot(vec3(0.21, 0.72, 0.07)),
+    ratio = mix(scan.ratio, vec3(grey), tinted.element(which) as unknown as F),
+    /* a glass tower keeps its smooth spandrels */
+    strong = tower.mul(-0.7).add(1);
   const grain = texture(NOISE, uvw.mul(0.37)),
     blotch = texture(NOISE, uvw.mul(0.031)),
-    streak = texture(NOISE, uvw.mul(vec2(0.21, 0.012))),
-    brick = step(type, 0.5),
-    course = vec2(uvw.x.div(0.5).add(floor(uvw.y.div(0.16)).mul(0.5)), uvw.y.div(0.16)),
-    /* ashlar blocks on stone */
-    cell = mix(course.mul(vec2(0.38, 0.29)), course, brick),
-    jw = fwidth(cell),
-    near = smoothstep(0.18, 0.55, max(jw.x, jw.y)).oneMinus(),
-    joint = max(
-      smoothstep(float(0.09), float(0.09).add(jw.y), fract(cell.y)).oneMinus(),
-      smoothstep(float(0.045), float(0.045).add(jw.x), fract(cell.x)).oneMinus(),
-    ).mul(near),
-    /* each brick or block its own shade */
-    own = h(floor(cell))
-      .sub(0.5)
-      .mul(mix(float(0.12), float(0.42), brick))
-      .mul(near)
-      .add(1);
-  const soot = smoothstep(0.55, 0.85, streak.a.add(blotch.r.sub(0.5))).mul(0.24);
-  const colour = base
-    .mul(own)
-    .mul(grain.g.sub(0.5).mul(0.35).add(1))
-    .mul(blotch.a.sub(0.5).mul(0.34).add(1))
+    streak = texture(NOISE, uvw.mul(vec2(0.21, 0.012)));
+  const soot = smoothstep(0.55, 0.85, streak.a.add(blotch.r.sub(0.5))).mul(0.2);
+  const colour = own
+    .mul(mix(vec3(1), ratio, strong.mul(0.88)))
+    .mul(mix(float(1), scan.ao, strong.mul(0.7)))
+    .mul(blotch.a.sub(0.5).mul(0.3).add(1))
     .mul(soot.oneMinus());
   return {
-    colour: mix(colour, rgb(0x8d857a), joint.mul(mix(float(0.25), float(0.6), brick))),
+    colour,
     trim: trim.mul(grain.g.sub(0.5).mul(0.25).add(1)).mul(soot.mul(0.7).oneMinus()),
-    rough: float(0.9).sub(grain.r.mul(0.12)),
+    rough: mix(scan.rough.clamp(0.55, 1), float(0.55), tower),
+    /* how the face leans, along `u` and up */
+    lean: vec2(scan.lean.x.mul(mirror), scan.lean.y).mul(strong).mul(1.15),
+    scan,
   };
+}
+
+/** dirt that follows the building: streaks washed down from each sill, a clean line in the shelter just under it, and
+    soot under the floor above. `inPane`: the place in the window, 0 to 1; `cellY`: in the storey. Multiplies */
+export function grime(uvw: V2, inPane: V2, cellY: F): F {
+  const run = texture(NOISE, uvw.mul(vec2(0.55, 0.035))).a,
+    under = smoothstep(-0.75, -0.04, inPane.y)
+      .mul(step(inPane.y, -0.04))
+      .mul(smoothstep(-0.15, 0.1, inPane.x))
+      .mul(smoothstep(0.9, 1.15, inPane.x).oneMinus()),
+    sheltered = step(-0.12, inPane.y).mul(step(inPane.y, 0)),
+    ledge = smoothstep(0.86, 1, cellY);
+  return under
+    .mul(smoothstep(0.38, 0.62, run))
+    .mul(0.34)
+    .add(ledge.mul(run).mul(0.16))
+    .oneMinus()
+    .add(sheltered.mul(0.05));
 }
 
 /** what is behind one pane. `id`: bay and floor. `f`: place in the pane, 0 to 1. `shop`: a lit ground floor */

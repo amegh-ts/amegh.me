@@ -11,6 +11,7 @@ import {
   normalize,
   positionGeometry,
   positionWorld,
+  smoothstep,
   step,
   varying,
   vec2,
@@ -22,7 +23,7 @@ import type {StopPlace} from '@/engine/core/types';
 import {onPhone} from '@/engine/sky/lamps';
 import {dripEdges, live} from '@/engine/core/shared';
 import {paintCars} from './cars';
-import {air, bayOf, FLOOR, h, masonry, pane, rgb, windowOf, type V3} from './walls';
+import {air, bayOf, FLOOR, grime, h, masonry, pane, rgb, windowOf, type V3} from './walls';
 import {cellCull, type Cells} from './cells';
 
 /** how far proud of the box a wall stands */
@@ -112,12 +113,17 @@ function bayPaint() {
   const iAt = attribute<'vec4'>('iAt', 'vec4'),
     iFace = attribute<'vec4'>('iFace', 'vec4'),
     iCell = attribute<'vec4'>('iCell', 'vec4'),
-    aAdd = attribute<'vec3'>('aAdd', 'vec3'),
-    part = varying(attribute<'float'>('aPart', 'float'));
+    aAdd = attribute<'vec3'>('aAdd', 'vec3');
+  /* one stage hands the next at most 16 things, so what is the same all over a piece travels together. The last is
+     where the box's own face lies, so the scan runs on from the box's paint to the piece standing proud of it */
+  const whole = varying(
+      vec4(iCell.z, iCell.w, attribute<'float'>('aPart', 'float'), iAt.x.mul(iFace.x).add(iAt.z.mul(iFace.y))),
+    ),
+    seed = whole.x,
+    type = whole.y,
+    part = whole.z,
+    plane = whole.w;
   const solid = iAt.w,
-    seed = varying(iCell.z),
-    type = varying(iCell.w),
-    id = varying(iCell.xy),
     curtain = step(1.5, iCell.w).mul(step(iCell.w, 2.5)),
     shop = step(iCell.y, 1.5),
     w = iFace.z,
@@ -176,26 +182,37 @@ function bayPaint() {
     inPane = varying(
       vec2(col(code.x).sub(x0).div(x1.sub(x0).max(0.001)), row(code.y).sub(y0).div(y1.sub(y0).max(0.001))),
     ),
-    isShop = varying(shop),
-    plain = varying(solid);
+    which = varying(vec4(iCell.x, iCell.y, shop, solid)),
+    id = which.xy,
+    isShop = which.z,
+    plain = which.w;
 
   const at = positionWorld,
     along = at.x.mul(side.x.abs()).add(at.z.mul(side.z.abs())),
     out = at.x.mul(face.x).add(at.z.mul(face.z)),
-    stone = masonry(vec2(along.add(out), at.y), seed, type),
+    u = at.x
+      .mul(side.x)
+      .add(at.z.mul(side.z))
+      .add(out.sub(plane).sub(DEEP + 0.015)),
+    stone = masonry(vec2(along.add(out), at.y), seed, type, u),
     room = pane(id, inPane, seed, type, side, face, isShop.mul(plain.oneMinus()));
   const is = (k: number) => step(k - 0.5, part).mul(step(part, k + 0.5));
   const glassy = is(GLASS),
     tower = step(1.5, type).mul(step(type, 2.5)),
     /* a string course, and dirt washed down under each sill */
     band = step(0.93, cell.y).mul(is(WALL)).mul(step(type, 1.5)).mul(plain.oneMinus()),
-    below = step(cell.y, 0.22).mul(step(0.3, cell.x)).mul(step(cell.x, 0.7)).mul(plain.oneMinus()).mul(is(WALL));
+    dirt = mix(
+      float(1),
+      grime(vec2(along, at.y), inPane, cell.y),
+      is(WALL).mul(plain.oneMinus()).mul(isShop.oneMinus()),
+    ),
+    foot = smoothstep(-2, 2.5, at.y).oneMinus().mul(0.3).oneMinus();
   const low = step(at.y, 7).mul(0.11).oneMinus(),
     floors = step(0.55, h(vec2(floor(seed.mul(131)), 2)))
       .mul(step(cell.y, 0.05))
       .mul(is(WALL))
       .mul(plain.oneMinus());
-  let c: V3 = stone.colour.mul(low).mul(below.mul(-0.16).add(1));
+  let c: V3 = stone.colour.mul(low).mul(foot).mul(dirt);
   c = mix(c, stone.trim, is(SILL).add(band).add(floors).clamp(0, 1));
   c = mix(c, stone.colour.mul(0.8), is(REVEAL));
   const frame = mix(rgb(0xd5d0c4), rgb(0x2a2c30), step(0.45, seed)).mul(tower.mul(-0.4).add(1));
@@ -208,7 +225,15 @@ function bayPaint() {
   m.metalnessNode = mix(is(FRAME).mul(0.5), room.metal, glassy);
   /* the glass is never quite flat, pane by pane, so towers break the sky up as real ones do */
   const warp = vec2(floor(id.x.mul(7.31).add(id.y.mul(3.17))).sin(), floor(id.y.mul(5.93).add(id.x)).sin()).mul(0.012),
-    bent = turned.add(side.mul(warp.x.mul(glassy))).add(vec3(0, warp.y.mul(glassy), 0));
+    bent = turned
+      .add(side.mul(warp.x.mul(glassy)))
+      .add(vec3(0, warp.y.mul(glassy), 0))
+      .add(
+        side
+          .mul(stone.lean.x)
+          .add(vec3(0, stone.lean.y, 0))
+          .mul(is(WALL)),
+      );
   m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(bent), 0)).xyz);
   m.emissiveNode = room.emissive.mul(glassy).add(c.mul(s.pool(turned)).mul(0.6).mul(glassy.oneMinus()));
   return wetten(m, {porosity: 0.5});
