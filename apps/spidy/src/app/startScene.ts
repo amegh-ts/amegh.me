@@ -22,6 +22,7 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
     cap = 0,
     began: number | null = null,
     share = 0,
+    told = 0,
     ready = false,
     /* a hidden page gets next to no time: the clock stands still for it */
     away = 0,
@@ -51,7 +52,7 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
   );
   const look = () => {
     if (ready || gone || making.signal.aborted || document.hidden) return;
-    const now = verdict(clock(), began, share, asked);
+    const now = verdict(clock(), began, share, told, asked);
     if (now === 'stop') giveUp('too slow on this device');
     else if (now === 'aside') showPictures('meanwhile');
   };
@@ -88,6 +89,7 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
           light: as !== 'full',
           report(done) {
             share = done;
+            told = clock();
             look();
           },
         },

@@ -13,6 +13,12 @@ export const OPENING = 900;
 const GROW = 700,
   GLIDE = 900;
 const PIXELS = 1.3e6,
+  /** beside a city on a phone: fewer of them, and half as often, so that the card has time for the city */
+  LIGHT = 0.5e6,
+  /** a light one is judged twice, after so many ms: fewer frames a second than `SLOW`, and it is drawn smaller the first
+      time and given up the second */
+  JUDGED = 800,
+  SLOW = 14,
   TAU = Math.PI * 2;
 const hash = (n: number) => {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -29,6 +35,7 @@ export function startPortal(
   size: Size,
   tell: Tell,
   cross: Cross,
+  light = false,
 ): Portal | null {
   const gl = canvas.getContext('webgl', {
     alpha: true,
@@ -101,9 +108,10 @@ export function startPortal(
     fx = 0,
     fy = 0,
     away = 1.4,
-    drawn = -1;
+    drawn = -1,
+    pixels = light ? LIGHT : PIXELS;
   const fit = ({w, h, dpr}: Size) => {
-    const k = Math.min(dpr, 1.75, Math.sqrt(PIXELS / (w * h)));
+    const k = Math.min(dpr, 1.75, Math.sqrt(pixels / (w * h)));
     canvas.width = Math.max(1, Math.round(w * k));
     canvas.height = Math.max(1, Math.round(h * k));
     const unit = Math.sqrt(canvas.width * canvas.height) / 2;
@@ -179,7 +187,24 @@ export function startPortal(
     opened = -1,
     stopped = false,
     frames = 0,
-    gap = 0;
+    gap = 0,
+    /* the stretch being judged: when it began, and the frames drawn by then */
+    since = 0,
+    before = 0,
+    judged = 0;
+  /* false: too slow even when small */
+  const bearable = (now: number) => {
+    if (judged > 1 || now - since < JUDGED) return true;
+    const rate = ((frames - before) * 1000) / (now - since);
+    since = now;
+    before = frames;
+    judged++;
+    if (rate >= SLOW) return true;
+    if (judged > 1) return false;
+    pixels /= 3;
+    fit(size);
+    return true;
+  };
   /* the next glitch and the next web shot, in seconds */
   let glitch = 1.5,
     glitches = 0,
@@ -233,12 +258,13 @@ export function startPortal(
   const tick = (now: number) => {
     if (stopped) return;
     /* sixty a second at most, also on a faster screen */
-    if (now - last < 1000 / 60 - 4) return void later(tick);
+    if (now - last < 1000 / (light ? 30 : 60) - 4) return void later(tick);
     try {
       if (gl.isContextLost()) throw new Error('portal: context lost');
-      if (born < 0) born = now;
+      if (born < 0) born = since = now;
       else gap = Math.max(gap, now - last);
       last = now;
+      if (light && opened < 0 && !bearable(now)) throw new Error('portal: too slow');
       /* not before the page has had time to take away what lay under this canvas */
       if (asked && opened < 0 && frames > 6) opened = now;
       if (draw(now) >= 1) {
@@ -256,6 +282,7 @@ export function startPortal(
   return {
     open: () => void (asked = true),
     size: to => {
+      size = to;
       if (!stopped) fit(to);
     },
     stop,

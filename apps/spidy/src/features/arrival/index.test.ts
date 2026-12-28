@@ -130,22 +130,52 @@ describe('arrive', () => {
     expect(shown()).toHaveLength(0);
     expect(held.size).toBe(0);
   });
-  it.each(['light', 'pictures'] as const)(
-    'keeps the rings of the page as the whole loader when it begins %s',
-    begin => {
-      const rings = {remove: vi.fn(), classList: {add: vi.fn()}},
-        {laid, held, classes, frame} = visit('', {begin, rings, worker: true});
-      expect(laid).toHaveLength(0);
-      expect(workers).toHaveLength(0);
-      expect([...held]).toEqual(['inert']);
-      classes.add('ready');
-      frame();
-      expect(rings.classList.add).toHaveBeenCalledWith('open');
-      vi.advanceTimersByTime(500);
-      expect(rings.remove).toHaveBeenCalled();
-      expect(held.size).toBe(0);
-    },
-  );
+  const ringsOf = () => {
+    const names = new Set<string>();
+    return {
+      names,
+      remove: vi.fn(),
+      classList: {add: (n: string) => names.add(n), remove: (n: string) => names.delete(n)},
+    };
+  };
+  it.each(['light', 'pictures'] as const)('lays the tunnel over the rings of the page when it begins %s', begin => {
+    const rings = ringsOf(),
+      {shown, held, classes, frame} = visit('', {begin, rings, worker: true});
+    const [worker] = workers;
+    expect(worker!.sent[0]).toMatchObject({kind: 'start', light: true});
+    worker!.says({kind: 'first'});
+    vi.advanceTimersByTime(400);
+    expect([...rings.names]).toEqual(['under']);
+    classes.add('ready');
+    frame();
+    vi.advanceTimersByTime(1800);
+    expect(worker!.sent.at(-1)).toEqual({kind: 'open'});
+    worker!.says({kind: 'done', frames: 9, gap: 30});
+    expect(shown()).toHaveLength(0);
+    expect(rings.remove).toHaveBeenCalled();
+    expect(held.size).toBe(0);
+  });
+  it.each([
+    ['no worker', false],
+    ['a tunnel that fails', true],
+  ])('goes on with the rings alone after %s', (_, worker) => {
+    const rings = ringsOf(),
+      {shown, held, classes, frame} = visit('', {begin: 'light', rings, worker});
+    if (worker) {
+      workers[0]!.says({kind: 'first'});
+      vi.advanceTimersByTime(400);
+      workers[0]!.says({kind: 'fail'});
+    }
+    expect(shown()).toHaveLength(0);
+    expect(rings.names.size).toBe(0);
+    expect(onPage).not.toHaveBeenCalled();
+    classes.add('ready');
+    frame();
+    expect([...rings.names]).toEqual(['open']);
+    vi.advanceTimersByTime(500);
+    expect(rings.remove).toHaveBeenCalled();
+    expect(held.size).toBe(0);
+  });
   it('draws nothing for less motion or without the city', () => {
     expect(visit('', {gl: false}).laid).toHaveLength(0);
     motion.reduced = true;

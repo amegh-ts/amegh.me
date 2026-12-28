@@ -1,6 +1,6 @@
 /* the loader: every load of the city page starts inside the portal, the one he takes on amegh.me, and it breaks open on
    the city. No portal for less motion, nor on the plain version.
-   A phone keeps the rings that index.html put up before any code came.
+   A phone has it laid over the rings that index.html put up before any code came, drawn smaller.
    It is drawn in a worker, so that it keeps moving while the city is built; without that on the page itself, and
    without WebGL as the flat drawing */
 import type {Begin} from '@/app/begin';
@@ -15,11 +15,13 @@ import type {FromWorker, ToWorker} from './portal.worker';
 const PATIENCE = 20000,
   /* how long a worker has for its first picture, and the portal for breaking open, before it is given up */
   WAKE = 3000,
-  BREAK = 2500;
+  BREAK = 2500,
+  /* how long the loader shows at least where only pictures are fetched, from opening the page */
+  BRIEF = 1800;
 
 const measure = (): Size => ({w: innerWidth, h: innerHeight, dpr: globalThis.devicePixelRatio || 1});
 
-function startWorker(c: HTMLCanvasElement, tell: Tell, cross: Cross): Portal | null {
+function startWorker(c: HTMLCanvasElement, tell: Tell, cross: Cross, light = false): Portal | null {
   if (typeof Worker !== 'function' || !c.transferControlToOffscreen) return null;
   const worker = new Worker(new URL('./portal.worker.ts', import.meta.url), {type: 'module'});
   try {
@@ -34,7 +36,7 @@ function startWorker(c: HTMLCanvasElement, tell: Tell, cross: Cross): Portal | n
       else tell.fail();
     };
     worker.onerror = () => tell.fail();
-    send({kind: 'start', canvas, size: measure(), cross}, [canvas]);
+    send({kind: 'start', canvas, size: measure(), cross, light}, [canvas]);
     return {
       open: () => send({kind: 'open'}),
       size: size => send({kind: 'size', size}),
@@ -64,20 +66,71 @@ const clearEarly = () => {
   early('rings')?.remove();
   early('ink')?.remove();
 };
-/** the rings of index.html as the whole loader: no canvas and no graphics memory, which the city needs for itself */
-function keepRings(tell: Tell): Portal | null {
+/** the rings of index.html are the loader, with the tunnel laid over them once it is drawn. Only a worker may draw it:
+    on the page itself it would stop whenever the city is being made. Without it, or where it is too slow, the rings
+    simply go on */
+function overRings(cross: Cross, tell: Tell, brief: boolean): Portal | null {
   const rings = early('rings');
   if (!rings) return null;
   early('crossing')?.remove();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const c = document.createElement('canvas'),
+    timers: ReturnType<typeof setTimeout>[] = [];
+  let tunnel: Portal | null = null,
+    up = false,
+    asked = false;
+  const plain = () => {
+    tunnel?.stop();
+    tunnel = null;
+    up = false;
+    c.remove();
+    rings.classList.remove('under');
+    if (asked) part();
+  };
+  const part = () => {
+    early('ink')?.remove();
+    rings.classList.add('open');
+    timers.push(setTimeout(() => tell.done({frames: 0, gap: 0}), 420));
+  };
+  const go = () => {
+    if (!up || !tunnel) return plain();
+    early('ink')?.remove();
+    rings.classList.add('under');
+    tunnel.open();
+  };
+  c.id = 'arrival';
+  c.className = 'over';
+  c.setAttribute('aria-hidden', 'true');
+  document.body.append(c);
+  tunnel = startWorker(
+    c,
+    {
+      first() {
+        up = true;
+        c.className = 'over up';
+        /* covered by now: hidden rather than taken away, in case the tunnel stops */
+        timers.push(setTimeout(() => up && rings.classList.add('under'), 350));
+      },
+      done: tell.done,
+      fail: plain,
+    },
+    cross,
+    true,
+  );
+  if (!tunnel) c.remove();
   return {
     open() {
-      early('ink')?.remove();
-      rings.classList.add('open');
-      timer = setTimeout(() => tell.done({frames: 0, gap: 0}), 420);
+      asked = true;
+      /* pictures are there almost at once: the tunnel is still given its moment */
+      const wait = brief && tunnel ? Math.max(0, BRIEF - performance.now()) : 0;
+      if (wait) timers.push(setTimeout(go, wait));
+      else go();
     },
-    size() {},
-    stop: () => clearTimeout(timer),
+    size: to => tunnel?.size(to),
+    stop() {
+      timers.forEach(clearTimeout);
+      tunnel?.stop();
+      c.remove();
+    },
   };
 }
 /* no portal: the ink stays until the page has had a frame to draw itself */
@@ -136,7 +189,7 @@ export function arrive(as: Begin = 'full') {
     /* given up on the city: the loading screen under the portal goes too, and the cards are there to read */
     if (!root.matches('.ready, :not(.gl)')) root.classList.add('late');
     /* a portal that never says it is open must not stay over the page */
-    guard = setTimeout(done, BREAK);
+    guard = setTimeout(done, BREAK + (as === 'pictures' ? BRIEF : 0));
     portal?.open();
   };
   /* the next way of drawing it that will go. A canvas serves one way only, so each gets its own */
@@ -144,7 +197,7 @@ export function arrive(as: Begin = 'full') {
     drop();
     if (as !== 'full' && !way) {
       way++;
-      portal = keepRings({first() {}, done, fail: done}) ?? undefined;
+      portal = overRings(cross, {first() {}, done, fail: done}, as === 'pictures') ?? undefined;
       if (portal) return true;
       way = 0;
     }

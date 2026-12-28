@@ -31,6 +31,14 @@ html.late:not(.ready) .copy > * {
   height: 100%;
   pointer-events: none;
 }
+/* over the rings it comes in gently */
+#arrival.over {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#arrival.over.up {
+  opacity: 1;
+}
 #root {
   display: contents;
 }
