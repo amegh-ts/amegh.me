@@ -63,8 +63,6 @@ export const SLOWER = {most: 0.6, over: 180};
 
 const isBig = (name: ActName) => KIND[name] === 'big' || KIND[name] === 'exercise';
 
-export type Pace = ReturnType<typeof makePace>;
-
 export function makePace(acts: readonly ActName[], stance: Stance, seed: number) {
   const random = makeRandom(seed);
   /* the first few numbers of a small seed are all small */

@@ -6,7 +6,7 @@ import type {Patch} from '@/engine/effects/contact.base';
 import {U} from '@/engine/sky/uniforms';
 import {live} from '@/engine/core/shared';
 
-export {BUILT, footing, GROUNDING, strips, type Patch} from '@/engine/effects/contact.base';
+export {BUILT, footing, strips, type Patch} from '@/engine/effects/contact.base';
 
 export function makeContact(scene: THREE.Scene, fixed: Patch[], moving: Patch[]) {
   const strength = uniform(1);

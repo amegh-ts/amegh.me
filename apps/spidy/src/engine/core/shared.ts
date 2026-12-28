@@ -233,17 +233,9 @@ export function setLook(at: Conditions) {
   look.thickness = (0.0001 * murk ** 2.2 + 0.00012 * d) * stop;
 }
 
-const levelled = new Set<(tier: Tier) => void>();
-/** follows the device level: called at once with the level of now, and again at each change. Returns how to stop */
-export function onLevel(follow: (tier: Tier) => void) {
-  levelled.add(follow);
-  follow(live.tier);
-  return () => void levelled.delete(follow);
-}
 export function setTier(tier: Tier) {
   if (tier === live.tier) return;
   live.tier = tier;
-  levelled.forEach(f => f(tier));
 }
 
 /** roof edges near him that rain water falls from: filled by the city, read by the rain */

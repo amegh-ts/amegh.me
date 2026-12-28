@@ -17,9 +17,9 @@ import {
   vec4,
   max,
 } from 'three/tsl';
-import {chordRate, FLICKER, makeSky, shadowMat, swayOf, type Glow, type Sky} from '@/features/festivals/craft.base';
+import {chordRate, makeSky, shadowMat, swayOf, type Glow, type Sky} from '@/features/festivals/craft.base';
 
-export {chordRate, FLICKER, makeSky, shadowMat, swayOf, type Glow, type Sky};
+export {chordRate, makeSky, shadowMat, swayOf, type Glow, type Sky};
 
 /** makes a material move the points that carry an `aSway` attribute (see `swayOf`) */
 export function swayed<M extends THREE.Material>(material: M, sky: Sky) {

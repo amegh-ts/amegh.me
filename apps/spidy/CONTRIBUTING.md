@@ -55,7 +55,7 @@ The city is drawn by three's `WebGPURenderer`, which falls back to WebGL 2 by it
 
 ### Levels
 
-`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. In Auto a phone is at most medium, a visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only. Modules follow a change with `onLevel()` from `engine/core/shared.ts`.
+`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. In Auto a phone is at most medium, a visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only.
 
 In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` holds a level, and `window.__renderer` and `window.__GPUTimer` are there for measuring.
 

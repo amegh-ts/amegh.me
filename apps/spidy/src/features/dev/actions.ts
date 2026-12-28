@@ -59,7 +59,6 @@ export function openIssue(id: IssueId) {
   store.set({issue: id});
 }
 
-export const setCalm = (on: boolean) => reloadWith('calm', on);
 export const setPlain = (on: boolean) => reloadWith('plain', on);
 
 /** clears what this site has saved. The panel's own state stays, so it comes back open */

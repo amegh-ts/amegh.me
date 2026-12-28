@@ -1,10 +1,9 @@
 /* what every dressing shares: the two things the sky tells them (are the lights on, is it raining), the sway of
- * strung things in the wind, and glow cards for lamps and bulbs */
+ * strung things in the wind, and what a glow is (features/festivals/craft.ts draws them) */
 import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
 import {darkness} from '@/engine/sky/day';
 import {asked} from '@/engine/sky/mood';
-import {U} from '@/engine/sky/uniforms';
 import {GRAVITY, wind} from '@/engine/sky/wind';
 
 /** seconds after the start during which a change is taken at once: the first reading of the weather arrives late */
@@ -85,77 +84,6 @@ export interface Glow {
   /** never drawn smaller than this many pixels in radius */ least: number;
   /** a paper shade: its own beat, so that the light round it flickers with it. It has no white core */
   beat?: number;
-}
-
-/** a slow, small unsteadiness, each light on its own beat `p` */
-export const FLICKER = /* glsl */ `
-  float flicker(float t,float p){return 1.+.06*sin(t*2.3+p)+.04*sin(t*3.7+p*1.9);}`;
-
-/** soft lights that face the camera: a white core, a warm body, a wide faint halo. Two triangles each, added light.
- * Shows only when `sky.lit` */
-export function makeGlows(list: Glow[], sky: Sky, calm: boolean) {
-  const quad = new THREE.PlaneGeometry(2, 2),
-    lit = {value: 0},
-    wet = {value: 0},
-    half = {value: 450},
-    time = {value: 0},
-    each = new Float32Array(list.length * 3),
-    own = new Float32Array(list.length * 2);
-  list.forEach((g, i) => {
-    each.set([g.power, g.open ? 1 : 0, g.least], i * 3);
-    own.set([g.beat ?? g.at.x * 1.7 + g.at.y * 2.3 + g.at.z * 1.3, g.beat === undefined ? 1 : 0], i * 2);
-  });
-  quad.setAttribute('iGlow', new THREE.InstancedBufferAttribute(each, 3));
-  quad.setAttribute('iOwn', new THREE.InstancedBufferAttribute(own, 2));
-  const material = new THREE.ShaderMaterial({
-      uniforms: {uLit: lit, uWet: wet, uHalf: half, uT: time, uStir: {value: calm ? 0 : 1}, uFogD: U.uFogD},
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
-      attribute vec3 iGlow;attribute vec2 iOwn;uniform float uLit,uWet,uHalf,uFogD,uT,uStir;
-      varying vec2 vUv;varying vec3 vC;varying float vA,vCore;${FLICKER}
-      void main(){
-        vec4 mv=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
-        float s=length(instanceMatrix[0].xyz),far=max(.1,-mv.z),px=s*projectionMatrix[1][1]*uHalf/far;
-        float grow=max(1.,iGlow.z/max(px,.001));
-        /* drawn a little nearer than it is, so the wall or ledge behind does not cut it in half */
-        mv.xyz*=1.-min(.5,s*.7)/far;
-        mv.xy+=position.xy*s*grow*(1.-min(.5,s*.7)/far);
-        gl_Position=projectionMatrix*mv;
-        vUv=position.xy;vC=instanceColor;
-        float haze=uFogD*far*.6;
-        vA=iGlow.x*uLit*(1.-uWet*iGlow.y)*exp(-haze*haze)/sqrt(grow)*mix(1.,flicker(uT,iOwn.x),uStir);
-        vCore=iOwn.y;
-      }`,
-      fragmentShader: /* glsl */ `
-      varying vec2 vUv;varying vec3 vC;varying float vA,vCore;
-      void main(){
-        float r=length(vUv);
-        if(r>1.||vA<.004)discard;
-        vec3 c=vec3(1.,.93,.78)*smoothstep(.17,0.,r)*vCore+vC*(exp(-r*r*11.)*.7+pow(1.-r,3.)*.3);
-        gl_FragColor=vec4(c*vA,1.);
-        #include <colorspace_fragment>
-      }`,
-    }),
-    mesh = new THREE.InstancedMesh(quad, material, list.length),
-    M = new THREE.Matrix4(),
-    color = new THREE.Color();
-  list.forEach((g, i) => {
-    mesh.setMatrixAt(i, M.makeScale(g.size, g.size, g.size).setPosition(g.at));
-    mesh.setColorAt(i, color.set(g.color));
-  });
-  mesh.frustumCulled = false;
-  return {
-    mesh,
-    update(now: number) {
-      time.value = now;
-      lit.value = sky.lit;
-      wet.value = sky.wet;
-      half.value = (window.innerHeight * Math.min(2, window.devicePixelRatio)) / 2;
-      mesh.visible = sky.lit > 0.02;
-    },
-  };
 }
 
 /** a soft dark spot for under a thing that stands on something: lay it flat, never floating */

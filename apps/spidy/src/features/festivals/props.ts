@@ -1,12 +1,8 @@
 /* props more than one festival uses, and the places they are tied to */
 import * as THREE from 'three';
-import {NARROW} from '@/engine/lib/props';
 import {v} from './shapes';
 import {CONTACT, COVER, roofOf} from './spots';
 import type {Stage} from './stage';
-
-/** where the stall stands on the home roof, in the stop's own frame */
-export const STALL_AT: [number, number, number] = NARROW ? [-1.55, -0.5, 1.6] : [-2.3, -0.5, 1.9];
 
 export const BAMBOO = 0xb08a4a,
   WOOD = 0x5a3324,

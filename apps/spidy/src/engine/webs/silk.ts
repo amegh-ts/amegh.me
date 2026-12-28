@@ -226,7 +226,6 @@ export function makeRibbon(parent: THREE.Object3D, slots: number, most: number, 
     },
   };
 }
-export type Ribbon = ReturnType<typeof makeRibbon>;
 
 /** phones and low levels: fewer points, no side threads */
 let coarse: MediaQueryList | undefined;
