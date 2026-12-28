@@ -11,6 +11,7 @@ import {wallData} from '@/engine/lib/wallFiles';
 import {wantsPlain} from '@/app/prefs';
 import {reduced} from '@/app/store';
 import {arrive} from '@/features/arrival';
+import {watchResume} from '@/features/resume';
 
 /* without WebGL, or when the visitor asked for it, the page is a plain, readable list of cards. Decided before
    anything 3D is asked for */
@@ -33,4 +34,6 @@ if (webgl) {
 if (import.meta.env.DEV) void import('@/features/dev').then(m => m.mountDevTools());
 
 arrive();
+/* before the page's own listeners for the address are put up */
+watchResume();
 createRoot(document.getElementById('root')!).render(<App />);

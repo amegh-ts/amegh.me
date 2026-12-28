@@ -28,6 +28,8 @@ export interface State {
   photo: boolean;
   /** the Options window is open */
   options: boolean;
+  /** the résumé lies over the city */
+  resume: boolean;
   graphics: Graphics;
 }
 
@@ -43,6 +45,7 @@ let state: State = {
   credits: false,
   photo: false,
   options: false,
+  resume: false,
   graphics: graphics(),
 };
 const listeners = new Set<() => void>();

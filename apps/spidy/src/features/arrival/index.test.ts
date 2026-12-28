@@ -16,7 +16,7 @@ const onPage = vi.hoisted(() => vi.fn());
 vi.mock('./portal', () => ({startPortal: onPage}));
 
 type Canvas = {id?: string; style: {background?: string}; gone: boolean};
-type Has = {gl?: boolean; pen?: boolean; worker?: boolean};
+type Has = {gl?: boolean; pen?: boolean; worker?: boolean; referrer?: string};
 
 let workers: FakeWorker[] = [];
 class FakeWorker {
@@ -38,7 +38,7 @@ class FakeWorker {
   }
 }
 
-function visit(hash: string, {gl = true, pen = true, worker = false}: Has = {}) {
+function visit(hash: string, {gl = true, pen = true, worker = false, referrer = ''}: Has = {}) {
   const held = new Set<string>(),
     laid: Canvas[] = [],
     classes = new Set(gl ? ['gl'] : []),
@@ -48,6 +48,7 @@ function visit(hash: string, {gl = true, pen = true, worker = false}: Has = {}) 
   const context = new Proxy({}, {get: () => () => {}, set: () => true});
   const doc = {
     visibilityState: 'visible',
+    referrer,
     documentElement: {
       classList: {contains: (name: string) => classes.has(name), add: (name: string) => classes.add(name)},
       matches: () => classes.has('ready') || !classes.has('gl'),
@@ -128,6 +129,39 @@ describe('arrive', () => {
     expect(visit('', {gl: false}).laid).toHaveLength(0);
     motion.reduced = true;
     expect(visit('#portal').laid).toHaveLength(0);
+  });
+});
+
+describe('back from the résumé page', () => {
+  const read = (mark: string | null, type: string, referrer = '') => {
+    let kept = mark;
+    vi.stubGlobal('sessionStorage', {getItem: () => kept, removeItem: () => (kept = null)});
+    vi.stubGlobal('performance', {getEntriesByType: () => [{type}], now: () => 0, timeOrigin: 0});
+    const made = visit('', {referrer});
+    return {...made, left: () => kept};
+  };
+
+  it('plays no portal for its link back or for Back, and returns to the stop', () => {
+    const linked = read('', 'navigate', 'https://spidy.amegh.me/bugle');
+    expect(linked.laid).toHaveLength(0);
+    expect(linked.replaceState).not.toHaveBeenCalled();
+    const back = read('#skills', 'back_forward');
+    expect(back.laid).toHaveLength(0);
+    expect(back.replaceState).toHaveBeenCalledWith(null, '', '/#skills');
+  });
+  it('plays none when that page loads the city itself', () => {
+    expect(read('now', 'reload').laid).toHaveLength(0);
+  });
+  it('is asked once, and leaves reloads and other ways in alone', () => {
+    for (const [mark, type] of [
+      ['', 'reload'],
+      ['', 'navigate'],
+      [null, 'back_forward'],
+    ] as const) {
+      const {shown, left} = read(mark, type);
+      expect(shown()).toHaveLength(1);
+      expect(left()).toBeNull();
+    }
   });
 });
 

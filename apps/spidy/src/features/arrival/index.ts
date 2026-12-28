@@ -3,6 +3,7 @@
    It is drawn in a worker, so that it keeps moving while the city is built; without that on the page itself, and
    without WebGL as the flat drawing */
 import {reduced} from '@/app/store';
+import {cameBack} from './back';
 import {type Cross, readCross} from './cross';
 import {startFlat} from './flat';
 import {type Portal, type Size, startPortal, type Tell} from './portal';
@@ -71,6 +72,12 @@ const none = () => {
 export function arrive() {
   const {through, ...from} = readCross(location.hash);
   if (through) history.replaceState(null, '', location.pathname + location.search);
+  const back = cameBack();
+  /* back from the résumé's own page: no portal a second time, and to the stop he left, if that is known */
+  if (back !== null && !through) {
+    if (back && !location.hash) history.replaceState(null, '', location.pathname + location.search + back);
+    return none();
+  }
   if (reduced) return none();
   const root = document.documentElement;
   /* no city to open on: not one frame of it */

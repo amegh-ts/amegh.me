@@ -21,8 +21,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     life = new AbortController(),
     {signal} = life;
   const clamp = (i: number) => Math.max(0, Math.min(last, i));
-  /* a window is open over the city: the cover maker or the photo desk */
-  const busy = () => store.get().cover || store.get().photo || store.get().options || !!store.get().issue;
+  /* a window is open over the city: the cover maker, the photo desk, the résumé */
+  const busy = () =>
+    store.get().cover || store.get().photo || store.get().options || !!store.get().issue || store.get().resume;
   /* a comic issue's address counts as the stop it was opened from */
   const stopHash = () => location.hash.replace('#issue-', '#');
   let current = 0,
@@ -76,7 +77,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
 
   /* the address always names the stop, so reload, Back and shared links return to it */
   const address = (i: number, push = false) => {
-    /* a comic issue or the credits own the address while they are open: a resize must leave their entry alone */
+    /* a comic issue, the credits or the résumé own the address while they are open: a resize must leave their entry
+       alone */
+    if (store.get().resume) return;
     if (location.hash.startsWith('#issue-') || location.hash === '#credits') return;
     const url = location.pathname + location.search + (i ? '#' + stops[i].id : '');
     if (url === location.pathname + location.search + location.hash) return;
