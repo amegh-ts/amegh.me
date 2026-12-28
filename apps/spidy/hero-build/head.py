@@ -54,6 +54,8 @@ RIGHT = [
     ([(-.070, 1.865, .070), (-.115, 1.841, .068), (-.139, 1.791, .060), (-.135, 1.739, .050), (-.139, 1.699, .044), (-.168, 1.691, .034)], .026, .016),
     ([(-.065, 1.865, .020), (-.110, 1.835, .012), (-.135, 1.781, .000), (-.130, 1.727, -.010), (-.133, 1.687, -.018), (-.156, 1.675, -.028)], .028, .016),
 ]
+# the big side as it is worn: how much is left of its height over his head, and of the thickness of its locks
+FULL, THIN = .74, .88
 # the back, from the crown: which way it goes (0 is straight back, to his left is more), how far down, how far it stands off
 BACK = [(-64, -14, .040, .027), (-34, -18, .044, .028), (-6, -14, .046, .029), (24, -20, .050, .029), (50, -16, .060, .031), (76, -18, .076, .032),
         (-78, -36, .024, .023), (-50, -44, .026, .025), (-20, -40, .028, .025), (10, -46, .028, .025), (40, -42, .028, .025), (70, -38, .024, .023)]
@@ -133,11 +135,19 @@ def hair(mask, names, seed=5):
                 g = min(1., i / (n - 1)); c = np.array([np.interp(g * end, t, p[:, k]) for k in range(3)]); z = min(n - 1, int(round(g * end * (n - 1)))); o = unit(nor[z] * .72 + out[z] * .28)
                 for k in (-.5, .5): add(c + lie[z] * k * w[z], unit(o + lie[z] * k * .5) * edge, (u0 + (u1 - u0) * (k + .5), ROWS * (.01 + far * g)), .85 * ss(.15, 1, g))
             for i in range(n - 1): a = b + i * 2; I.extend([(a, a + 2, a + 3), (a, a + 3, a + 1)])
-    for points, wide, high in LEFT + RIGHT:
-        lock(points, wide * r(.86, 1.16), high, wave=r(.009, .015)); P = np.array(points); k = np.linspace(0, 1, len(P)) ** .7
+    def calm(p, full):
+        """a point of the big side, nearer to his head; from his ears down only sideways, so that the tips hang as low as before"""
+        d = p - sk.c; high = d[1] > 0; a = np.arctan2(d[0], d[2]); far = d if high else d * (1, 0, 1); l = np.linalg.norm(far); skin = float(sk.radius(a, np.arcsin(d[1] / l) if high else 0)) + .012
+        return p - far / l * max(0, l - skin) * (1 - full)
+    for i, (points, wide, high) in enumerate(LEFT + RIGHT):
+        w = wide * r(.86, 1.16); many = int(8 + w * 320)
+        # the first one, by his eye, lies close already
+        if i < len(LEFT): points = [calm(np.array(p), FULL if i else 1) for p in points]; w, high = w * THIN, high * THIN
+        lock(points, w, high, many, wave=r(.009, .015)); P = np.array(points); k = np.linspace(0, 1, len(P)) ** .7
         # and one below it, nearer to his head, so that nobody looks through under it
         d = P - sk.c; R_ = np.array([sk.clear(sk.c + v * .01, .014) for v in d]); lock((P + (R_ - P) * (.50 - .15 * k)[:, None])[:-1], wide, high, many=7, dim=.5)
     for turn, down, off, wide in BACK:
+        if turn > 40 and off > .05: off *= FULL
         a = np.pi - np.radians(turn); rows = [(PART[1] + np.array([np.sin(a) * .012, 0, np.cos(a) * .012]))]
         for e, k in ((68, .90), (44, 1.05), (20, 1.), (down * .3 + 2, .86), (down * .75, .60)): rows.append(sk.at(a, np.radians(e), off * k)[0])
         rows.append(sk.at(a - np.radians(5), np.radians(down) , off * .75)[0]); rows.append(rows[-1] + np.array([np.sin(a), -.15, np.cos(a)]) * .024); lock(rows, wide, .014)

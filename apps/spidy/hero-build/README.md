@@ -23,7 +23,7 @@ python3 build.py ../src/assets          # hero.bin, the colours and the reliefs,
 
 `python3 build.py ../src/assets midnight shape` makes only `hero.bin`. In a relief picture red is height and green is gold thread.
 
-`python3 build.py ../src/assets hair shape` makes `hero.bin` and `hair.webp`. In `hair.webp` red is how light a strand is, green where there is hair, blue how deep it lies. His hair is drawn lock by lock: `LEFT`, `RIGHT`, `BACK` and `LOOSE` in `head.py` hold the points each lock runs through, and `lock()` lays strips of strands round it that run out in one curled tip. `sit()` in `body.py` sets his head closer to his shoulders than the body he was modelled on; the pictures are still drawn where his face lay before.
+`python3 build.py ../src/assets hair shape` makes `hero.bin` and `hair.webp`. In `hair.webp` red is how light a strand is, green where there is hair, blue how deep it lies. His hair is drawn lock by lock: `LEFT`, `RIGHT`, `BACK` and `LOOSE` in `head.py` hold the points each lock runs through, and `lock()` lays strips of strands round it that run out in one curled tip. `FULL` and `THIN` take volume off the big side without shortening it. `sit()` in `body.py` sets his head closer to his shoulders than the body he was modelled on; the pictures are still drawn where his face lay before.
 
 Only to change his build or his face (`mixof` and `HEAD` in `person.py`):
 
