@@ -56,7 +56,19 @@ function ripplePicture() {
       kx = Math.round(Math.cos(a) * k),
       kz = Math.round(Math.sin(a) * k),
       n = Math.max(2, Math.hypot(kx, kz));
-    return {kx, kz, amp: n ** -1.45, at: rnd() * 6.28};
+    const amp = n ** -1.45,
+      at = rnd() * 6.28,
+      /* a whole number of waves across the picture: it only ever takes `size` different values */
+      up = new Float64Array(size),
+      way = new Float64Array(size);
+    for (let i = 0; i < size; i++) {
+      const p = (i / size) * Math.PI * 2 + at,
+        s = Math.sin(p);
+      up[i] = amp * s;
+      /* sharper crests, flatter troughs */
+      way[i] = amp * Math.cos(p) * (1 + 0.5 * s);
+    }
+    return {kx, kz, up, way};
   });
   let steepest = 0,
     highest = 0;
@@ -66,15 +78,16 @@ function ripplePicture() {
         sz = 0,
         h = 0;
       for (const w of waves) {
-        const p = ((w.kx * i + w.kz * j) / size) * Math.PI * 2 + w.at,
-          s = Math.sin(p),
-          /* sharper crests, flatter troughs */
-          c = Math.cos(p) * (1 + 0.5 * s);
-        sx += w.amp * w.kx * c;
-        sz += w.amp * w.kz * c;
-        h += w.amp * s;
+        const p = (w.kx * i + w.kz * j) & (size - 1),
+          c = w.way[p]!;
+        sx += w.kx * c;
+        sz += w.kz * c;
+        h += w.up[p]!;
       }
-      slopes.set([sx, sz, h], (j * size + i) * 3);
+      const o = (j * size + i) * 3;
+      slopes[o] = sx;
+      slopes[o + 1] = sz;
+      slopes[o + 2] = h;
       steepest = Math.max(steepest, Math.abs(sx), Math.abs(sz));
       highest = Math.max(highest, Math.abs(h));
     }

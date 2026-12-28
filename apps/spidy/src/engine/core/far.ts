@@ -1,6 +1,8 @@
 /* nothing may appear in front of the visitor. What is only drawn near him (marked `userData.far`) has a still copy
    for the rest of the time, so switching between the two changes nothing seen. All the copies together are joined
-   into a handful of drawing calls: what differs in their paint is carried on their points */
+   into a handful of drawing calls: what differs in their paint is carried on their points.
+   A copy is a lot of work, so it is taken a little at a time, while the city loads or while he rests. Until a thing has
+   its copy it is simply left in the picture whole: nothing is ever copied in the middle of a swing */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {clearOfPicture, HAZED, seen} from '@/engine/core/unseen';
@@ -9,6 +11,9 @@ import {pixelAt, seenFrom, type Eyes} from './farSeen';
 import {farPaint} from '@/engine/core/farPaint';
 import {cut, facing, fill, lean, set, thin} from './farShape';
 
+/** main thread spent on copies at a time, ms: after a frame, and while the city loads behind its cover */
+const SLICE = 2.5,
+  LOADING = 30;
 /** frames between two looks for newcomers */
 const EVERY = 20;
 
@@ -83,6 +88,15 @@ interface Pair {
   around: THREE.Sphere;
   /** asked to be taken again, though nothing has joined it */
   stale: boolean;
+  /** away, and drawn whole all the same, as it has no copy yet */
+  held: boolean;
+}
+/** a copy being taken */
+interface Work {
+  pair: Pair;
+  parts: number;
+  steps: Generator<void, Still>;
+  /** its pieces so far, to be thrown away if he comes back to the thing meanwhile */ still: Still;
 }
 
 /** what has joined `root` since its copy was taken */
@@ -123,6 +137,8 @@ export function makeFar(
   let beat = 0,
     /* something was let in under the loading cover */
     under = false,
+    work: Work | null = null,
+    idle = 0,
     /* the bit that is asked of a piece's mask: the stop he is at, or the one he is nearest to */
     bit = 0;
 
@@ -132,11 +148,11 @@ export function makeFar(
     return m;
   };
 
-  function copy(root: THREE.Object3D): Still {
+  /** takes a copy, stopping after each part. Nothing of it shows before it is whole */
+  function* copy(root: THREE.Object3D, still: Still): Generator<void, Still> {
     THREE.Object3D.prototype.updateMatrixWorld.call(root, true);
     const home = eyes.home(root);
-    const still: Still = {pieces: [], loose: [], from: []},
-      shares = new Map<string, Share>();
+    const shares = new Map<string, Share>();
     const keep = (o: THREE.Object3D, twin: THREE.Object3D) => {
       twin.matrix.copy(o.matrixWorld);
       twin.matrixAutoUpdate = false;
@@ -145,6 +161,7 @@ export function makeFar(
       twin.layers.mask = o.layers.mask;
       twin.renderOrder = o.renderOrder;
       twin.userData.standsFor = [o.uuid];
+      twin.visible = false;
       still.loose.push(twin);
       scene.add(twin);
     };
@@ -196,7 +213,7 @@ export function makeFar(
       }
       return !!done;
     }
-    function mesh(o: THREE.Mesh, material: THREE.Material) {
+    function* mesh(o: THREE.Mesh, material: THREE.Material) {
       if (!(o instanceof THREE.InstancedMesh)) {
         if (!part(o, material, o.matrixWorld, white)) keep(o, new THREE.Mesh(o.geometry, material));
         return;
@@ -208,7 +225,10 @@ export function makeFar(
         if (matrix.determinant() === 0) continue;
         if (o.instanceColor) o.getColorAt(i, tint);
         else tint.copy(white);
-        if (part(o, material, matrix.premultiply(o.matrixWorld), tint)) continue;
+        if (part(o, material, matrix.premultiply(o.matrixWorld), tint)) {
+          yield;
+          continue;
+        }
         /* all copies go the same way, so the first one settles it */
         const twin = new THREE.InstancedMesh(o.geometry, material, o.count);
         twin.instanceMatrix = o.instanceMatrix;
@@ -217,6 +237,8 @@ export function makeFar(
         return keep(o, twin);
       }
     }
+    /* gathered at once, as it stands now, then worked through */
+    const all: [THREE.Mesh, THREE.Material][] = [];
     const walk = (o: THREE.Object3D) => {
       if (o !== root && !o.visible) return;
       still.from.push(o.uuid);
@@ -227,15 +249,20 @@ export function makeFar(
         material.visible &&
         !(material.transparent && material.opacity < 0.03)
       ) {
-        if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) mesh(o, material);
+        if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) all.push([o, material]);
       }
       o.children.forEach(walk);
     };
     walk(root);
+    for (const [o, material] of all) {
+      yield* mesh(o, material);
+      yield;
+    }
     for (const {key, material, layers, order, geos, from, mask} of shares.values()) {
       const geo = mergeGeometries(geos);
       geos.forEach(g => g.dispose());
       if (geo) still.pieces.push({...join(key, material, layers, order, geo), from, mask});
+      yield;
     }
     return still;
   }
@@ -268,15 +295,105 @@ export function makeFar(
     if (mesh.instanceCount >= batch.instances) mesh.setInstanceCount((batch.instances *= 2));
     const geometry = mesh.addGeometry(geo),
       instance = mesh.addInstance(geometry);
+    mesh.setVisibleAt(instance, false);
     geo.dispose();
     return {batch, geometry, instance};
   }
 
+  const erase = ({pieces, loose}: Still) => {
+    for (const {batch, geometry} of pieces) batch.mesh.deleteGeometry(geometry);
+    scene.remove(...loose);
+  };
   function drop(pair: Pair) {
-    if (!pair.still) return;
-    for (const {batch, geometry} of pair.still.pieces) batch.mesh.deleteGeometry(geometry);
-    scene.remove(...pair.still.loose);
+    if (pair.still) erase(pair.still);
     pair.still = null;
+  }
+
+  /** what has joined it since goes into the copy only where that cannot be watched. The rest of it may be in view while
+      what is new is not */
+  const unwatched = ({root, still, around}: Pair) =>
+    !still ||
+    !seen(camera, around) ||
+    camera.position.distanceTo(around.center) > HAZED ||
+    clearOfPicture(camera, newcomers(root, still));
+  /** he is not at it: it is away, or only still whole because it has no copy yet */
+  const left = ({root, held}: Pair) => !root.visible || held;
+
+  function look() {
+    for (const o of scene.children)
+      if (o.userData.far && !pairs.has(o))
+        pairs.set(o, {
+          root: o,
+          still: null,
+          parts: -1,
+          around: new THREE.Sphere(),
+          stale: false,
+          held: false,
+        });
+  }
+
+  /** the next one that needs a copy: first those with none, which are drawn whole meanwhile */
+  function next(covered: boolean) {
+    let found: Pair | null = null,
+      parts = 0;
+    for (const pair of pairs.values()) {
+      if (!pair.root.parent || !left(pair) || (found && pair.still)) continue;
+      const now = size(pair.root);
+      if (pair.still && now === pair.parts && !pair.stale) continue;
+      if (!covered && !unwatched(pair)) continue;
+      found = pair;
+      parts = now;
+      if (!pair.still) break;
+    }
+    if (!found) return null;
+    /* what joined it late has not been put in place yet */
+    pose(found.root);
+    const still: Still = {pieces: [], loose: [], from: []};
+    return {pair: found, parts, still, steps: copy(found.root, still)};
+  }
+
+  /** goes on with the copies for `most` ms. False when there is nothing left to do */
+  function advance(most: number, covered: boolean) {
+    const began = performance.now();
+    do {
+      if (work && (!work.pair.root.parent || !left(work.pair))) {
+        /* he came back to it: begun again when he has left */
+        erase(work.still);
+        work = null;
+      }
+      work ??= next(covered);
+      if (!work) return false;
+      const {pair, parts, steps, still} = work;
+      if (!steps.next().done) continue;
+      work = null;
+      drop(pair);
+      pair.still = still;
+      pair.parts = parts;
+      pair.stale = false;
+      box.setFromObject(pair.root).getBoundingSphere(pair.around);
+      if (pair.held) {
+        pair.held = false;
+        pair.root.visible = false;
+      }
+      show(pair, !pair.root.visible);
+    } while (performance.now() - began < most);
+    return true;
+  }
+
+  /** the copies of all that is away now, while the city loads. The page goes on between two slices */
+  async function build(station: number, weak: boolean) {
+    bit = Math.round(station) + (weak ? eyes.stops.length : 0);
+    look();
+    while (advance(LOADING, true)) await new Promise(done => setTimeout(done));
+    for (const pair of pairs.values()) show(pair, !pair.root.visible);
+    /* room for each copy to be taken once more: making room later means sending the whole of a drawing to the card */
+    for (const batch of batches.values()) {
+      const {mesh} = batch,
+        vertices = batch.vertices - mesh.unusedVertexCount,
+        indices = batch.indices - mesh.unusedIndexCount;
+      if (mesh.unusedVertexCount >= vertices && mesh.unusedIndexCount >= indices) continue;
+      mesh.setGeometrySize((batch.vertices = vertices * 2), (batch.indices = indices * 2));
+    }
   }
 
   function show({still}: Pair, on: boolean) {
@@ -290,13 +407,7 @@ export function makeFar(
     bit = Math.round(station) + (weak ? eyes.stops.length : 0);
     covered ||= under;
     under = false;
-    const look = covered || beat++ % EVERY === 0;
-    if (look)
-      for (const o of scene.children)
-        if (o.userData.far && !pairs.has(o))
-          pairs.set(o, {root: o, still: null, parts: -1, around: new THREE.Sphere(), stale: false});
-    /* copies asked to be taken again are taken one a call: all at once, they held up the first picture */
-    let again = 1;
+    if (covered || beat++ % EVERY === 0) look();
     for (const pair of pairs.values()) {
       const {root} = pair;
       if (!root.parent) {
@@ -304,39 +415,30 @@ export function makeFar(
         pairs.delete(root);
         continue;
       }
-      if (!root.visible && (look || !pair.still || pair.stale)) {
-        const parts = size(root);
-        /* what has joined it since goes into the copy only where that cannot be watched */
-        const hidden =
-          !pair.still ||
-          covered ||
-          !seen(camera, pair.around) ||
-          camera.position.distanceTo(pair.around.center) > HAZED;
-        /* the rest of it may be in view while what is new is not */
-        const redo = pair.stale && again > 0;
-        if ((parts !== pair.parts || redo) && (hidden || clearOfPicture(camera, newcomers(root, pair.still!)))) {
-          if (redo) again--;
-          pair.stale = false;
-          drop(pair);
-          /* what joined it late has not been put in place yet */
-          pose(root);
-          pair.still = copy(root);
-          pair.parts = parts;
-          box.setFromObject(root).getBoundingSphere(pair.around);
-        }
-      }
+      pair.held = !root.visible && !pair.still;
+      if (pair.held) root.visible = true;
       show(pair, !root.visible);
     }
   }
 
+  /** after a frame, while he rests: goes on with what still needs a copy, or a new one */
+  const rest = () => {
+    /* with nothing left to do it only looks now and then */
+    if (idle > 0) return void idle--;
+    if (!advance(SLICE, false)) idle = EVERY;
+  };
+
   /** something has been let into the city: looked for at the next frame */
   function soon(covered: boolean) {
-    beat = 0;
+    beat = idle = 0;
     under ||= covered;
   }
 
   /** every copy is taken again when next looked at */
-  const renew = () => pairs.forEach(p => (p.stale = !!p.still));
+  const renew = () => {
+    idle = 0;
+    pairs.forEach(p => (p.stale = !!p.still));
+  };
 
   /** the things the copies on show stand for, for the tests: what is left out is not among them */
   scene.userData.standing = () =>
@@ -350,10 +452,11 @@ export function makeFar(
     );
 
   function dispose() {
+    if (work) erase(work.still);
     pairs.forEach(drop);
     batches.forEach(b => b.mesh.dispose());
     paints.forEach(p => p.dispose());
     sheets.dispose();
   }
-  return {sync, soon, renew, dispose};
+  return {sync, build, rest, soon, renew, dispose};
 }

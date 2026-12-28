@@ -44,9 +44,15 @@ export function modest(n: {hardwareConcurrency?: number; deviceMemory?: number; 
 export function makeQuality(
   sharp: number,
   changed: () => void,
-  {mode = 'auto' as Mode, weak = false, patient = false} = {},
+  {
+    mode = 'auto' as Mode,
+    weak = false,
+    patient = false,
+    /** the level this machine came to rest at on an earlier visit: not to crawl through the same first seconds again */
+    known = 0,
+  } = {},
 ) {
-  const start = weak ? 1 : 0,
+  const start = Math.max(weak ? 1 : 0, Math.min(known, LEVEL.sparse)),
     rule = patient ? PATIENT : QUICK;
   let sum = 0,
     squares = 0,
@@ -123,11 +129,12 @@ export function makeQuality(
       const slow = !capped && mean > SLOW;
       recent = [...recent, slow].slice(-rule.LOOKED);
       calm = !capped && mean < FAST && work_ < BUSY ? calm + 1 : 0;
-      if (slow && recent.filter(Boolean).length >= rule.SEEN) step(1);
+      /* one that is far too slow goes down two at a time */
+      if (slow && recent.filter(Boolean).length >= rule.SEEN) step(mean > 2 * SLOW && own + 2 <= LEVEL.sparse ? 2 : 1);
       else if (calm >= UP * 2 ** falls && falls < RETRIES) step(-1);
     },
   };
-  function step(by: 1 | -1) {
+  function step(by: 1 | 2 | -1) {
     calm = 0;
     recent = [];
     const next = Math.max(0, Math.min(MAX, own + by));

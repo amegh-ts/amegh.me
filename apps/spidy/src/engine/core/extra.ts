@@ -1,5 +1,6 @@
 /* something heavy that joins a stop later: its code loads when he comes near, and the page never waits for it */
 import type {StopScene} from './types';
+import {live} from './shared';
 import {warmed} from './warm';
 
 /** how near, in stops */
@@ -29,7 +30,8 @@ export function withExtra(base: StopScene, load: () => Promise<StopScene>): Stop
       base.always?.(away, time);
       extra?.always?.(away, time);
       here = away < 0.05;
-      if (away <= NEAR) void fetch();
+      /* putting it together takes a while: the next stop's waits until he has landed */
+      if (here || (away <= NEAR && live.resting)) void fetch();
     },
     prepare: fetch,
     dispose() {

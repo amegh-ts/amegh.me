@@ -61,10 +61,10 @@ function eyeField() {
           wx = px - x,
           wy = py - y,
           t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey)));
-        near = Math.min(near, Math.hypot(wx - ex * t, wy - ey * t));
+        near = Math.min(near, (wx - ex * t) ** 2 + (wy - ey * t) ** 2);
         if (y > py !== oy > py && px < (ex / ey) * wy + x) inside = !inside;
       }
-      data[j * ACROSS + i] = THREE.DataUtils.toHalfFloat((inside ? -near : near) - 0.0012);
+      data[j * ACROSS + i] = THREE.DataUtils.toHalfFloat((inside ? -1 : 1) * Math.sqrt(near) - 0.0012);
     }
   }
   const t = new THREE.DataTexture(data, ACROSS, DOWN, THREE.RedFormat, THREE.HalfFloatType);

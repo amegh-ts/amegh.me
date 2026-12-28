@@ -1,7 +1,7 @@
 import {word} from './forced';
 /* what the visitor chose in Options. Read before anything loads, so this file imports nothing */
 export type Graphics = 'auto' | 'low' | 'high' | 'cine';
-export type Choice = 'plain' | 'calm' | 'tilt' | 'quality';
+export type Choice = 'plain' | 'calm' | 'tilt' | 'quality' | 'level';
 
 const key = (name: Choice) => `spidy-${name}`;
 const stored = (name: Choice) => {
@@ -42,6 +42,9 @@ export function graphics(): Graphics {
     value = forced ?? stored('quality');
   return value === 'low' || value === 'high' || (value === 'cine' && forced === null) ? value : 'auto';
 }
+
+/** the level Auto came to on this machine, 0 when it has not been here */
+export const knownLevel = () => Math.max(0, Number(stored('level')) || 0);
 
 export const wantsTilt = () => stored('tilt') === '1';
 

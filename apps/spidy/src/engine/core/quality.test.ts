@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {live} from '@/engine/core/shared';
 import {drawnRatio, LEVEL, makeQuality, modest, type Mode} from './quality';
 
-const make = (options: {mode?: Mode; weak?: boolean; patient?: boolean} = {}) => {
+const make = (options: {mode?: Mode; weak?: boolean; patient?: boolean; known?: number} = {}) => {
   const changed = vi.fn();
   return {changed, q: makeQuality(1.5, changed, options)};
 };
@@ -143,6 +143,21 @@ describe('quality', () => {
     expect(modest({hardwareConcurrency: 4, deviceMemory: 4})).toBe(true);
     expect(modest({hardwareConcurrency: 4})).toBe(false);
     expect(modest({hardwareConcurrency: 8, connection: {saveData: true}})).toBe(true);
+  });
+  it('starts where it came to rest on an earlier visit, never at the last level, and climbs from there', () => {
+    const {q} = make({known: 2});
+    expect(q.level).toBe(2);
+    run(q, 16.7, 13);
+    expect(q.level).toBe(1);
+    expect(make({known: 4}).q.level).toBe(LEVEL.sparse);
+  });
+  it('goes down two levels at a time where it is far too slow, but not past the third', () => {
+    const {q} = make();
+    run(q, 16.7, 3);
+    run(q, 70, 2.3);
+    expect(q.level).toBe(LEVEL.flat);
+    run(q, 70, 2.3);
+    expect(q.level).toBe(LEVEL.sparse);
   });
   it('keeps a manual choice whatever the frames do', () => {
     const low = make({mode: 'low'}).q,

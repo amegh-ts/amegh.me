@@ -9,6 +9,9 @@ import {live} from '@/engine/core/shared';
 
 /** a lost or wedged device never reports ready: draw anyway and let the frame pay */
 const LONGEST = 20000;
+/** main thread spent at a time on asking for programs, ms */
+const SLICE = 4,
+  /** the same behind the loading cover */ LOADING = 30;
 
 interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -34,6 +37,17 @@ export async function compiled(
 ) {
   const r = renderer as unknown as WebGPURenderer;
   await started(r);
+  await compileOne(r, object, camera, scene, show);
+}
+
+/** the part of it that is done at once is done when this returns */
+function compileOne(
+  r: WebGPURenderer,
+  object: THREE.Object3D,
+  camera: THREE.Camera,
+  scene?: THREE.Scene,
+  show: THREE.Object3D[] = [],
+) {
   /* the walk over the objects is done before the first pause, so what is shown here is hidden again at once */
   const was = r.getRenderTarget();
   show.forEach(o => (o.visible = true));
@@ -41,7 +55,7 @@ export async function compiled(
   const work = r.compileAsync(object, camera, scene).catch((e: unknown) => console.warn('compile', e));
   r.setRenderTarget(was);
   show.forEach(o => (o.visible = false));
-  await Promise.race([work, new Promise(done => setTimeout(done, LONGEST))]);
+  return Promise.race([work, new Promise(done => setTimeout(done, LONGEST))]);
 }
 
 /** only what would be drawn now */
@@ -112,7 +126,18 @@ export async function warmed<T>(
     o.userData.waiting = true;
   }
   await new Promise(done => setTimeout(done));
-  await Promise.all(hidden.map(o => compiled(renderer, o, camera, scene, [o])));
+  /* a few at a time: all of them at once held up the frame */
+  const r = renderer as unknown as WebGPURenderer,
+    works: Promise<unknown>[] = [];
+  await started(r);
+  let began = performance.now();
+  for (const o of hidden) {
+    works.push(compileOne(r, o, camera, scene, [o]));
+    if (performance.now() - began < (shown ? SLICE : LOADING)) continue;
+    await new Promise(done => setTimeout(done));
+    began = performance.now();
+  }
+  await Promise.all(works);
   const reveal = () => {
     for (const o of hidden) {
       o.visible = true;

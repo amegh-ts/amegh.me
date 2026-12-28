@@ -23,6 +23,8 @@ export const live = {
   huts: [] as THREE.Vector3[],
   /** builds and waits for what a first picture needs beyond the scene itself: see engine/core/post */
   prepare: null as null | (() => Promise<void>),
+  /** he stands or hangs at a stop and nothing is asked of him: the time for work that would hold up a flight */
+  resting: false,
   /** work done once a frame, before the scene is drawn */
   before: new Set<() => void>(),
   /** work that needs a started renderer, before anything is compiled */

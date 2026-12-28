@@ -516,7 +516,16 @@ export function makeDrape(
     swung = new THREE.Quaternion(),
     part = new THREE.Quaternion(),
     pivot = v(0, 0, 0),
-    point = v(0, 0, 0);
+    spun = LIKE.map(() => new THREE.Matrix4());
+  function spinAbout(list: Float32Array, o: number, e: number[]) {
+    const {x: px, y: py, z: pz} = pivot,
+      a = list[o]! - px,
+      b = list[o + 1]! - py,
+      c = list[o + 2]! - pz;
+    list[o] = px + e[0]! * a + e[4]! * b + e[8]! * c;
+    list[o + 1] = py + e[1]! * a + e[5]! * b + e[9]! * c;
+    list[o + 2] = pz + e[2]! * a + e[6]! * b + e[10]! * c;
+  }
   /* each kind's numbers for the step now taken */
   const pull = new Float32Array(LIKE.length),
     hold = new Float32Array(LIKE.length),
@@ -698,14 +707,16 @@ export function makeDrape(
       swung.copy(turn).multiply(faced);
       const turned = Math.abs(swung.w) < 0.99999;
       pivot.set(at.get('hips')!.elements[12]!, at.get('hips')!.elements[13]!, at.get('hips')!.elements[14]!);
-      for (let i = 0; i < free.length; i++) {
-        const m = free[i]!,
-          o = m * 3,
-          {follow} = LIKE[like[m]!]!;
-        if (turned) {
-          part.identity().slerp(swung, (1 - follow) * 0.6);
-          point.fromArray(x, o).sub(pivot).applyQuaternion(part).add(pivot).toArray(x, o);
-          point.fromArray(old, o).sub(pivot).applyQuaternion(part).add(pivot).toArray(old, o);
+      if (turned) {
+        /* all cloth of a kind is turned alike: one matrix for each, in plain numbers */
+        for (let k = 0; k < LIKE.length; k++)
+          spun[k]!.makeRotationFromQuaternion(part.identity().slerp(swung, (1 - LIKE[k]!.follow) * 0.6));
+        for (let i = 0; i < free.length; i++) {
+          const m = free[i]!,
+            o = m * 3,
+            e = spun[like[m]!]!.elements;
+          spinAbout(x, o, e);
+          spinAbout(old, o, e);
         }
       }
       pace(h / n, false);

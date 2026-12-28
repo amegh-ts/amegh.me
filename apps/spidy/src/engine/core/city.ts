@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {footing} from '@/engine/solids/footing';
 import {himShapes} from '@/engine/solids/him';
+import {knownLevel, save} from '@/app/prefs';
 import {reduced, store} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import {makeFollow} from '@/engine/camera/follow';
@@ -220,6 +221,7 @@ export function createCity(
     mode: store.get().graphics,
     weak: modest(navigator),
     patient: !mobile,
+    known: knownLevel(),
   });
   let beat = 0,
     programs = 0,
@@ -255,6 +257,8 @@ export function createCity(
   const reach = () => (quality.level >= LEVEL.lazy ? 1 : 1.6);
   /* a new level, while running or resting behind a window */
   function relayout() {
+    /* what Auto found out about this machine, for the next visit */
+    if (quality.mode === 'auto') save('level', String(quality.level));
     post.keepOnly(finish());
     layout();
     thin();
@@ -439,6 +443,19 @@ export function createCity(
     });
   }
 
+  /** a moment when he rests, for work that would hold up a flight. One is given at a time */
+  const calls: (() => void)[] = [];
+  const calm = () => new Promise<void>(done => calls.push(done));
+  let still = 0;
+  function atRest() {
+    shared.resting = engine.settled() && trip.since > 0.5 && !trip.pull;
+    still = shared.resting ? still + 1 : 0;
+    if (!still) return;
+    /* the copies of what lies behind him, a little after each frame */
+    if (still % 2) setTimeout(() => shared.resting && !signal.aborted && far.rest());
+    if (still % 8 === 0) calls.shift()?.();
+  }
+
   /** the finishing pass this tier gets */
   const finish = (): Finish => (quality.level >= LEVEL.flat ? 'lite' : quality.extras ? 'cine' : 'full');
 
@@ -526,6 +543,7 @@ export function createCity(
     if (motion.landed && trip.since > 1.95) endIntro(engine);
     weather();
     surroundings();
+    atRest();
     const jumped = trip.snap || trip.reframe;
     if (admit(jumped)) far.soon(jumped);
     /* a stop may bring in something new that throws a shadow */
@@ -651,15 +669,23 @@ export function createCity(
     const putOut: Promise<unknown>[] = [];
     for (const load of loads)
       await load.then(
-        make => {
+        async make => {
+          if (primed) await calm();
           if (signal.aborted) return;
           /* made in their order at once, so that one still compiling does not hold up the next */
           putOut.push(warmed(() => putOutOne(make)).then(casters));
         },
         () => console.warn('An extra did not load; the city works without it.'),
       );
+    await Promise.all(putOut);
+    /* one stop after another, the nearest first. Once the city is up, only while he rests: put together during his
+       entrance or a flight, they stopped the picture */
     const nearest = scenes.map((_, i) => i).sort((a, b) => Math.abs(a - trip.station) - Math.abs(b - trip.station));
-    await Promise.all([...putOut, ...nearest.map(i => scenes[i].prepare?.())]);
+    for (const i of nearest) {
+      if (primed) await calm();
+      if (signal.aborted) return;
+      await scenes[i].prepare?.();
+    }
   }
   /* his pictures go to the card one at a time, the programs compile off the frame, and only then the first picture */
   async function prime() {
@@ -672,7 +698,8 @@ export function createCity(
     /* only the stop he starts at is waited for */
     groups.forEach((g, i) => (g.visible = Math.abs(i - trip.station) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
-    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
+    await far.build(trip.station, quality.level >= LEVEL.lazy);
+    if (signal.aborted) return;
     const loads = extras.map(load => load());
     /* made before the first compile: added afterwards, every program would be made a second time, in view */
     if (rich()) {
@@ -697,16 +724,15 @@ export function createCity(
     clearTimeout(timer);
     if (signal.aborted) return;
     casters();
-    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
+    await far.build(trip.station, quality.level >= LEVEL.lazy);
+    if (signal.aborted) return;
     await compiledShown(renderer, scene, camera);
     if (signal.aborted) return;
     primed = true;
     frame(performance.now(), 1 / 60);
-    /* the season is laid with the first picture: what it puts out in a stop is copied only now */
+    /* the season is laid with the first picture: what it puts out in a stop is copied again, once he rests. The
+       programs of the rest of the city are made ahead then too (ahead.ts) */
     far.renew();
-    far.sync(true, trip.station, quality.level >= LEVEL.lazy);
-    /* the rest of the city follows, ahead of the first flight */
-    void compiled(renderer, scene, camera);
     /* an address may have opened a window before the city was built */
     rest();
     onShow();
