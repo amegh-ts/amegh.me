@@ -20,7 +20,6 @@ export interface Use {
   /** hand that holds it, or null once it is let go */ hand: Side | null;
   end: THREE.Vector3;
   /** how much of it is out, 0 to 1 */ f: number;
-  /** what it carries, units a second squared: 0 lets it hang slack */ pull?: number;
   /** seconds, roughly, since it was let go */ fall?: number;
 }
 export type Threads = ReturnType<typeof makeThreads>;
@@ -50,7 +49,7 @@ export function makeThreads(scene: THREE.Scene) {
   /** seconds a passed line takes to reach the new hand */
   const PASS = 0.15;
   /** seconds a dropped line is seen for */
-  const FALLS = 1.5;
+  const FALLS = 2.2;
 
   const held = (n: number) => wanted[n] !== null && wanted[n]!.fall === undefined,
     same = (n: number, line: number) =>
@@ -75,8 +74,7 @@ export function makeThreads(scene: THREE.Scene) {
   /** a hand let go of it, or caught another: what was there falls */
   function drop(n: number) {
     if (!lines[n]!.on || same(n, n)) return;
-    /* a taut line is drawn a tenth thinner than it is thick */
-    lines[n]!.release({life: FALLS, wide: thick[n]! * 0.9});
+    lines[n]!.release({life: FALLS, wide: thick[n]!});
   }
 
   /* where he hangs at a stop, the line needs something to be tied to: a crane, as over the flights */
@@ -99,7 +97,7 @@ export function makeThreads(scene: THREE.Scene) {
     if (!e.legs[s.leg]?.anchors.some(at => at.distanceToSquared(use.end) < 0.01)) return (thick[n] = 1);
     const far = a.lerpVectors(hand, b, 0.5).distanceTo(camera.position),
       pixel = (2 * far * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (view.height || innerHeight),
-      target = Math.min(5, Math.max(1, (1.35 * pixel) / RADIUS));
+      target = Math.min(3.5, Math.max(1, (1 * pixel) / RADIUS));
     /* eased, 12% of the way in a sixtieth of a second */
     thick[n] = s.snap || s.reframe ? target : thick[n]! + (target - thick[n]!) * (1 - Math.exp(-7.7 * s.dt));
     return thick[n]!;
@@ -134,7 +132,7 @@ export function makeThreads(scene: THREE.Scene) {
       b.copy(use.end);
       /* he keeps the line the flight gave him to its end: the path is drawn round that anchor, and a line changed for
          one on a nearer wall bends away from the way he really swings */
-      if (line.draw(hand, b, use.f, use.pull ?? 0, s.dt, s.snap, {wide: thicken(e, n, use)})) knots.add(b, hand);
+      if (line.draw(hand, b, use.f, s.dt, s.snap, {wide: thicken(e, n, use)})) knots.add(b, hand);
       last[n]!.copy(hand);
     });
     knots.update(s.dt, camera.position);

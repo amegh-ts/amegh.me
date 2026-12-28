@@ -1,22 +1,21 @@
-/* lines he has let go of. Each goes on as the very line it was: what it was stretched by flings it back, it falls and
-   swings from its anchor, strikes the walls it meets, and thins to nothing while still moving. One pool for the city */
+/* lines he has let go of: they sink and trail from where they are stuck, strike the walls they meet, and thin to nothing
+   while still moving. One pool for the city */
 import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import type {Solid} from '@/engine/core/types';
 import {smoothstep as ss, V} from '@/engine/lib/math';
 import {FULL, wind} from '@/engine/sky/wind';
-import {makeCord, type Cord} from './cord';
+import {makeDrift} from './drift';
 import {POINTS, points as line} from './shape';
-import {makeStrand, RADIUS} from './silk';
+import {RADIUS, weak} from './silk';
+import {makeSkein, type Skein} from './skein';
 import type {Fall} from './held';
 
 const MOST = 8,
   /** with this many out, the oldest is seen off early, so that none has to vanish to make room */
   CROWD = 6,
   RUSH = 0.25,
-  CALM = 0.4,
-  /** units a second his fingers twist it with as they open */
-  FLICK = 14;
+  CALM = 0.4;
 
 export type Loose = ReturnType<typeof make>;
 
@@ -41,8 +40,9 @@ export function smooth(through: THREE.Vector3[], count: number, out: THREE.Vecto
 
 function make(scene: THREE.Scene) {
   const all = Array.from({length: MOST}, () => ({
-      strand: makeStrand(scene),
-      cord: makeCord(),
+      strand: makeSkein(scene),
+      line: makeDrift(),
+      look: {splay: 1, normal: null} as Skein,
       age: 0,
       life: 0,
       /* 1 until it is being seen off, then down to 0 */
@@ -84,15 +84,21 @@ function make(scene: THREE.Scene) {
     walls(boxes: readonly Solid[]) {
       solids = boxes;
     },
-    /** goes on with a line as he had it, and gives back one that is free. `stuck`: its far end holds */
-    take(cord: Cord, stuck: boolean, {life, walls, wide = 1}: Fall) {
-      const o = room(),
-        spare = o.cord;
-      cord.free('hand', FLICK);
-      if (!stuck) cord.free('tip');
-      cord.solids(walls ?? solids);
-      Object.assign(o, {cord, age: 0, life: reduced ? CALM : life, left: 1, rushed: false, out: true, wide});
-      return spare;
+    /** a line straight from `hand`, which was `moving`, to `tip`. `stuck`: that end holds, on a wall facing `normal` */
+    add(
+      hand: THREE.Vector3,
+      tip: THREE.Vector3,
+      moving: THREE.Vector3,
+      stuck: boolean,
+      normal: THREE.Vector3 | null,
+      {life, walls, wide = 1}: Fall,
+    ) {
+      const o = room();
+      o.line.let(hand, tip, moving, stuck, weak());
+      o.line.solids(walls ?? solids);
+      o.look.splay = stuck ? 1 : 0;
+      o.look.normal = normal;
+      Object.assign(o, {age: 0, life: reduced ? CALM : life, left: 1, rushed: false, out: true, wide});
     },
     clear: () => all.forEach(end),
     /** `behind`: him. No loose line is drawn across him, nor right before the camera at `eye` */
@@ -107,18 +113,23 @@ function make(scene: THREE.Scene) {
           end(o);
           continue;
         }
-        if (!reduced) o.cord.step(dt, air);
-        const {count} = o.cord,
+        if (!reduced) o.line.step(dt, air);
+        const {count} = o.line,
           k = strength(o);
-        for (let i = 0; i < count; i++) o.cord.read(i, through[i]!);
+        for (let i = 0; i < count; i++) o.line.read(i, through[i]!);
         smooth(through, count, drawn);
         /* a line that was thickened on screen thins to its own size, not all at once */
         const wide = 1 + (o.wide - 1) * (1 - ss(0, 0.4, o.age));
-        o.strand.draw(drawn, RADIUS * (0.45 + 0.55 * k) * wide, s => {
-          const at = drawn[Math.round(s * (POINTS - 1))]!,
-            seen = k * ss(5, 11, at.distanceTo(eye));
-          return behind ? seen * Math.max(0, Math.min(1, (at.distanceTo(behind) - 1.3) / 1.3)) : seen;
-        });
+        o.strand.draw(
+          drawn,
+          RADIUS * (0.45 + 0.55 * k) * wide,
+          s => {
+            const at = drawn[Math.round(s * (POINTS - 1))]!,
+              seen = k * ss(5, 11, at.distanceTo(eye));
+            return behind ? seen * Math.max(0, Math.min(1, (at.distanceTo(behind) - 1.3) / 1.3)) : seen;
+          },
+          o.look,
+        );
       }
     },
   };

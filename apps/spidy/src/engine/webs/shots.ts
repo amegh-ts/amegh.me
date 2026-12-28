@@ -4,10 +4,11 @@ import type {Solid} from '@/engine/core/types';
 import {V} from '@/engine/lib/math';
 import {makeTargets, type ShotStance} from '@/engine/webs/targets';
 import {trace, type End} from '@/engine/webs/rays';
-import {HARD, makeHeld} from './held';
+import {makeHeld} from './held';
 import {looseOf} from './loose';
-import {points as linePoints, shiver} from './shape';
-import {makeStrand, RADIUS} from './silk';
+import {points as linePoints} from './shape';
+import {RADIUS} from './silk';
+import {makeSkein} from './skein';
 import {makeSplats} from './splats';
 
 /* things to play with at a stop: web shots. A tap sends one plain web from the wrist. A long press is his fight move:
@@ -47,11 +48,11 @@ export interface Spool {
   at: THREE.Vector3;
   out: number;
 }
-/* seconds: web held tight, arm coming down, let-go web falling, and the web slack before he pulls it tight */
+/* seconds: web held tight, arm coming down, let-go web sinking, and how long after it struck he pulls at it */
 const HOLD = 0.66,
   FADE = 0.2,
   LOOSE = 2.6,
-  SLACK = 0.1;
+  GRAB = 0.05;
 /* angle between the chest and the shooting arm */
 const OPEN = 0.7;
 const clamp = (x: number) => Math.max(0, Math.min(1, x)),
@@ -63,7 +64,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type Shots = ReturnType<typeof makeShots>;
 export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
-  const line = makeStrand(scene),
+  const line = makeSkein(scene),
     /* the webs themselves: a plain one from his hand, or up to three from the bangle on */
     webs = [makeHeld(scene), makeHeld(scene), makeHeld(scene)],
     loose = looseOf(scene),
@@ -91,16 +92,12 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
   /** he lets go: every web falls from where it is stuck, and one that never got there falls as a whole */
   const release = (s: Shot) =>
     webs.forEach(w => w.release({life: LOOSE, /* a thing he tapped is no wall */ walls: s.landed ? [] : undefined}));
-  /** how hard he pulls, units a second squared: a sharp tug that is held, then eased */
-  const tug = (s: Shot) =>
-    s.phase === 'hold' ? HARD * ease((s.t - SLACK) / 0.05) * (0.45 + 0.55 * Math.exp(-(s.t - SLACK) / 0.16)) : 0;
 
   loose.walls(boxes);
-  /** hand to bangle: straight, with a ripple while it is on the move and a shiver as it arrives */
-  const held = (a: THREE.Vector3, b: THREE.Vector3, moving: boolean, since: number) => {
+  /** hand to bangle: straight */
+  const held = (a: THREE.Vector3, b: THREE.Vector3) => {
     path.forEach((p, i) => p.lerpVectors(a, b, i / (path.length - 1)));
-    shiver(path, moving ? 0.14 : 0.09, moving ? 0.02 : since, 1.2);
-    line.draw(path, RADIUS, 1, false);
+    line.draw(path, RADIUS, () => 1);
   };
 
   return {
@@ -157,7 +154,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
           posed: shot ? posed(shot) : 0,
           phase: 'turn',
           t: 0,
-          fly: split ? 0.15 : Math.min(0.26, 0.09 + point.distanceTo(stance.from) * 0.0018),
+          fly: split ? 0.15 : Math.min(0.2, 0.05 + point.distanceTo(stance.from) * 0.0016),
           bend: Math.min(0.26, 0.09 + hit.point.distanceTo(point) * 0.0018),
         };
         queued = null;
@@ -208,7 +205,7 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
         hop: 4 * k * (1 - k) * Math.min(1, Math.abs(s.phase === 'turn' ? s.turn - s.from : s.from) / 2),
         reach:
           s.phase === 'turn' ? ease((s.t / turnTime(s) - 0.35) / 0.65) : s.phase === 'back' ? 1 - ease(s.t / FADE) : 1,
-        tug: s.phase === 'hold' ? ease((s.t - SLACK) / 0.12) : s.phase === 'back' ? 1 : 0,
+        tug: s.phase === 'hold' ? ease((s.t - GRAB) / 0.12) : s.phase === 'back' ? 1 : 0,
       };
     },
     /** `aligned`: the posed arm really points at the target. Nothing leaves the hand before that */
@@ -257,19 +254,20 @@ export function makeShots(scene: THREE.Scene, boxes: Solid[]) {
 
         if (s.plain) {
           if (s.phase === 'fly' || s.phase === 'hold')
-            webs[0]!.draw(hand, s.to, s.phase === 'fly' ? Math.min(0.999, s.t / s.fly) : 1, tug(s), dt);
+            webs[0]!.draw(hand, s.to, s.phase === 'fly' ? Math.min(0.999, s.t / s.fly) : 1, dt, false, {
+              normal: s.landed ? null : s.ends[0].normal,
+            });
         } else {
           /* hand to bangle, on the way out and again while it runs back to his wrist */
           const at_ = spool ? spool.at : s.to,
             busy_ = s.phase === 'bend' || s.phase === 'hold';
-          if (busy_ || (s.phase !== 'turn' && spool && spool.out > 0.25))
-            held(hand, at_, s.phase === 'fly' || s.phase === 'back', s.phase === 'bend' ? s.t : s.t + s.bend);
+          if (busy_ || (s.phase !== 'turn' && spool && spool.out > 0.25)) held(hand, at_);
           /* and on from its waist, one thread or several */
           if (busy_)
             s.ends.forEach((e, i) =>
-              webs[i]!.draw(at_, e.point, s.phase === 'bend' ? Math.min(0.999, s.t / s.bend) : 1, tug(s), dt, false, {
+              webs[i]!.draw(at_, e.point, s.phase === 'bend' ? Math.min(0.999, s.t / s.bend) : 1, dt, false, {
                 wide: 0.85,
-                seed: i * 2 + 1,
+                normal: e.normal,
               }),
             );
         }

@@ -97,10 +97,9 @@ Not proven or not done. The first three matter most.
 
 1. **No real phone has ever been tested.** All phone numbers come from a phone-sized window on this Mac. Ask the owner to
    try theirs. WebGPU needs https, so plain Wi-Fi addresses show only the WebGL 2 fallback.
-2. **Webs, rebuilt as a real cord (`webs/cord.ts`, `webs/held.ts`, `flight/load.ts`):**
-   - The pull on a line is worked out from the path of the flight, and the give of the line and the lag of the body hang on
-     that path. The paths and their timing did not change, so the city stays clear of them (`city/clearance.test.ts` tests
-     the give as well).
+2. **Webs: stiff, thin silk.** Held, a line is straight and never stretches (`webs/held.ts`); let go of, it sinks and trails
+   without springing back (`webs/drift.ts`); both are drawn as a few fine threads (`webs/skein.ts`). The owner turned down
+   an earlier version that sagged, stretched and bounced: don't bring that back.
    - Looked at in a window without a graphics card only, on desktop and phone size, by day. Not looked at: night, and a real
      phone.
    - Cranes were added above the hanging stops as anchors. Check that they cover no ledger, web, card or sign, on desktop

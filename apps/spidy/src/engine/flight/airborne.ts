@@ -22,13 +22,13 @@ export const TURN = 0.4;
 const ROUND = 0.5,
   FACE = 7.5;
 
-/** a web is shot this many flight seconds before its catch, and is this long on its way: he sees it strike, and it hangs
-    slack a moment before his weight comes on it. After a turn over there is only time for a late, quick one */
+/** a web is shot this many flight seconds before its catch, and is this long on its way: he sees it strike
+    before his weight comes on it. After a turn over there is only time for a late, quick one */
 const EARLY = 0.46,
   LATE = 0.25,
   SHOT = 0.24,
   QUICK = 0.17;
-/** seconds before a stop within which what the line has given is taken back, so that he comes down on the spot */
+/** seconds before a stop within which his body is back in line, so that he comes down as the stop has him */
 const HOME = 0.22;
 
 /** an angle as its equal within half a turn of 0 */
@@ -90,7 +90,6 @@ export function makeAirborne(e: Engine) {
     spot = V(),
     anchor = V(),
     plain = V(),
-    tied_ = V(),
     turn = makeTurn(),
     load = makeLoad(),
     drawn = [0, 0, 0];
@@ -197,7 +196,7 @@ export function makeAirborne(e: Engine) {
       mark = (k: number) => (faced ? l.T - l.ends[3 - k]! : l.ends[k]!);
     poseLine(leg, faced)(clock, target);
     let pull = 0,
-      carrier: {n: number; end: typeof anchor; side: number} | null = null;
+      side = 0;
     for (const n of [0, 1]) {
       const k = faced ? 1 - n : n;
       /* on the way home, a swing he never got to has no line */
@@ -230,7 +229,7 @@ export function makeAirborne(e: Engine) {
         /* only a line that has struck, and is not on its way out of his hand, carries anything */
         if (f === 1 && !s.snap) {
           const now = pullOf((t, out) => l.flown(t, way.back, out, way.turned), tau, s.rate, end);
-          if (!carrier || now > pull) carrier = {n, end: tied_.copy(end), side: hand === 'L' ? 1 : -1};
+          if (now > pull) side = hand === 'L' ? 1 : -1;
           pull = Math.max(pull, now);
         }
         threads.use(n, {hand, end, f});
@@ -279,14 +278,12 @@ export function makeAirborne(e: Engine) {
     l.flown(tau + 0.02, way.back, spot, way.turned);
     m.speed = spot.distanceTo(center) / 0.02;
 
-    /* and last what the line does to him: how far it gives, and how his body swings under his hand */
+    /* and last what the line does to him: his body swings under his hand */
     if (s.snap) load.reset();
-    load.step(s.dt, pull, center, carrier && carrier.end, carrier ? carrier.side : 0);
-    if (carrier) threads.used(carrier.n)!.pull = load.pull;
+    load.step(s.dt, pull, side);
     const ahead = (s.rate < 0 ? tau : l.T - tau) / Math.max(0.1, Math.abs(s.rate)),
       since = (s.rate < 0 ? l.T - tau : tau) / Math.max(0.1, Math.abs(s.rate)),
       free = ss(0, HOME, ahead) * ss(0, 0.15, since) * (1 - m.sprint);
-    load.move(center, free);
     m.pitch += load.lag * free;
     m.roll += load.lean * free;
   };

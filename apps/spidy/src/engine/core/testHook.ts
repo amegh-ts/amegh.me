@@ -14,7 +14,7 @@ interface Controls {
 
 export function installTestHook(engine: Engine, {frame, start, stop, renderer, quality}: Controls) {
   const {trip, motion, legs, hero, points, camera, webs, post, scene, toScreen} = engine,
-    next = () => frame(performance.now(), 1 / 60);
+    next = (seconds = 1 / 60) => frame(performance.now(), seconds);
   const hook = {
     start,
     stop,
@@ -48,8 +48,9 @@ export function installTestHook(engine: Engine, {frame, start, stop, renderer, q
       trip.wipe = 1;
       next();
     },
-    step(n = 1) {
-      for (let i = 0; i < n; i++) next();
+    /** `seconds`: of one frame, shorter for slow motion */
+    step(n = 1, seconds = 1 / 60) {
+      for (let i = 0; i < n; i++) next(seconds);
     },
     trick: () => (trip.trick = 0.001),
     /** starts one of his little acts */ act: engine.idle.play,

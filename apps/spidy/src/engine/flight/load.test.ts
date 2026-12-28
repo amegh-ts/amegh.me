@@ -10,8 +10,7 @@ const places = stops.map(s => s.place),
     const next = places[i + 1]!;
     return makeLeg(p.position, next.position, i, p.wallRun, p.stance === 'cling', [arrival(p), arrival(next)]);
   });
-const at = V(),
-  FAR = V(0, 100, 0);
+const at = V();
 
 describe('the pull of a line', () => {
   legs.forEach((leg, i) =>
@@ -39,26 +38,11 @@ describe('the pull of a line', () => {
 describe('his weight on a line', () => {
   const run = (l: ReturnType<typeof makeLoad>, seconds: number, pull: number, each?: () => void, fps = 60) => {
     for (let i = 0; i < Math.round(seconds * fps); i++) {
-      l.step(1 / fps, pull, at, pull ? FAR : null, 1);
+      l.step(1 / fps, pull, 1);
       each?.();
     }
   };
-  it('goes deeper into a catch than it hangs afterwards, and springs back when he lets go', () => {
-    const l = makeLoad();
-    let most = 0,
-      least = 9;
-    run(l, 0.5, 200, () => (most = Math.max(most, l.give)));
-    run(l, 2, 200);
-    const rest = l.give;
-    expect(most).toBeGreaterThan(rest * 1.2);
-    expect(most).toBeLessThan(1.2);
-    run(l, 1, 0, () => (least = Math.min(least, l.give)));
-    expect(least).toBeLessThan(0);
-    run(l, 2, 0);
-    expect(Math.abs(l.give)).toBeLessThan(0.01);
-  });
-
-  it('throws his legs ahead at the catch, and they swing back and come to rest in line', () => {
+  it('throws his legs ahead at the catch, and they come back in line without swinging on', () => {
     const l = makeLoad();
     let ahead = 0,
       behind = 0;
@@ -68,8 +52,7 @@ describe('his weight on a line', () => {
     });
     expect(ahead).toBeLessThan(-0.12);
     expect(ahead).toBeGreaterThan(-0.4);
-    expect(behind).toBeGreaterThan(0.04);
-    run(l, 3, 200);
+    expect(behind).toBeLessThan(0.03);
     expect(Math.abs(l.lag)).toBeLessThan(0.01);
   });
 
@@ -77,7 +60,7 @@ describe('his weight on a line', () => {
     const [a, b] = [30, 120].map(fps => {
       const l = makeLoad();
       run(l, 0.4, 150, undefined, fps);
-      return l.give;
+      return l.lag;
     });
     expect(a).toBeCloseTo(b!, 6);
   });

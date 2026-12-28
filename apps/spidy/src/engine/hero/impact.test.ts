@@ -59,6 +59,17 @@ describe('a catch on a thread', () => {
       expect(at(fps).down).toBeCloseTo(at(60).down, 3);
     }
   });
+  it('takes the fall in his arm, without bobbing on the line', () => {
+    const caught = makeCatch(15);
+    let least = 0;
+    for (let t = 0; t < 2; t += 1 / 60) {
+      const {down} = caught(velocity, true, t);
+      expect(down).toBeLessThan(0.005);
+      least = Math.min(least, down);
+    }
+    expect(least).toBeGreaterThan(-0.5);
+    expect(Math.abs(caught(velocity, true, 2).down)).toBeLessThan(0.005);
+  });
   it('swings no further than the card and the balloon allow, and dies away', () => {
     const caught = makeCatch(15);
     let most = 0,
