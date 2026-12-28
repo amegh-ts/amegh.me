@@ -70,7 +70,7 @@ export function warmUp(next: Stage) {
 const drawn = (o: THREE.Object3D) => 'material' in o;
 
 let shown = false,
-  waiting: {go: () => void; fresh: THREE.Object3D[]}[] = [];
+  waiting: {go: () => void; fresh: THREE.Object3D[]; wanted?: () => boolean}[] = [];
 
 export function onShow() {
   shown = true;
@@ -83,15 +83,19 @@ export function admit(covered: boolean) {
   if (!waiting.length || !stage) return false;
   const {camera} = stage;
   const before = waiting.length;
-  waiting = waiting.filter(({go, fresh}) => {
-    if (!covered && !outOfSight(camera as THREE.PerspectiveCamera, fresh)) return true;
+  waiting = waiting.filter(({go, fresh, wanted}) => {
+    if (!covered && !wanted?.() && !outOfSight(camera as THREE.PerspectiveCamera, fresh)) return true;
     go();
     return false;
   });
   return waiting.length < before;
 }
 
-export async function warmed<T>(add: () => T | Promise<T>, atOnce = false): Promise<T> {
+export async function warmed<T>(
+  add: () => T | Promise<T>,
+  atOnce = false,
+  /** he is there waiting for it: it enters as soon as it is ready, in view or not */ wanted?: () => boolean,
+): Promise<T> {
   const had = new Set<THREE.Object3D>();
   stage?.scene.traverse(o => had.add(o));
   const made = await add();
@@ -123,6 +127,7 @@ export async function warmed<T>(add: () => T | Promise<T>, atOnce = false): Prom
           done();
         },
         fresh: hidden,
+        wanted,
       }),
     );
   else reveal();

@@ -1,5 +1,7 @@
 /* puts the city, the hero and all systems together, and runs them in order every frame */
 import * as THREE from 'three';
+import {footing} from '@/engine/solids/footing';
+import {himShapes} from '@/engine/solids/him';
 import {reduced, store} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import {makeFollow} from '@/engine/camera/follow';
@@ -164,6 +166,9 @@ export function createCity(
       return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, 1] : [i, 0.985, 0.985];
     },
   });
+  /* what his cloth may not pass through: what a stop says, or else what can be told from its place and solids */
+  hero.drape?.around.push(...scenes.map((s, i) => s.shapes ?? footing(places[i]!, s.solids)));
+  const him = himShapes(hero.bones);
   const webs = makeShots(scene, [...city.boxes, ...scenes.flatMap(s => s.solids ?? [])]);
 
   /* what the systems share */
@@ -416,7 +421,7 @@ export function createCity(
     groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
     scenes.forEach((s, i) => {
-      if (groups[i].visible) s.update?.({time, hero: points, calm: reduced, near: at === i && since > 0.15});
+      if (groups[i].visible) s.update?.({time, hero: points, him, calm: reduced, near: at === i && since > 0.15});
     });
     far.sync(trip.snap || trip.reframe, motion.shown, quality.level >= LEVEL.lazy);
     if (!reduced && (quality.level < LEVEL.lazy || beat % 2 === 0)) city.traffic(time);
@@ -580,7 +585,7 @@ export function createCity(
      a comic issue */
   const busy = () => {
       const s = store.get();
-      return s.cover || s.photo || s.credits || s.options || !!s.issue;
+      return s.cover || s.photo || s.credits || s.options || !!s.issue || s.resume;
     },
     rest = () => (document.hidden || busy() ? stop() : start()),
     quiet = store.subscribe(() => {

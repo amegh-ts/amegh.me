@@ -5,6 +5,7 @@
    the same with WebGPU, with WebGL and in the tests */
 import * as THREE from 'three';
 import {FULL, wind} from '@/engine/sky/wind';
+import {bounds, distance, keepOut, near, settle, shown, type Shape} from '@/engine/solids/shapes';
 
 /** what hero.bin says of the cloth: how far each point may stray, in 2 mm, and what it belongs to */
 export interface Cut {
@@ -40,6 +41,11 @@ export const INNER = legs([0.104, 0.082], [0.08, 0.058]),
     {bone: 'hips', a: v(-0.03, 0.03, 0.03), b: v(0.03, 0.03, 0.03), ra: 0.128, rb: 0.128},
     /* the cloth that hangs between his legs */
     {bone: 'hips', a: v(0, -0.09, 0.02), b: v(0, 0, 0), ra: 0.098, rb: 0.115, between: v(0, -0.22, 0.012)},
+    /* his forearms and hands push it too */
+    ...['L', 'R'].flatMap((e, i) => [
+      {bone: 'fore' + e, a: v(0, -0.02, 0), b: v(0, -0.29, 0), ra: 0.049, rb: 0.038},
+      {bone: 'hand' + e, a: v(i ? -0.016 : 0.016, -0.02, 0), b: v(i ? -0.03 : 0.03, -0.17, 0.06), ra: 0.043, rb: 0.042},
+    ]),
   ];
 
 /** many small steps of one turn each, so the cloth answers the same at any frame rate */
@@ -49,8 +55,12 @@ const RATE = 120,
   MOST = 4,
   /** a pose that is simply put on him is let hang this long */
   SETTLE = 90,
-  /** how far forward of him the seat he sits on reaches */
-  SEAT = 0.27,
+  /** how far cloth keeps off what is solid, metres, and how far from him that is looked for, city units */
+  CLEAR = 0.004,
+  REACH = 2.6,
+  /** how far past the place his bones give it cloth may go, metres, and the most shapes taken at once */
+  LOOSE = 0.2,
+  MANY = 12,
   /** city units to a metre */
   METRE = 1.7;
 /* per kind: how much of the way his skin moves it goes along with, how hard it is drawn back there, how much of its own
@@ -72,6 +82,8 @@ export function makeDrape(
   body: THREE.Object3D,
   /** a phone takes fewer steps */ small = false,
 ) {
+  /** what is solid about him, in the world: lists that whoever owns them may add to */
+  const around: (readonly Shape[])[] = [];
   const position = geometry.attributes.position as THREE.BufferAttribute,
     normal = geometry.attributes.normal as THREE.BufferAttribute,
     skinIndex = geometry.attributes.skinIndex!,
@@ -424,15 +436,72 @@ export function makeDrape(
           x[o + 2] = x[t + 2]! + tz * k;
         }
       }
-      const under = floor - x[o + 1]!;
-      if (under > 0 && x[o + 2]! < edge) {
-        x[o + 1] = floor;
-        /* on a seat what hangs does not heap up where it lands: it is drawn on over the edge */
-        if (edge < Infinity && like[n] !== TROUSERS) x[o + 2] = x[o + 2]! + under;
-      }
-      /* his legs have the last word: a knee on the ground is not to be pushed into */
+      if (floor - x[o + 1]! > 0) x[o + 1] = floor;
+      /* his legs before the ground: a knee on the ground is not to be pushed into */
       clear(o, solid[like[n] === TROUSERS ? 0 : 1]!);
+      /* and what is truly solid has the last word */
+      if (close.length) keep(n);
     }
+  }
+
+  /** one of them is what he is on */
+  let grounded = false;
+  /** the shapes within reach of his cloth, in his own space, and the straight box round each */
+  const close: Shape[] = [],
+    walls = new Float64Array(MANY * 6),
+    into = new THREE.Matrix4(),
+    middle = v(0, 0, 0),
+    off = v(0, 0, 0);
+  function gather(root: THREE.Object3D) {
+    close.length = 0;
+    grounded = false;
+    if (!around.length) return;
+    into.compose(root.position, root.quaternion, root.scale).invert();
+    const {x: X, y: Y, z: Z} = root.position;
+    /* a ball round where his bones have the cloth */
+    let wide = 0;
+    middle.set(0, 0, 0);
+    for (let i = 0; i < free.length; i += 4) middle.add(off.fromArray(skin, free[i]! * 3));
+    middle.divideScalar(Math.ceil(free.length / 4));
+    for (let i = 0; i < free.length; i += 4)
+      wide = Math.max(wide, middle.distanceToSquared(off.fromArray(skin, free[i]! * 3)));
+    wide = Math.sqrt(wide) + LOOSE;
+    for (const list of around)
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i]!;
+        if (!shown(s) || !near(settle(s), X, Y + 1, Z, REACH)) continue;
+        settle(s, into, true);
+        if (distance(s, middle.x, middle.y, middle.z, off) > wide || close.length === MANY) continue;
+        bounds(s, CLEAR, walls, close.length * 6);
+        close.push(s);
+        grounded ||= s.seat;
+      }
+  }
+  /** out of everything solid */
+  function keep(n: number) {
+    const o = n * 3;
+    for (let i = 0; i < close.length; i++) {
+      const w = i * 6;
+      if (
+        x[o]! <= walls[w]! ||
+        x[o]! >= walls[w + 3]! ||
+        x[o + 1]! <= walls[w + 1]! ||
+        x[o + 1]! >= walls[w + 4]! ||
+        x[o + 2]! <= walls[w + 2]! ||
+        x[o + 2]! >= walls[w + 5]!
+      )
+        continue;
+      const s = close[i]!,
+        top = keepOut(s, x, old, o, CLEAR);
+      if (top < 0) continue;
+      /* it rubs there */
+      for (let k = o; k < o + 3; k++) old[k] = old[k]! + (x[k]! - old[k]!) * rub;
+      /* on a seat what hangs does not heap up where it lands: it is drawn on over the edge */
+      if (top && s.over && like[n] !== TROUSERS) x[o + 2] = x[o + 2]! + Math.min(top, 0.02);
+    }
+  }
+  function keepAll() {
+    if (close.length) for (let i = 0; i < free.length; i++) keep(free[i]!);
   }
 
   const down = v(0, -1, 0),
@@ -453,8 +522,6 @@ export function makeDrape(
     hold = new Float32Array(LIKE.length),
     take = new Float32Array(LIKE.length);
   let clock = 0,
-    /** how far forward the ground under him goes: a seat ends, a roof does not */
-    edge = Infinity,
     rub = 0.2,
     fresh = true;
 
@@ -579,11 +646,10 @@ export function makeDrape(
     gauge();
     turn.copy(root.quaternion).invert();
     down.set(0, -1, 0).applyQuaternion(turn);
-    /* the ground under him, unless a leg hangs below it. Sitting low with a leg over, it is a seat with an edge */
+    gather(root);
+    /* the ground under him, unless a leg hangs below it. Where the shape of what he is on is known, that does */
     const ankle = Math.min(inner[1]!.q.y, inner[3]!.q.y),
-      seated = ankle < -0.12 && at.get('hips')!.elements[13]! < 0.3;
-    edge = seated ? SEAT : Infinity;
-    const floor = (ankle > -0.12 || seated) && down.y < -0.9 ? 0.012 : -Infinity;
+      floor = !grounded && ankle > -0.12 && down.y < -0.9 ? 0.012 : -Infinity;
     const snap = dt <= 0;
     if (snap && !fresh && moved < 0.002) {
       for (let i = 0; i < x.length; i++) {
@@ -591,6 +657,7 @@ export function makeDrape(
         x[i] = x[i]! + d;
         old[i] = old[i]! + d;
       }
+      keepAll();
       last.copy(root.position);
       faced.copy(root.quaternion);
       shade();
@@ -609,6 +676,7 @@ export function makeDrape(
       pace(1 / rate, true);
       for (let i = 0; i < SETTLE; i++) step(1 / rate, floor);
       layOver();
+      keepAll();
       old.set(x);
     } else {
       const h = Math.min(dt, 1 / 24),
@@ -661,12 +729,13 @@ export function makeDrape(
         step(h / n, floor);
       }
       layOver();
+      keepAll();
     }
     fresh = false;
     last.copy(root.position);
     faced.copy(root.quaternion);
     shade();
   }
-  return {update, points: x, skin, away, like, pairs, lengths, stiff, inner, outer};
+  return {update, points: x, skin, away, like, pairs, lengths, stiff, inner, outer, around};
 }
 export type Drape = ReturnType<typeof makeDrape>;

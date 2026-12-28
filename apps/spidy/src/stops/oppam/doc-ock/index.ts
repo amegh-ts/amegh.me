@@ -9,17 +9,21 @@ import {CUE, makeAct} from './act';
 import {makeDoctor} from '@/engine/villains/doctor';
 import {makeSchedule} from './schedule';
 import {makeTentacle} from '@/engine/villains/tentacle';
+import {settle, type Shape} from '@/engine/solids/shapes';
 
 /* along the beam, up, toward the camera */
 const HOME = NARROW ? V(1.35, 2.1, 0.05) : V(1.85, 3.1, 0.05),
   /* between the hero and the cable of the beam, so nothing crosses his face */
-  DOCTOR = NARROW ? V(1.95, 0.55, -1.5) : V(2.5, 0.78, -1.8),
+  DOCTOR = NARROW ? V(2.0, 0.55, -1.78) : V(2.5, 0.78, -1.8),
   /** a phone has room for a smaller doctor and a smaller schedule */ SIZE = NARROW ? 0.66 : 1,
   /** he is a big man */ BULK = NARROW ? 0.84 : 1.22,
   /** how thick the arms are */ GIRTH = NARROW ? 0.72 : 1,
   /* where the lower claws stand on the beam: both short of the sling, which is tied on at 3.6 and leans inward */
-  STAND = NARROW ? [1.35, 2.55] : [1.2, 2.55],
+  STAND = NARROW ? [1.45, 2.6] : [1.65, 2.7],
   /** an open claw stands on its talons: they reach this far past the point the arm is sent to */ FOOT = 0.34 * GIRTH,
+  /** where the lower claws wait, off to either side of the doctor */
+  ASIDE = NARROW ? 1.15 : 1.7,
+  ASIDE_Y = NARROW ? 0.35 : 0.6,
   /* arms that are below the beam, or on their way past it, keep this far behind it */
   CLEAR = -1.5,
   /** a still of the scene for visitors who want no motion */ STILL = 2.4;
@@ -34,7 +38,8 @@ const ROOTS = [
 /** from where its two threads are tied to the middle of the schedule */
 const HANG = 11;
 
-export function docOck(group: THREE.Group, yaw: number): StopScene {
+/** `shapes`: what is solid on the beam, to which the claws and the schedule are added */
+export function docOck(group: THREE.Group, yaw: number, shapes: Shape[] = []): StopScene & {doctor: Shape[]} {
   const stage = new THREE.Group();
   stage.rotation.y = yaw;
   group.add(stage);
@@ -47,6 +52,14 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
     web = strand(stage, 0xffffff, 18, 0.038),
     second = strand(stage, 0xffffff, 18, 0.038);
   shaded(stage);
+  /* the arms keep clear of the beam, its slings and the schedule, and of him; his cloth of the claws as well */
+  const fixed = [...shapes, schedule.shape],
+    clear: Shape[][] = [fixed, []],
+    toLair = new THREE.Matrix4();
+  shapes.push(schedule.shape, ...arms.map(a => a.shape));
+  /* placed before anything is drawn: what enters late stands right from its first picture */
+  schedule.update(new THREE.Vector3(), 0, 0);
+  lair.visible = web.visible = second.visible = false;
 
   doctor.root.scale.setScalar(BULK);
   arms.forEach(a => a.thick(GIRTH));
@@ -61,10 +74,15 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
     hand = V(),
     end = V(),
     goggles = V();
+  let last: number | null = null;
 
   return {
+    /* for the act's test */
+    doctor: doctor.shapes,
     performer: act.performer,
-    update({time, hero, calm}) {
+    update({time, hero, calm, him}) {
+      const dt = calm || last === null ? 0 : Math.min(0.1, Math.max(0, time - last));
+      last = time;
       const s = calm ? STILL : act.clock,
         t = calm ? 0 : time,
         up = ss(0, CUE.up, s) * (1 - ss(CUE.down, CUE.gone, s)),
@@ -94,6 +112,13 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
 
       lair.visible = up > 0.001;
       if (lair.visible) {
+        lair.updateWorldMatrix(true, false);
+        toLair.copy(lair.matrixWorld).invert();
+        for (let i = 0; i < fixed.length; i++) settle(fixed[i], toLair);
+        if (him) {
+          clear[1] = him as Shape[];
+          for (let i = 0; i < him.length; i++) settle(him[i], toLair);
+        }
         /* 1 once the arms are well above the beam: only then may they come forward over it */
         const over = ss(0.72, 0.98, up);
         const flinch = shock * Math.exp(-after * 3);
@@ -109,6 +134,8 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
         );
         doctor.face(shock, blind);
         doctor.gesture(t, pull * (1 - shock), blind * (1 - ss(5.2, 5.8, s)));
+        clear[2] = doctor.shapes;
+        for (let i = 0; i < doctor.shapes.length; i++) settle(doctor.shapes[i], toLair);
 
         for (let i = 0; i < arms.length; i++) {
           const arm = arms[i],
@@ -126,12 +153,14 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
           if (i < 2) {
             const on = ss(0.95, CUE.up + 0.2, s) * (1 - ss(CUE.down - 0.25, CUE.down + 0.1, s));
             hold.set(STAND[i], FOOT, 0);
-            idle.set(hold.x, 1.5 - 4.4 * (1 - up), CLEAR);
+            /* out to its own side of him and low: nothing of it is before his face or hands. Coming up, it stays
+               below his head as he does */
+            idle.set(DOCTOR.x + side * ASIDE, ASIDE_Y - 5.4 * (1 - up), CLEAR);
             tip.lerpVectors(idle, hold, on);
             /* lifted over the edge, and set down from above */
             tip.y += 0.35 * Math.sin(Math.PI * on);
             into.set(0, -1, 0.35 * (1 - on)).normalize();
-            arm.set(base, out, tip, into, 1);
+            arm.set(base, out, tip, into, 1, clear, dt);
             continue;
           }
           /* the upper pair sways, strikes at the schedule, and is thrown off it */
@@ -156,7 +185,8 @@ export function docOck(group: THREE.Group, yaw: number): StopScene {
           /* on a phone the sheet hangs left of the sling: from behind, the arm stays on that side of it */
           else into.lerp(NARROW ? end.set(-0.5, 0.1, 0.9) : end.set(-1, 0.1, 0.1), turned);
           into.normalize();
-          arm.set(base, out, tip, into, strike > 0.9 ? 1 - grip : 0.55 + 0.45 * ss(CUE.up, CUE.up + 0.3, s));
+          const open = strike > 0.9 ? 1 - grip : 0.55 + 0.45 * ss(CUE.up, CUE.up + 0.3, s);
+          arm.set(base, out, tip, into, open, clear, dt);
         }
       }
 

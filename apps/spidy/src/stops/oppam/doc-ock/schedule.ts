@@ -4,6 +4,7 @@ import {strand} from '@/engine/lib/props';
 import {canvasTex} from '@/engine/lib/canvas';
 import {V} from '@/engine/lib/math';
 import {put, rounded, worn} from '@/engine/villains/kit';
+import {box} from '@/engine/solids/shapes';
 
 const INK = '#0d0b1a',
   PAPER = '#fff5e1';
@@ -81,6 +82,8 @@ export function makeSchedule(parent: THREE.Object3D, home: THREE.Vector3, size: 
     top = V();
   return {
     sheet,
+    /* the arms take hold of its edge, so only their lower parts keep off it */
+    shape: box(0, 0, 0, WIDE + 0.12, TALL + 0.12, 0.1, {on: sheet, room: 0.03, upto: 0.7}),
     /** a point on the sheet, from -1 to 1, in the parent's frame */
     point: (x: number, y: number, out: THREE.Vector3) =>
       out

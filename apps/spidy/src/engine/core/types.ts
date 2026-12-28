@@ -7,6 +7,7 @@ import type {ActName} from '@/engine/hero/idle/acts';
 import type {Light} from '@/engine/sky/light';
 import type {Vec3} from '@/engine/lib/math';
 import type {Aim} from '@/engine/webs/shots';
+import type {Shape} from '@/engine/solids/shapes';
 
 export type Side = 'L' | 'R';
 
@@ -51,6 +52,7 @@ export interface SceneFrame {
   hero: HeroPoints;
   /** the visitor prefers no motion: draw a still */ calm: boolean;
   /** he has arrived at this stop */ near: boolean;
+  /** his own thickness, to be settled by whoever asks */ him?: readonly Shape[];
 }
 
 /** what a stop puts into the city. Every part is optional */
@@ -64,6 +66,8 @@ export interface StopScene {
   ): void;
   performer?: Performer;
   solids?: Solid[];
+  /** what neither cloth nor steel may pass through, more exactly than `solids`. The list may grow later */
+  shapes?: Shape[];
   /** what the pointer is on, if anything */ pick?(x: number, y: number, toScreen: ToScreen): number | null;
   hover?(index: number | null): void;
   /** a click or tap while he is at the stop: on what `pick` found, or null for empty space */

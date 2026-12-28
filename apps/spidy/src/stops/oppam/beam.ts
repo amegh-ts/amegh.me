@@ -7,6 +7,7 @@ import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {swayRate} from '@/engine/sky/wind';
 import {fused, put, rope, rounded, worn} from '@/engine/villains/kit';
+import {box, capsule} from '@/engine/solids/shapes';
 
 /** the beam with its slings and hook, in kilograms */
 const MASS = 2500,
@@ -185,7 +186,16 @@ export function beam(g: THREE.Group, yaw: number) {
     const a = twist.value;
     return out.set(x.value - BACK * Math.sin(a), dip.value, z.value + BACK * (Math.cos(a) - 1));
   };
+  /* the girder as one block, its hollows filled: nothing soft is to hang in them. Then the sign, slings and cable */
+  const shapes = [
+    box(0, -0.33, 0, LONG, 0.66, 1.05, {on: b, seat: true, over: true, room: 0.02}),
+    box(SX, -1.8, 0.02, 3.02, 0.92, 0.09, {on: b}),
+    ...[-1, 1].map(s => capsule(V(s * X, 0, BACK), top, 0.06, {on: b, room: 0.03})),
+    capsule(top, V(0, HOOK + 9, BACK), 0.08, {on: b, room: 0.03}),
+  ];
+
   return {
+    shapes,
     impact(velocity: THREE.Vector3, late: number) {
       way.copy(velocity).applyAxisAngle(UP, -(g.rotation.y + yaw));
       x.kick(way.x * SHARE);

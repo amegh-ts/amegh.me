@@ -9,6 +9,7 @@ import {im, mesh} from '@/engine/lib/shapes';
 import {SKY} from './kit';
 import {cloth as wool, leather, skin as flesh, soft, steel as metal, stuff} from './stuff';
 import {weld} from './weld';
+import {capsule} from '@/engine/solids/shapes';
 
 const DOUBLE = {side: THREE.DoubleSide};
 
@@ -79,6 +80,7 @@ function makeArm(parent: THREE.Object3D, s: number, coat: THREE.Material, glove:
 export function makeDoctor(parent: THREE.Object3D) {
   const root = new THREE.Group(),
     head = new THREE.Group();
+  root.userData.doctor = true;
   parent.add(root);
   root.add(head);
   /* a heavy wool coat, worn leather gloves, brushed and scratched steel; colours as they are in daylight */
@@ -396,7 +398,16 @@ export function makeDoctor(parent: THREE.Object3D) {
   weld(mouth);
   weld(head, [brows, mouth, cry, gag]);
   weld(root, [head, arms.L.upper, arms.R.upper]);
+  /* head, chest and hands, for what has to keep clear of him. His own arms leave his back, inside the chest */
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
+    shapes = [
+      capsule(at(0, -0.12, 0.02), at(0, 0.18, 0.02), 0.36, {on: head, room: 0.08}),
+      capsule(at(0, -0.7, 0), at(0, 0.02, 0), 0.5, {on: root, room: 0.05, from: 0.4}),
+      ...[arms.L, arms.R].map(a => capsule(at(0, -0.5, 0), at(0, -0.74, 0.02), 0.13, {on: a.lower, room: 0.22})),
+    ];
+
   return {
+    shapes,
     root,
     head,
     /** `shock` 0 to 1 opens his mouth, `web` covers his glasses */

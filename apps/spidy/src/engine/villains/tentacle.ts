@@ -6,6 +6,8 @@ import {inkMat, flat} from '@/engine/lib/materials';
 import {UP, V} from '@/engine/lib/math';
 import {im, mesh} from '@/engine/lib/shapes';
 import {makeArc} from '@/engine/villains/arc';
+import {makeSteer} from '@/engine/solids/steer';
+import {capsule, type Shape} from '@/engine/solids/shapes';
 import {steel as metalwork} from './stuff';
 import {copies, weld} from './weld';
 
@@ -153,6 +155,9 @@ export function makeTentacle(parent: THREE.Object3D, rings: number) {
     laid = [V(), V(), V(), V()];
   let girth = 1,
     laidGirth = NaN;
+  const steer = makeSteer(),
+    heading = V(),
+    thickness = (t: number) => 0.12 * (1.3 - 0.45 * t) * girth;
 
   /** the ribs stay where they are while the arm has moved less than 2 mm */
   function moved() {
@@ -173,18 +178,31 @@ export function makeTentacle(parent: THREE.Object3D, rings: number) {
     return true;
   }
   return {
+    /** the claw, fist or open, for whatever must not pass through it */
+    shape: capsule(V(0, 0.05, 0), V(0, 0.6, 0), 0.3, {on: claw}) as Shape,
+    curve,
     /** share of the full thickness */
     thick(k: number) {
       girth = k;
       claw.scale.setScalar(k);
     },
     /** the claw's palm goes to `tip` and looks along `into`; `open` runs from 0, a fist, to 1 */
-    set(base: THREE.Vector3, out: THREE.Vector3, tip: THREE.Vector3, into: THREE.Vector3, open: number) {
+    set(
+      base: THREE.Vector3,
+      out: THREE.Vector3,
+      tip: THREE.Vector3,
+      into: THREE.Vector3,
+      open: number,
+      /** what it keeps clear of, settled in its own space, and the seconds since it was last set */
+      clear?: readonly (readonly Shape[])[],
+      dt = 0,
+    ) {
       const far = base.distanceTo(tip);
       curve.v0.copy(base);
       curve.v1.copy(base).addScaledVector(out, Math.max(0.9, far * 0.6));
       curve.v3.copy(tip).addScaledVector(into, -0.55 * girth);
       curve.v2.copy(curve.v3).addScaledVector(into, -far * 0.42);
+      if (clear) steer.apply(curve, thickness, heading.copy(into).normalize(), 0.42 * girth, clear, dt);
       if (moved()) {
         const long = arc.measure();
         for (let i = 0; i < rings; i++) {

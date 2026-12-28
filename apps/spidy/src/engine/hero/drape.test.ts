@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {wind} from '@/engine/sky/wind';
 import type {Kit} from '@/engine/hero/suit';
 import {holds} from './collide.kit';
+import {box, distance, settle} from '@/engine/solids/shapes';
 import {makeDrape, OUTER, PLEATS, TAILS, TROUSERS} from './drape';
 import {track} from './motion';
 import {POSES, type Pose} from './poses';
@@ -188,4 +189,33 @@ describe('the dhoti', () => {
     expect(is.inside).toBeLessThan(0.02);
     expect(is.pulled).toBeLessThan(0.03);
   }, 30_000);
+
+  it.each([
+    ['sits on the girder', 'sit', box(0, -0.33, 0, 8.4, 0.66, 1.05, {seat: true})],
+    ['crouches on a ledge', 'ledge', box(0, -0.25, 0, 2.6, 0.5, 2.6, {seat: true})],
+  ] as const)(
+    'lies over what he %s, never in it',
+    (_, name, under) => {
+      const h = hang(),
+        {points, away} = h.drape,
+        way = new THREE.Vector3();
+      h.rig.root.scale.setScalar(1.7);
+      h.drape.around.push([under]);
+      Object.assign(wind, {x: 0, z: -1, strength: 0.6});
+      let deep = 0;
+      for (let i = 0; i <= 240; i++) {
+        h.rig.pose(POSES[name], 0, look, holds(), 0, i ? 1 / 60 : 0);
+        h.rig.root.updateMatrixWorld(true);
+        settle(under);
+        for (let n = 0; n < away.length; n++) {
+          if (!away[n]) continue;
+          point.fromArray(points, n * 3).applyMatrix4(h.rig.root.matrixWorld);
+          deep = Math.max(deep, -distance(under, point.x, point.y, point.z, way) / 1.7);
+        }
+      }
+      expect(deep).toBeLessThanOrEqual(0.005);
+      expect(h.look().pulled).toBeLessThan(0.05);
+    },
+    30_000,
+  );
 });

@@ -8,9 +8,11 @@ const NEAR = 1.3;
 /** `base` is there from the start; what `load` brings is added to it */
 export function withExtra(base: StopScene, load: () => Promise<StopScene>): StopScene {
   let extra: StopScene | null = null,
+    /* he has arrived, and what belongs here has not yet: it may not be held back until he looks away */
+    here = false,
     asked: Promise<unknown> | null = null;
   const fetch = () =>
-    (asked ??= warmed(load).then(
+    (asked ??= warmed(load, false, () => here).then(
       made => (extra = made),
       () => console.warn('An extra scene did not load; the stop works without it.'),
     ));
@@ -26,6 +28,7 @@ export function withExtra(base: StopScene, load: () => Promise<StopScene>): Stop
     always(away, time) {
       base.always?.(away, time);
       extra?.always?.(away, time);
+      here = away < 0.05;
       if (away <= NEAR) void fetch();
     },
     prepare: fetch,
