@@ -22,23 +22,6 @@ html.late:not(.ready) .copy > * {
   opacity: 1;
   transform: none;
 }
-/* the loader: above everything until the portal tears open */
-#arrival {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-/* over the rings it comes in gently */
-#arrival.over {
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-#arrival.over.up {
-  opacity: 1;
-}
 #root {
   display: contents;
 }

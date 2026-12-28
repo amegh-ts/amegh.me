@@ -3,7 +3,7 @@ import type {Cross} from './cross';
 import {type Portal, type Size, startPortal} from './portal';
 
 export type ToWorker =
-  | {kind: 'start'; canvas: OffscreenCanvas; size: Size; cross: Cross; light: boolean}
+  | {kind: 'start'; canvas: OffscreenCanvas; size: Size; cross: Cross; light: boolean; through: boolean}
   | {kind: 'size'; size: Size}
   | {kind: 'open'};
 export type FromWorker = {kind: 'first'} | {kind: 'done'; frames: number; gap: number} | {kind: 'fail'};
@@ -24,6 +24,7 @@ onmessage = ({data}: MessageEvent<ToWorker>) => {
         },
         data.cross,
         data.light,
+        data.through,
       );
       if (!portal) say({kind: 'fail'});
     } else if (data.kind === 'size') portal?.size(data.size);

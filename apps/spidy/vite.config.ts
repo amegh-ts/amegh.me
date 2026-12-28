@@ -50,6 +50,20 @@ const gzipFile = (): Plugin => {
   };
 };
 
+/** `%TUNNEL%` in index.html: the address of the worker that draws the loader, which starts it before any other code */
+const tunnel = (): Plugin => ({
+  name: 'tunnel',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, {bundle}) {
+      if (!html.includes('%TUNNEL%')) return;
+      const built = Object.keys(bundle ?? {}).find(name => /portal\.worker-.*\.js$/.test(name));
+      if (bundle && !built) throw new Error('the worker of the loader is not in the build');
+      return html.replace('%TUNNEL%', built ? `/${built}` : '/src/features/arrival/portal.worker.ts');
+    },
+  },
+});
+
 /** In development a wrong address gets 404.html with status 404, as Cloudflare does in production. */
 const lostPage = (): Plugin => ({
   name: 'lost-page',
@@ -80,7 +94,7 @@ const lostPage = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [addressTags(), gzipFile(), lostPage(), react()],
+  plugins: [addressTags(), gzipFile(), tunnel(), lostPage(), react()],
   resolve: {
     /* one copy of three for the site and for its add-ons: the one with WebGPURenderer */
     alias: [

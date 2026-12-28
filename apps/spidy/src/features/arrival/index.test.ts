@@ -11,13 +11,12 @@ vi.mock('@/app/store', () => ({
     return motion.reduced;
   },
 }));
-vi.mock('./rift', () => ({loop: () => ({}), rift: () => {}, OPEN: 1}));
 /* WebGL on the page itself: absent unless a test says otherwise */
 const onPage = vi.hoisted(() => vi.fn());
 vi.mock('./portal', () => ({startPortal: onPage}));
 
-type Canvas = {id?: string; style: {background?: string}; gone: boolean};
-type Has = {gl?: boolean; pen?: boolean; worker?: boolean; referrer?: string; begin?: Begin; rings?: object};
+type Canvas = {id?: string; className?: string; gone: boolean};
+type Has = {gl?: boolean; pen?: boolean; worker?: boolean; referrer?: string; begin?: Begin; still?: object};
 
 let workers: FakeWorker[] = [];
 class FakeWorker {
@@ -39,7 +38,7 @@ class FakeWorker {
   }
 }
 
-function visit(hash: string, {gl = true, pen = true, worker = false, referrer = '', begin = 'full', rings}: Has = {}) {
+function visit(hash: string, {gl = true, pen = true, worker = false, referrer = '', begin = 'full', still}: Has = {}) {
   const held = new Set<string>(),
     laid: Canvas[] = [],
     classes = new Set(gl ? ['gl'] : []),
@@ -70,8 +69,8 @@ function visit(hash: string, {gl = true, pen = true, worker = false, referrer = 
     getElementById: (id: string) =>
       id === 'root'
         ? {setAttribute: (n: string) => held.add(n), removeAttribute: (n: string) => held.delete(n)}
-        : id === 'rings'
-          ? (rings ?? null)
+        : id === 'still'
+          ? (still ?? null)
           : null,
     body: {append: (c: Canvas) => laid.push(c)},
     addEventListener: (name: string, run: () => void) => (heard[name] = run),
@@ -103,7 +102,7 @@ function drawing() {
 beforeEach(() => {
   vi.useFakeTimers();
   workers = [];
-  onPage.mockReset().mockReturnValue(null);
+  onPage.mockReset().mockReturnValue({open() {}, size() {}, stop() {}});
 });
 afterEach(() => {
   motion.reduced = false;
@@ -126,11 +125,15 @@ describe('arrive', () => {
   });
   it('holds the page under it, and leaves both alone where it cannot be drawn', () => {
     expect([...visit('').held]).toEqual(['inert']);
-    const {shown, held} = visit('', {pen: false});
+    onPage.mockReturnValue(null);
+    const {shown, held, classes, frame} = visit('');
     expect(shown()).toHaveLength(0);
+    classes.add('ready');
+    frame();
+    vi.advanceTimersByTime(500);
     expect(held.size).toBe(0);
   });
-  const ringsOf = () => {
+  const stillOf = () => {
     const names = new Set<string>();
     return {
       names,
@@ -138,42 +141,63 @@ describe('arrive', () => {
       classList: {add: (n: string) => names.add(n), remove: (n: string) => names.delete(n)},
     };
   };
-  it.each(['light', 'pictures'] as const)('lays the tunnel over the rings of the page when it begins %s', begin => {
-    const rings = ringsOf(),
-      {shown, held, classes, frame} = visit('', {begin, rings, worker: true});
+  it.each(['full', 'light', 'pictures'] as const)('lays the tunnel over its still when it begins %s', begin => {
+    const still = stillOf(),
+      {shown, held, classes, frame} = visit('', {begin, still, worker: true});
     const [worker] = workers;
-    expect(worker!.sent[0]).toMatchObject({kind: 'start', light: true});
+    expect(worker!.sent[0]).toMatchObject({kind: 'start', light: begin !== 'full', through: false});
+    expect(shown()[0]!.className).toBeUndefined();
     worker!.says({kind: 'first'});
+    expect(shown()[0]!.className).toBe('up');
     vi.advanceTimersByTime(400);
-    expect([...rings.names]).toEqual(['under']);
+    expect([...still.names]).toEqual(['under']);
     classes.add('ready');
     frame();
     vi.advanceTimersByTime(1800);
     expect(worker!.sent.at(-1)).toEqual({kind: 'open'});
     worker!.says({kind: 'done', frames: 9, gap: 30});
     expect(shown()).toHaveLength(0);
-    expect(rings.remove).toHaveBeenCalled();
+    expect(still.remove).toHaveBeenCalled();
     expect(held.size).toBe(0);
+  });
+  it('takes over the tunnel the page has started, whatever it has said by then', () => {
+    const still = stillOf(),
+      worker = new FakeWorker(),
+      canvas = {className: 'up', remove: vi.fn()},
+      drop = vi.fn();
+    vi.stubGlobal('spidyTunnel', {worker, canvas, said: 'first', drop});
+    const {laid, classes, frame} = visit('', {still, worker: true, begin: 'light'});
+    expect([laid.length, workers.length]).toEqual([0, 1]);
+    vi.advanceTimersByTime(4000);
+    expect([...still.names]).toEqual(['under']);
+    classes.add('ready');
+    frame();
+    expect(worker.sent).toEqual([{kind: 'open'}]);
+    worker.says({kind: 'done', frames: 9, gap: 30});
+    expect(canvas.remove).toHaveBeenCalled();
+    expect(worker.ended).toBe(true);
   });
   it.each([
     ['no worker', false],
     ['a tunnel that fails', true],
-  ])('goes on with the rings alone after %s', (_, worker) => {
-    const rings = ringsOf(),
-      {shown, held, classes, frame} = visit('', {begin: 'light', rings, worker});
+    ['one that failed before', null],
+  ])('goes on with the still alone after %s', (_, worker) => {
+    if (worker === null) vi.stubGlobal('spidyTunnel', {worker: null, said: 'fail', drop() {}});
+    const still = stillOf(),
+      {shown, held, classes, frame} = visit('', {begin: 'light', still, worker: worker !== false});
     if (worker) {
       workers[0]!.says({kind: 'first'});
       vi.advanceTimersByTime(400);
       workers[0]!.says({kind: 'fail'});
     }
     expect(shown()).toHaveLength(0);
-    expect(rings.names.size).toBe(0);
+    expect(still.names.size).toBe(0);
     expect(onPage).not.toHaveBeenCalled();
     classes.add('ready');
     frame();
-    expect([...rings.names]).toEqual(['open']);
+    expect([...still.names]).toEqual(['open']);
     vi.advanceTimersByTime(500);
-    expect(rings.remove).toHaveBeenCalled();
+    expect(still.remove).toHaveBeenCalled();
     expect(held.size).toBe(0);
   });
   it('draws nothing for less motion or without the city', () => {
@@ -221,9 +245,7 @@ describe('the ways of drawing it', () => {
     const {shown, held, classes, frame} = visit('', {worker: true});
     const [worker] = workers;
     expect(worker.sent.map(m => m.kind)).toEqual(['start']);
-    expect(shown()[0].style.background).toBe('#0d0b1a');
     worker.says({kind: 'first'});
-    expect(shown()[0].style.background).toBe('');
     classes.add('ready');
     frame();
     expect(worker.sent.map(m => m.kind)).toEqual(['start', 'open']);
@@ -250,25 +272,23 @@ describe('the ways of drawing it', () => {
       expect([...held]).toEqual(['inert']);
     }
   });
-  it('falls to the flat drawing without WebGL, and when WebGL throws or fails later', () => {
-    expect(visit('').shown()).toHaveLength(1);
-    onPage.mockImplementation(() => {
-      throw new Error('shader');
-    });
+  it('leaves the still where neither can draw, and opens on the city all the same', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(visit('').shown()).toHaveLength(1);
-    const page = drawing();
-    const {shown, laid} = visit('');
-    page.hold.tell!.fail();
-    /* one canvas each for the worker that is not there, the page and the flat drawing */
-    expect(laid).toHaveLength(3);
-    expect(shown()).toHaveLength(1);
-  });
-  it('lets the page go when nothing can draw it', () => {
-    const {shown, held} = visit('', {worker: true, pen: false});
-    workers[0].says({kind: 'fail'});
-    expect(shown()).toHaveLength(0);
-    expect(held.size).toBe(0);
+    for (const trouble of [
+      () => null,
+      () => {
+        throw new Error('shader');
+      },
+    ]) {
+      onPage.mockImplementation(trouble);
+      const {shown, held, classes, frame} = visit('');
+      expect(shown()).toHaveLength(0);
+      expect([...held]).toEqual(['inert']);
+      classes.add('ready');
+      frame();
+      vi.advanceTimersByTime(500);
+      expect(held.size).toBe(0);
+    }
   });
 });
 
@@ -276,6 +296,7 @@ describe('the watchdogs', () => {
   it('does not wait for a portal that never says it is open', () => {
     const page = drawing();
     const {shown, held, classes, frame} = visit('');
+    page.hold.tell!.first();
     classes.add('ready');
     frame();
     expect(page.open).toHaveBeenCalled();
@@ -287,6 +308,7 @@ describe('the watchdogs', () => {
   it('gives up on the city after twenty seconds, with no frame drawn at all', () => {
     const page = drawing();
     const {shown, held, classes} = visit('');
+    page.hold.tell!.first();
     vi.advanceTimersByTime(20000);
     expect(classes.has('late')).toBe(true);
     expect(page.open).toHaveBeenCalled();
@@ -339,13 +361,16 @@ describe('the address of the crossing', () => {
         remove() {},
         isConnected: false,
         innerHTML: '',
+        querySelectorAll: () => [],
       };
     const stubs = {
       location: {hash: '#portal=0.25,0.75,9'},
       window: {name: ''},
       localStorage: {getItem: () => null},
       matchMedia: () => ({matches: false}),
-      document: {createElement: () => canvas, body: {append() {}}},
+      document: {createElement: () => canvas, body: {append() {}}, querySelector: () => null},
+      navigator: {},
+      devicePixelRatio: 1,
       addEventListener() {},
       setTimeout() {},
       performance: {now: () => 0},
@@ -354,9 +379,9 @@ describe('the address of the crossing', () => {
     };
     new Function(...Object.keys(stubs), script)(...Object.values(stubs));
     expect(points).toHaveLength(4 * 22);
-    /* and the first loader's four rings under it */
-    expect(canvas.innerHTML.match(/<polygon/g)).toHaveLength(4);
-    /* rift.ts's loop, ring 0 of drawing 9, its first corner */
+    /* and the still of the tunnel under it */
+    expect(canvas.innerHTML.match(/<img/g)).toHaveLength(3);
+    /* amegh.me's loop, ring 0 of drawing 9, its first corner */
     const noise = (n: number) => {
       const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
       return v - Math.floor(v);

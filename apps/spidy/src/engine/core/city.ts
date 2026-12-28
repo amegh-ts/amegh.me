@@ -744,7 +744,7 @@ export async function createCity(
   const late = root.classList.contains('pictures');
   if (wantsIntro() && !late) startIntro(engine);
   /* the portal is the opening. Only without it does the closed web tear, with the spider climbing out */
-  if (!reduced && !late && !document.querySelector('#arrival, #rings')) trip.wipe = 1;
+  if (!reduced && !late && !document.querySelector('#arrival, #still')) trip.wipe = 1;
   const unwarm = warmUp({renderer, scene, camera});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
   async function furnish(loads: ReturnType<Extras[number]>[]) {

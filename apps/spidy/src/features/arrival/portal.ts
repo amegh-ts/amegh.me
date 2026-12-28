@@ -12,6 +12,10 @@ export const OPENING = 900;
 /** how long the tunnel takes to grow out of the crossing's rings, and its far end to glide to its place, ms */
 const GROW = 700,
   GLIDE = 900;
+const MOVES = 3;
+/** seconds into the fall where an ordinary visit comes in. The stills the page shows first are this very moment:
+    `src/assets/loader`, made again with `loader-build/still.mjs` after a change to the shader or this */
+export const ENTRY = 5;
 const PIXELS = 1.3e6,
   /** beside a city on a phone: fewer of them, and half as often, so that the card has time for the city */
   LIGHT = 0.5e6,
@@ -36,6 +40,7 @@ export function startPortal(
   tell: Tell,
   cross: Cross,
   light = false,
+  /** he came by the crossing: the tunnel grows out of its rings */ through = false,
 ): Portal | null {
   const gl = canvas.getContext('webgl', {
     alpha: true,
@@ -181,7 +186,7 @@ export function startPortal(
     typeof requestAnimationFrame === 'function'
       ? requestAnimationFrame(run)
       : (setTimeout(() => run(performance.now()), 16) as unknown as number);
-  let born = -1,
+  let born = NaN,
     last = -1e3,
     asked = false,
     opened = -1,
@@ -206,9 +211,10 @@ export function startPortal(
     return true;
   };
   /* the next glitch and the next web shot, in seconds */
-  let glitch = 1.5,
+  const entry = through ? 0 : ENTRY;
+  let glitch = entry + 1.5,
     glitches = 0,
-    whip = 1.3,
+    whip = entry + 1.3,
     whips = 0;
 
   const draw = (now: number) => {
@@ -261,8 +267,10 @@ export function startPortal(
     if (now - last < 1000 / (light ? 30 : 60) - 4) return void later(tick);
     try {
       if (gl.isContextLost()) throw new Error('portal: context lost');
-      if (born < 0) born = since = now;
-      else gap = Math.max(gap, now - last);
+      if (Number.isNaN(born)) {
+        since = now;
+        born = now - entry * 1000;
+      } else gap = Math.max(gap, now - last);
       last = now;
       if (light && opened < 0 && !bearable(now)) throw new Error('portal: too slow');
       /* not before the page has had time to take away what lay under this canvas */
@@ -271,7 +279,8 @@ export function startPortal(
         stop();
         return tell.done({frames, gap: Math.round(gap)});
       }
-      if (!frames++) tell.first();
+      /* shown once it moves: a first picture that stands is what lies under it already */
+      if (++frames === MOVES) tell.first();
     } catch {
       stop();
       return tell.fail();
