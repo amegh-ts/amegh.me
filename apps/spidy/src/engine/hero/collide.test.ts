@@ -14,7 +14,7 @@ vi.mock('@/engine/hero/suit', () => ({dress: () => ({mood: null})}));
 const IN_ACT: Record<string, Record<string, number>> = {
   /* one arm drawn across the chest and held there with the other: that is the stretch. Changing over to the other arm,
      the two forearms pass through each other for a frame or two, and the shoulder brushes his jaw */
-  stretch: {'upper-chest': 0.065, 'fore-fore': 0.09, 'fore-hand': 0.085, 'upper-head': 0.037, 'hand-upper': 0.032},
+  stretch: {'upper-chest': 0.065, 'fore-fore': 0.09, 'fore-hand': 0.085, 'upper-head': 0.039, 'hand-upper': 0.032},
   /* legs crossed, the feet lie on each other */
   meditate: {'foot-foot': 0.048},
 };

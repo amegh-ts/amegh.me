@@ -86,6 +86,10 @@ def refine(P, F, uv, FT, W, fine):
             for i in range(1, len(a) - 1): out.append((a[0], a[i], a[i + 1])); ouv.append((b[0], b[i], b[i + 1]))
     return np.array(pos), np.array(out), np.array(T), np.array(ouv), np.array(w)
 
+def skin(m, X):
+    """the skin over the points `X`, one corner per place and picture place, in the order base.bin has it"""
+    P, I, _, IU, _ = refine(X, m['F2'], m['T'], m['FT2'], np.c_[m['w'], X], m['fine']); key = np.unique(np.stack([I.ravel(), IU.ravel()], 1), axis=0); return P[key[:, 0]]
+
 def body(m, info, old):
     """neck to toes, without what the dhoti hides, with the bones and shares the first body had there"""
     X, w, names, F, FT, hd = (m[k] for k in ('X', 'w', 'names', 'F', 'FT', 'hd')); T = m['T']
@@ -95,6 +99,7 @@ def body(m, info, old):
     keep = [k for k, f in enumerate(F) if head[f].max() < .75 and not (X[f, 1].max() < 1.075 and X[f, 1].min() > .60 and arm[f].max() < .3)]
     F2, FT2 = [F[k] for k in keep], [FT[k] for k in keep]
     fine = [handw[f].mean() < .35 and footw[f].mean() < .5 and X[f, 1].mean() > .1 for f in F2]
+    m.update(F2=F2, FT2=FT2, fine=fine)
     P, I, UV, IU, W = refine(X, F2, T, FT2, np.c_[w, X], fine); W = W[:, :len(names)]
     # weights: from the first body, whose joints were tuned in every pose; the hand and its fingers from here
     N2 = info['names']; op = old['pos']; ow = np.zeros((len(op), len(N2))); np.add.at(ow, (np.arange(len(op))[:, None], old['si']), old['sw'] / 255.); on = kit.normals(op, old['idx'])

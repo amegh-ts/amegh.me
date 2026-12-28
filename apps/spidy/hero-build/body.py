@@ -21,6 +21,18 @@ def round_the(body, info, y, side, bones):
     names = np.array(info['names']); q = body['pos']; own = np.isin(names[body['si'][np.arange(len(q)), body['sw'].argmax(1)]], [k + side for k in bones])
     m = own & (np.abs(q[:, 1] - y) < .012); lo, hi = q[m].min(0), q[m].max(0); return (lo + hi) / 2, (hi - lo) / 2
 
+POSES = ('side', 'front', 'up', 'bend')
+def flesh(p, moves, turns=None):
+    """what a part does over his joints, for kit.save: the points that move, how far in each pose, and how the skin faces"""
+    at = np.where(np.max([np.linalg.norm(m, axis=1) for m in moves], axis=0) > 4e-4)[0]
+    if turns is None: still = kit.normals(p['pos'], p['idx']); turns = [kit.normals(p['pos'] + m, p['idx'], same=p['pos']) - still for m in moves]
+    p['flesh'] = at, [m[at] for m in moves], [t[at] for t in turns]
+
+def follow(p, body, moves):
+    """the same for something worn on the skin: it goes with the skin next to it"""
+    from scipy.spatial import cKDTree
+    d, i = cKDTree(body['pos']).query(p['pos'], k=12); w = 1 / (d + .004)**2; w /= w.sum(1, keepdims=True); flesh(p, [(m[i] * w[..., None]).sum(1) for m in moves])
+
 def gold(info, body):
     """two rolled rings with a cord between them above each elbow, and a broad cuff of rings on each ankle"""
     names = info['names']; V, I, UV, B = [], [], [], []

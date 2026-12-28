@@ -32,6 +32,9 @@ def save(path, head, parts, extra=None):
                  uv=put(np.round(np.clip(p['uv'], 0, 1) * 65535).astype('<u2')), si=put(p['si'].astype('u1')),
                  sw=put(p['sw'].astype('u1')), i=put(p['idx'].astype('<u2').ravel()))
         if 'face' in p: t['f'] = put(p['face'].astype('<f4'))
+        if 'flesh' in p:
+            who, move, turn = p['flesh']; far = [max(1e-6, float(np.abs(m).max())) for m in move]
+            t['flesh'] = dict(n=len(who), scale=[round(x, 6) for x in far], at=put(who.astype('<u2')), move=put(np.stack([np.round(m / x * 127) for m, x in zip(move, far)]).astype('i1')), turn=put(np.round(np.clip(np.stack(turn) / 2, -1, 1) * 127).astype('i1')))
         for name, a in p.get('more', {}).items(): t[name] = put(a)
         table[k] = t
     h = {**{k: head[k] for k in ('names', 'rest')}, 'parts': table}
@@ -39,8 +42,9 @@ def save(path, head, parts, extra=None):
     while (4 + len(j)) % 4: j += b' '
     open(path, 'wb').write(struct.pack('<I', len(j)) + j + b''.join(out))
 
-def normals(pos, idx, weld=1e-5):
-    key = np.round(pos / weld).astype(int)
+def normals(pos, idx, weld=1e-5, same=None):
+    """`same`: other places to tell by which corners are one"""
+    key = np.round((pos if same is None else same) / weld).astype(int)
     _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
     f = np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])
     n = np.zeros((inv.max() + 1, 3))

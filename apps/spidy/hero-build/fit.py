@@ -14,7 +14,33 @@ def qmul(a, b):
 def qrot(q, v):
     t = 2 * np.cross(q[..., :3], v); return v + q[..., 3:] * t + np.cross(q[..., :3], t)
 
-def fit(V, F, mix, headk=1.07, handk=1.0):
+def between(a, b):
+    a, b = N(a), N(b); c = np.cross(a, b); return N(np.r_[c, 1 + a @ b])
+
+def posed(pose, names, w, H, A, P, Qs, Cs):
+    """takes his arms from hanging down to where `pose` has them: {bone: [x, y, z, qx, qy, qz, qw]}. Done in one go from how
+    the body was modelled, arms half out, so that its shoulders keep their muscle"""
+    down = np.array([0, -1., 0])
+    def put(j, m, q, at, to): Cs[m, j] = qrot(q, Cs[m, j] - at) + to; Qs[m, j] = qmul(q, Qs[m, j])
+    def about(q, angle):                                # q, turned about his arm's own length by an angle that grows along it
+        h = angle / 2; return qmul(np.broadcast_to(q, (len(h), 4)), np.stack([0 * h, np.sin(h), 0 * h, np.cos(h)], 1))
+    turn = lambda q: np.arctan2(np.sin(2 * np.arctan2(q[1], q[3])), np.cos(2 * np.arctan2(q[1], q[3])))
+    inv = lambda q: q * [-1, -1, -1, 1]
+    y = (Cs * w[..., None]).sum(1)[:, 1]; w = w.copy(); ribs = [names.index(k) for k in ('spine_01', 'spine_02', 'spine_03')]
+    for e, s in (('l', 1), ('r', -1)):
+        # his ribs stay where they are: less of the arm and the collarbone the lower down his side
+        u, c = names.index('upperarm_' + e), names.index('clavicle_' + e); low = 1 - np.clip((y - 1.28) / .20, 0, 1); on = w[:, u] < .55
+        for j, k in ((u, .85), (c, .95)): gone = w[:, j] * low * k * on; w[:, j] -= gone; w[np.arange(len(w)), np.array(ribs)[w[:, ribs].argmax(1)]] += gone
+        g = {k: (np.array(pose[k + e.upper()][:3]), np.array(pose[k + e.upper()][3:])) for k in ('up', 'fore', 'hand')}; side = np.array([s, 0, 0.])
+        j = names.index('clavicle_' + e); m = w[:, j] > 0; S, C = A['upperarm_' + e], H['clavicle_' + e]; put(j, m, np.broadcast_to(between(S - C, g['up'][0] - C), (m.sum(), 4)), C, C)
+        q = g['up'][1]; to = qrot(q, down); swing = qmul(between(side, to), between(down, side)); a = turn(qmul(inv(swing), q))
+        j = names.index('upperarm_' + e); m = w[:, j] > 0; u = np.clip((S[1] - Cs[m, j, 1]) / UA, 0, 1); put(j, m, about(swing, a * u), S, g['up'][0])
+        q = g['fore'][1]; a = turn(qmul(inv(q), g['hand'][1])); j = names.index('lowerarm_' + e); m = w[:, j] > 0; L = A['lowerarm_' + e]; u = np.clip((L[1] - Cs[m, j, 1]) / FA, 0, 1); put(j, m, about(q, a * u), L, g['fore'][0])
+        for j, n in enumerate(names):
+            if n.endswith('_' + e) and n.startswith(('hand', 'index', 'middle', 'ring', 'pinky', 'thumb')): m = w[:, j] > 0; put(j, m, np.broadcast_to(g['hand'][1], (m.sum(), 4)), A['hand_' + e], g['hand'][0])
+    return w
+
+def fit(V, F, mix, headk=1.07, handk=1.0, pose=None):
     P = mh.person(V, mix); b = np.unique(np.concatenate(F)); y0 = P[b, 1].min(); k = 1.95 / (P[b, 1].max() - y0)
     P = (P - [0, y0, 0]) * k - [0, .046, 0]
     J = {n: P[i].mean(0) for n, i in mh.joints().items()}
@@ -101,6 +127,7 @@ def fit(V, F, mix, headk=1.07, handk=1.0):
     for e in 'lr':
         j = names.index('clavicle_' + e); m = w[:, j] > 0; S = H['upperarm_' + e]; u = np.clip(np.abs(P[m, 0]) / abs(S[0]), 0, 1)[:, None]
         Cs[m, j] += u * (A['upperarm_' + e] - S)
+    if pose: w = posed(pose, names, w, H, A, P, Qs, Cs)
     ref = Qs[np.arange(len(P)), order[:, 0]]
     # blending places alone pinches; correct with the blended turn about the blended centre
     sg = np.sign((Qs * ref[:, None]).sum(2)); sg[sg == 0] = 1; q = (Qs * (w * sg)[..., None]).sum(1); q /= np.linalg.norm(q, axis=1)[:, None] + 1e-12

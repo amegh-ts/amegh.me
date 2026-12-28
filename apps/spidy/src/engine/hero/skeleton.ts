@@ -170,7 +170,7 @@ export function makeRunner(kit: Kit) {
   };
   const legL = leg(1),
     legR = leg(-1);
-  const {mood, drape} = dress(kit, bones, body) as ReturnType<typeof dress> & {drape?: Drape},
+  const {mood, drape, flex} = dress(kit, bones, body) as ReturnType<typeof dress> & {drape?: Drape},
     still = new THREE.Quaternion();
 
   /* pose with two-bone IK */
@@ -636,6 +636,7 @@ export function makeRunner(kit: Kit) {
         roll = twisted(A.roll, 2 * Math.atan2(tmpQ.y, tmpQ.w), lim((clear - 0.1) / 0.3, 0, 1), dt);
       /* counted back from the upper arm, not up from the swing, so it stays still while the swing spins */
       A.upS.quaternion.copy(A.up.quaternion).multiply(spin.setFromAxisAngle(UP, -roll * 0.5));
+      flex?.(i, E, E.angleTo(cr.copy(DOWN).applyQuaternion(A.fore.quaternion).applyQuaternion(A.up.quaternion)));
       A.delt.position.copy(A.up.position);
       A.upS.position.copy(A.up.position);
       if (dt > 0) A.bend.end.rotateTowards(A.hand.quaternion, 16 * dt);

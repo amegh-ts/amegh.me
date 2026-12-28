@@ -205,6 +205,7 @@ function outline(mesh: THREE.Mesh, material: THREE.Material) {
     const skin = mesh as THREE.SkinnedMesh,
       s = new THREE.SkinnedMesh(mesh.geometry, material);
     s.bind(skin.skeleton, skin.bindMatrix);
+    s.morphTargetInfluences = skin.morphTargetInfluences;
     line = s;
     mesh.parent!.add(line);
     line.position.copy(mesh.position);

@@ -84,6 +84,10 @@ def suit(head, body, size, variant):
     hd = A['hand'](np.abs(x) - 210, -(y - 842), blur('hand')); al = hd[:, 3:] / 255 * ((w[:, 1] > .5) & (n[:, 2] < -.2) & (np.hypot(np.abs(x) - 210, y - 842) < 25))[:, None]
     out = out * (1 - al) + hd * al
     tip = smoothstep(.55, .75, w[:, 5])[:, None]; out[:, :3] = out[:, :3] * (1 - tip) + np.array(art.DATA['red'] if data else rgb(art.PALETTES[variant]['red'])) * tip
+    # the light does not get into the valleys between his muscles, and catches on what stands out
+    if not data:
+        import muscle
+        out3, deep = muscle.rest(p / 1000, n[:, 2], w[:, 0], R); out[:, :3] *= (1 - .42 * deep + 14 * np.clip(out3, 0, .008))[:, None]
     # legs and feet
     lx = np.abs(x) - 105; la = np.arctan2(-lx, z + 8)  # 0 is the front
     onleg = w[:, 2] > .5

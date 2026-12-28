@@ -228,7 +228,7 @@ function castCoarsely(parts: THREE.SkinnedMesh[], root: THREE.Object3D) {
 
 export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THREE.Object3D) {
   const before = new Set(root.children);
-  cut(kit, bones, root);
+  const {flex} = cut(kit, bones, root);
   const added = root.children.filter(o => !before.has(o)) as THREE.SkinnedMesh[];
 
   const mood = uniform(0);
@@ -315,6 +315,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
   );
   return {
     drape,
+    flex,
     mood(m: number) {
       mood.value = Math.max(-1, Math.min(1, m));
     },

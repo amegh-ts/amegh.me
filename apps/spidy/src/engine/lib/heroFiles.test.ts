@@ -24,10 +24,10 @@ describe('hero.bin', () => {
 /* a phone picture is made from the full one. When a full one changes, make its small copy again (hero-build/README.md),
    then put the new sum here */
 it.each([
-  ['hero.webp', '36fbaa5fa040d29bbb56ce95a76f8af6dafb1842ea8fbd09634f841b7518cdab'],
+  ['hero.webp', '43f59a0a2ea1d2f2c5285acda913b16b6cdd0b3b501c17faee98a5ba66cb47cf'],
   ['wrap.webp', '07818cdf4d1408a6a64c426acdb6567ee498a85815874135821e10f298f11d08'],
   ['mask.webp', '2e63130edd058c5446d21398e6f2e0d30458e2fc35aea7c0c66dbf08df7053dc'],
-  ['hair.webp', '2103bd4db07529b48dfab538dce98feab1eb5e07467c03412de87a9484386d8f'],
-  ['hero-relief.webp', '9be8f360df131048567bcf0d4127d74526f94eae267a8413f93e97cf85d71457'],
+  ['hair.webp', '24afec785431c983bbc668552f249a12002a81432efb7508e78cca4488204a06'],
+  ['hero-relief.webp', '204321dafa587b940309d1ff4dd1c40ba87e7ef1399693c2fbe954b0442e9fb5'],
   ['wrap-relief.webp', 'a3c3f0bf0a6905def029d18c77454275011aff1311c6ca8fdc5f903e323398c1'],
 ])('%s still matches its phone copy', (name, made) => expect(sum(asset(name))).toBe(made));

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {heroData, heroPicture, onFullHero, PICTURES, wantsFullHero} from '@/engine/lib/heroFiles';
 import {inkMat, toon} from '@/engine/lib/materials';
 import {smoothstep} from '@/engine/lib/math';
+import {type Flesh, fleshed, shown} from '@/engine/hero/flesh';
 import {LENS, lens} from '@/engine/hero/lens';
 import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
 import {U} from '@/engine/sky/uniforms';
@@ -21,6 +22,7 @@ type Part = {
   f?: number;
   far?: number;
   kind?: number;
+  flesh?: Flesh;
 };
 export type Kit = {
   names: string[];
@@ -197,6 +199,9 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     hair: nightLit(toon(0x2b2027, {rim: 0.45, rimColor: 0x6d4a5c, side: THREE.DoubleSide})),
   };
   const widths = {mask: 0.75, body: 0.75, cloth: 0.75, gold: 0.4, hair: 0.45};
+  const soft: THREE.SkinnedMesh[] = [],
+    now = [0, 0, 0, 0],
+    local = new THREE.Vector3();
   for (const k of Object.keys(kit.parts) as (keyof typeof mats)[]) {
     const q = kit.parts[k],
       at = (o: number) => kit.base + o,
@@ -222,14 +227,22 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     if (q.f !== undefined)
       g.setAttribute('face', new THREE.BufferAttribute(new Float32Array(kit.data, at(q.f), q.n * 3), 3));
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(kit.data, at(q.i), q.m), 1));
+    const gives = fleshed(kit, q, g);
     for (const m of [mats[k], inkMat(widths[k])]) {
       const o = new THREE.SkinnedMesh(g, m);
+      if (gives) soft.push(o);
       o.frustumCulled = false;
       root.add(o);
       o.bind(skeleton, new THREE.Matrix4());
     }
   }
   return {
+    /** an arm (0 left, 1 right) has moved: where its upper half points, seen from the chest, and how far it is bent */
+    flex(arm: number, to: THREE.Vector3, fold: number) {
+      local.set(arm ? -to.x : to.x, to.y, to.z);
+      shown(local, fold, now);
+      for (const {morphTargetInfluences: a} of soft) if (a) for (let i = 0; i < 4; i++) a[arm * 4 + i] = now[i]!;
+    },
     mood(m: number) {
       mood.value = Math.max(-1, Math.min(1, m));
     },

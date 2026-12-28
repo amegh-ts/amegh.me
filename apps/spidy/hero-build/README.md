@@ -14,6 +14,8 @@ python3 build.py ../src/assets          # hero.bin, the colours and the reliefs,
 | `art.py`                       | the suit and its colours                                                                     |
 | `paint.py`                     | lays the suit on the body in 3D, so no seam shows                                            |
 | `mh.py`, `fit.py`, `person.py` | `base.bin`: the body, put on his bones, and the masked head                                  |
+| `muscle.py`                    | his muscles at rest, the shading between them, and what tightens when an arm moves           |
+| `arms.py`                      | `arms.npz`: how his skin moves over shoulder, armpit and elbow, on top of his bones          |
 | `body.py`                      | armlets and anklets                                                                          |
 | `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing                          |
 | `head.py`                      | the hair, thin strips in layers with the strands painted on them (`hair.webp`), and the band |
@@ -29,7 +31,10 @@ Only to change his build or his face (`mixof` and `HEAD` in `person.py`):
 pip download --no-deps anny==0.6.2 && unzip anny-*.whl 'anny/data/mpfb2/*' -d anny   # the MakeHuman files, CC0
 git show f3f167d:./base.bin > first.bin                                               # the first body
 MAKEHUMAN=anny/anny/data/mpfb2 python3 person.py first.bin                            # base.bin
+MAKEHUMAN=anny/anny/data/mpfb2 python3 arms.py                                        # arms.npz
 ```
+
+Bones alone bend an arm like a rubber tube. So `arms.py` lays his body out afresh, from how it was modelled, in four poses (arm to the side, to the front, up, elbow bent) and keeps the difference; `src/engine/hero/flesh.ts` mixes these by where each arm points. The poses are in `joints.json`. After a change to the arms of the skeleton write it again with `JOINTS=write npx vitest run src/engine/hero/flesh.test.ts`, then run `arms.py` and `build.py`.
 
 Then measure `shapes.ts` again. The outline of his eyes is in `art.py` and in `src/engine/hero/lens.ts`: change both.
 

@@ -4,10 +4,15 @@ from PIL import Image
 OUT, VAR = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'midnight'
 what = sys.argv[3] if len(sys.argv) > 3 else 'all'
 info, parts = kit.load('base.bin')
-import body
+import body, muscle
 flat = parts['mask']
+skin = parts['body']; P = skin['pos']; on = (skin['sw'] / 255. * np.array([n[:-1] in ('delt', 'upS', 'up', 'fore', 'tw') for n in info['names']])[skin['si']]).sum(1)
+out, deep = muscle.rest(P, skin['nor'][:, 2], on, info['rest'])
+under = (1 - muscle.ss(1.135, 1.165, P[:, 1])) * (np.abs(P[:, 0]) < .172) * (P[:, 1] > .7)      # the sash lies over this
+skin['pos'] = P + skin['nor'] * (out - .0025 * deep - .011 * under)[:, None]; skin['nor'] = kit.normals(skin['pos'], skin['idx'])
 parts['cloth'] = dhoti.part(info['names'])
 parts['gold'] = body.gold(info, parts['body'])
+arms = np.load('arms.npz'); moves = [arms[k] for k in body.POSES]; body.flesh(parts['body'], moves, [arms[k + '_n'] for k in body.POSES]); body.follow(parts['gold'], parts['body'], moves)
 parts['hair'] = face.hair(flat, info['names'])
 kit.save(f'{OUT}/hero.bin', info, parts)
 print({k: (len(p['pos']), len(p['idx'])) for k, p in parts.items()})
