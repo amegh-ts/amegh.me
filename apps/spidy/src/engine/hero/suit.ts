@@ -36,8 +36,8 @@ export async function loadKit(small = false): Promise<Kit> {
 /** signed distance to that outline, worked out once into a small picture: sixteen edges walked for each pixel, twice,
     made the mask's program the largest in the site */
 const WIDE = 0.12,
-  LOW = 1.63,
-  HIGH = 1.79,
+  LOW = LENS.low,
+  HIGH = LENS.high,
   ACROSS = 256,
   DOWN = 320;
 function eyeField() {
@@ -135,13 +135,13 @@ function locks() {
     /* light only over the crest of a lock, not along all of it */
     crest = at.y.smoothstep(0.1, 0.34).mul(at.y.smoothstep(0.5, 0.86).oneMinus()),
     base = mix(
-      mix(color(0x07060a), color(0x120f16), at.x.smoothstep(0, 0.4)),
-      color(0x2c2632),
+      mix(color(0x08060c), color(0x17121d), at.x.smoothstep(0, 0.4)),
+      color(0x342b3c),
       at.x.smoothstep(0.35, 1).mul(crest.mul(0.85).add(0.15)),
     );
   m.colorNode = mix(
     base.mul(deep),
-    mix(color(0xc8892a), color(0x1b3fa4), at.y.smoothstep(0.958, 0.966)).mul(dye(5).r.mul(0.4).add(0.8)),
+    mix(color(0x1d5f8f), color(0x3f96c4), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8)),
     band,
   );
   m.roughnessNode = mix(float(0.52), float(0.8), band);
@@ -238,7 +238,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
       o = eye(q),
       e = eye(open),
       w = fwidth(o).max(0.0002),
-      on = face.z.greaterThan(0.5).and(face.y.greaterThan(1.64)).and(face.y.lessThan(1.78)).select(1, 0),
+      on = face.z.greaterThan(0.5).and(face.y.greaterThan(LENS.low)).and(face.y.lessThan(LENS.high)).select(1, 0),
       black = color(new THREE.Color(0.004, 0.006, 0.024)),
       white = color(0xdfe4ea),
       ring = o.sub(LENS.rim).smoothstep(w.negate(), w).oneMinus().mul(on),

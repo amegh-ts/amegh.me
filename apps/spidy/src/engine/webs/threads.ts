@@ -175,7 +175,7 @@ export function makeThreads(scene: THREE.Scene) {
       {dt, snap} = s,
       thrown = webs.head();
     for (const k of ['L', 'R'] as const) {
-      const wrist = hero.bones['fore' + k].localToWorld(a.set(0, -0.228, 0)),
+      const wrist = hero.bones['fore' + k].localToWorld(a.set(0, -0.212, 0)),
         palm = k === 'L' ? points.handL : points.handR;
       hero.bones['tw' + k].getWorldQuaternion(turn);
       if (k === 'R' && spool.update(e, wrist, turn)) continue;

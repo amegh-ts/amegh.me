@@ -70,7 +70,7 @@ Update the festival dates in `src/content/festivals.ts` from the Kerala governme
 
 Adding or changing something? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-The hero's body is "Superhero Male" from the Universal Base Characters by Quaternius (CC0), reshaped and repainted. His costume and hair are made by the scripts in [hero-build](hero-build/README.md).
+The hero's body is made from the MakeHuman base mesh (CC0), with the bone weights of "Superhero Male" by Quaternius (CC0). His costume and hair are made by the scripts in [hero-build](hero-build/README.md).
 
 ## Release and deploy
 

@@ -98,7 +98,7 @@ function maskColor(map: THREE.Texture) {
     o = eye(q),
     e = eye(open),
     w = fwidth(o).max(0.0002),
-    on = face.z.greaterThan(0.5).and(face.y.greaterThan(1.64)).and(face.y.lessThan(1.78)).select(1, 0),
+    on = face.z.greaterThan(0.5).and(face.y.greaterThan(LENS.low)).and(face.y.lessThan(LENS.high)).select(1, 0),
     ring = o.sub(LENS.rim).smoothstep(w.negate(), w).oneMinus().mul(on),
     glass = e.smoothstep(w.negate(), w).oneMinus().mul(on),
     base = sRGBTransferOETF(texture(map).rgb as unknown as THREE.Node<'vec3'>) as unknown as THREE.Node<'vec3'>;

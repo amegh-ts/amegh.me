@@ -125,7 +125,7 @@ export function makeIdle(e: Engine) {
       h.to = k === 'R' ? grips.R.lerp(anchor, 1 - w) : grips.L;
       h.w = k === 'R' ? 1 : w;
       h.real = true;
-      h.reach = Math.min(0.61, grips[k].distanceTo(shoulder) / size);
+      h.reach = Math.min(0.58, grips[k].distanceTo(shoulder) / size);
     }
     center.y += up * size;
     settled.copy(center);

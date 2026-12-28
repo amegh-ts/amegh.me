@@ -231,7 +231,7 @@ async function build() {
     /* what he wears and what he holds */
     for (const s of ['L', 'R'] as const) hero.arms[s].hand.localToWorld(palm[s].set(0, -0.078, 0.034));
     for (const s of ['L', 'R'] as const) {
-      hero.bones['fore' + s].localToWorld(a.set(0, -0.228, 0));
+      hero.bones['fore' + s].localToWorld(a.set(0, -0.212, 0));
       hero.bones['tw' + s].getWorldQuaternion(q);
       if (act.spool && s === 'R' && !face)
         worn.R.update(

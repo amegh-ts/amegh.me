@@ -32,13 +32,13 @@ const legs = (thigh: [number, number], shin: [number, number]): Round[] =>
     {bone: 'shin' + e, a: v(0, 0, 0), b: v(0, -0.36, -0.012), ra: shin[0], rb: shin[1]},
   ]);
 /** the trousers feel his legs, what hangs over them feels the trousers */
-export const INNER = legs([0.088, 0.066], [0.066, 0.05]),
+export const INNER = legs([0.092, 0.07], [0.072, 0.056]),
   OUTER = [
     ...legs([0.138, 0.128], [0.12, 0.08]),
-    {bone: 'hips', a: v(-0.07, -0.07, 0.005), b: v(0.07, -0.07, 0.005), ra: 0.152, rb: 0.152},
-    {bone: 'hips', a: v(-0.03, 0.03, 0.03), b: v(0.03, 0.03, 0.03), ra: 0.135, rb: 0.135},
+    {bone: 'hips', a: v(-0.07, -0.07, 0.005), b: v(0.07, -0.07, 0.005), ra: 0.136, rb: 0.136},
+    {bone: 'hips', a: v(-0.03, 0.03, 0.03), b: v(0.03, 0.03, 0.03), ra: 0.128, rb: 0.128},
     /* the cloth that hangs between his legs */
-    {bone: 'hips', a: v(0, -0.09, 0.02), b: v(0, 0, 0), ra: 0.14, rb: 0.135, between: v(0, -0.22, 0.012)},
+    {bone: 'hips', a: v(0, -0.09, 0.02), b: v(0, 0, 0), ra: 0.098, rb: 0.115, between: v(0, -0.22, 0.012)},
   ];
 
 const STEP = 1 / 60,

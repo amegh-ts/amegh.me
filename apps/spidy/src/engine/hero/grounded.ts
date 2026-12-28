@@ -109,7 +109,7 @@ export function makeGrounded(e: Engine) {
     copy();
     mix(blend, POSES.leap, x, m.target);
     if (places[i].stance === 'hang') {
-      m.held.R.reach = 0.61 - 0.2 * x;
+      m.held.R.reach = 0.58 - 0.2 * x;
       m.held.R.real = true;
     }
   }

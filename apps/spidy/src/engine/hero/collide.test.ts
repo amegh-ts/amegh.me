@@ -13,10 +13,10 @@ vi.mock('@/engine/hero/suit', () => ({dress: () => ({mood: null})}));
 /* Contacts over the general limit that are left as they are, on top of those in collide.kit.ts. Centimetres over 100 */
 const IN_ACT: Record<string, Record<string, number>> = {
   /* one arm drawn across the chest and held there with the other: that is the stretch. Changing over to the other arm,
-     the two forearms pass through each other for a frame or two */
-  stretch: {'upper-chest': 0.065, 'fore-fore': 0.09, 'fore-hand': 0.085},
+     the two forearms pass through each other for a frame or two, and the shoulder brushes his jaw */
+  stretch: {'upper-chest': 0.065, 'fore-fore': 0.09, 'fore-hand': 0.085, 'upper-head': 0.037, 'hand-upper': 0.032},
   /* legs crossed, the feet lie on each other */
-  meditate: {'foot-foot': 0.045},
+  meditate: {'foot-foot': 0.048},
 };
 /* while an arm is on the move it may graze this deep */
 const MOVING = 0.025;
@@ -89,7 +89,7 @@ const limbs = (rig: Rig) => [...rig.solid.arms, ...rig.solid.legs];
 const crowded = ['crouch', 'tuck', 'ledgeB', 'sit', 'toss', 'yank'] as const;
 function pointing(pose: Pose, arm: 'L' | 'R', x: number, y: number, z: number) {
   const hold = holds();
-  Object.assign(hold[arm], {w: 1, sign: 1, free: true, reach: 0.61});
+  Object.assign(hold[arm], {w: 1, sign: 1, free: true, reach: 0.58});
   hold[arm].dir.set(x, y, z).normalize();
   return {pose, hold};
 }

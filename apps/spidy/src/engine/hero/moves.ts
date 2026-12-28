@@ -58,7 +58,7 @@ export function makeMoves({trip: s, motion: m, places, points}: Engine) {
     arm.to = aim.to;
     arm.real = true;
     arm.sign = aim.reach * (1 - aim.tug);
-    arm.reach = 0.61 - 0.06 * aim.tug;
+    arm.reach = 0.58 - 0.06 * aim.tug;
   }
 
   function backflip() {

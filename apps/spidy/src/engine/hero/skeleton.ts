@@ -500,7 +500,7 @@ export function makeRunner(kit: Kit) {
         0.035 * raise.z,
       );
       off(cP, cQ, A.up.position.x, A.up.position.y, A.up.position.z, S0);
-      if (H.w > 0) T.lerp(E.copy(S0).addScaledVector(H.dir, H.reach ?? 0.61), H.w);
+      if (H.w > 0) T.lerp(E.copy(S0).addScaledVector(H.dir, H.reach ?? 0.58), H.w);
       dir.set(pl[0], pl[1], pl[2]);
       limb(S0, cQ, T, pl3.copy(dir), L.ua, L.fa, -1, en, A.bend, dt);
       solved(c, S0, en);

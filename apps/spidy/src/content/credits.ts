@@ -38,7 +38,7 @@ export const tools: {name: string; job: string}[] = [
 ];
 
 export const thanksTo = {
-  body: 'Hero body: “Superhero Male” from the Universal Base Characters by Quaternius (CC0), repainted.',
+  body: 'Hero body: made from the MakeHuman base mesh and “Superhero Male” by Quaternius (both CC0), reshaped and repainted.',
   /* the names are the ones the licence files of the fonts give */
   fonts: [
     'Bangers, by The Bangers Project Authors',

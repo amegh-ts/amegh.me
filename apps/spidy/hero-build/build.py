@@ -1,12 +1,11 @@
-"""makes everything he wears: python3 build.py <folder of the assets> [film|midnight|marigold]"""
+"""makes everything he wears: python3 build.py <folder of the assets> [midnight]"""
 import sys, numpy as np, kit, paint, dhoti, head as face
 from PIL import Image
-OUT, VAR = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'film'
+OUT, VAR = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'midnight'
 what = sys.argv[3] if len(sys.argv) > 3 else 'all'
 info, parts = kit.load('base.bin')
 import body
-parts['body'] = body.shape(info, parts['body'])
-flat = parts['mask']; parts['mask'] = face.sculpt(flat)
+flat = parts['mask']
 parts['cloth'] = dhoti.part(info['names'])
 parts['gold'] = body.gold(info, parts['body'])
 parts['hair'] = face.hair(flat, info['names'])

@@ -205,7 +205,7 @@ export const points: Run[] = (['cling', 'clingB', 'sit', 'perch'] as const).flat
             hold = holds(),
             h = hold[arm];
           h.dir.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up));
-          Object.assign(h, {sign: 1, free: true, reach: 0.61});
+          Object.assign(h, {sign: 1, free: true, reach: 0.58});
           snap(rig, P);
           for (let f = 1; f <= 60; f++) {
             h.w = Math.min(1, f / 18);

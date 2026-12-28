@@ -45,26 +45,11 @@ class Art:
 
 def smoothstep(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
-def weave(p, out, pal, data):
-    """the blue panels: a woven lattice with a small gold flower in every eye"""
-    s = 15.0
-    a, b = (p[:, 0] + p[:, 1] * .75) / s, (p[:, 0] - p[:, 1] * .75) / s
-    da, db = np.abs(a - np.round(a)), np.abs(b - np.round(b))
-    l = 1 - smoothstep(.035, .085, np.minimum(da, db))
-    fa, fb = a - np.floor(a) - .5, b - np.floor(b) - .5; r = np.hypot(fa, fb); t = np.arctan2(fa, fb)
-    f = 1 - smoothstep(-.035, .035, r - (.115 + .05 * np.cos(4 * t)))
-    if data:
-        out[:, 0] += l * 40 + f * 70; out[:, 1] = np.maximum(out[:, 1], f * 255); return out
-    red = np.array(pal['line']); gold = np.array(pal['gold'])
-    out = out * (1 - l[:, None] * .75) + red * l[:, None] * .75
-    return out * (1 - f[:, None]) + gold * f[:, None]
-
 rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 def suit(head, body, size, variant):
     import art
     data = variant == 'data'
-    pal = None if data else {'line': [c * .42 for c in rgb(art.PALETTES[variant]['blue'])], 'gold': rgb(art.PALETTES[variant]['gold'])}
     P, N, idx, names = body['pos'], body['nor'], body['idx'], np.array(head['names'])
     R = head['rest']
     dom = names[body['si'][np.arange(len(P)), body['sw'].argmax(1)]]
@@ -72,7 +57,8 @@ def suit(head, body, size, variant):
     armw = grp('delt', 'upS', 'up', 'fore', 'tw'); handw = grp('hand', *[f'f{i}{j}' for i in range(4) for j in range(3)], 't1', 't2', 't3')
     legw = grp('th', 'shin'); footw = grp('foot')
     fing = grp(*[f'f{i}{j}' for i in range(4) for j in range(3)], 't1', 't2', 't3')
-    (pos, nor, w), hit = raster(body['uv'], idx, size, P, N, np.c_[armw, handw, legw, footw, fing])
+    tips = grp(*[f'f{i}2' for i in range(4)], 't3')
+    (pos, nor, w), hit = raster(body['uv'], idx, size, P, N, np.c_[armw, handw, legw, footw, fing, tips])
     p, n, w = pos[hit] * 1000, nor[hit], w[hit]
     s = np.sign(p[:, 0]); s[s == 0] = 1
     A = {k: Art(k, variant) for k in art.SHEETS}
@@ -84,39 +70,29 @@ def suit(head, body, size, variant):
     f, b = A['front'](x, -y, blur('front')), A['back'](x, -y, blur('back'))
     m = smoothstep(-.06, .06, n[:, 2] + .0 * z)[:, None]
     out = b * (1 - m) + f * m
-    cyl = np.stack([np.arctan2(x, z - 40) * 135, y], 1)
-    # the neck is too steep for a drawing laid on from the front
-    na = np.arctan2(x, z - 5); nk = A['arm']((na * 60) % 30 + 15 * 0, 1740 - y, blur('arm')); k = smoothstep(1566, 1580, y) * (np.abs(x) < 110) * smoothstep(105, 80, np.abs(x)); k = k[:, None]; out = out * (1 - k) + nk * k
+    # round the neck the collar is all blue
+    hue = np.array(art.DATA['sky'] if data else rgb(art.PALETTES[variant]['sky']), 'f4'); k = smoothstep(1572, 1580, y) * (np.abs(x) < 110); out[:, :3] = out[:, :3] * (1 - k[:, None]) + hue * k[:, None]
     # arms: the drawing is wrapped round the arm's own axis
     ax = np.abs(x) - 215
     ang = np.arctan2(z, ax)
     onarm = ((np.abs(x) > 150) & (y < 1490) & (w[:, 0] + w[:, 1] > .5)) | (w[:, 0] + w[:, 1] > .62)
     a = A['arm'](ang / np.pi * 150, 1515 - y, blur('arm'))
-    k = onarm[:, None]; out = np.where(k, a, out); cyl = np.where(k, np.stack([ang * 46, y], 1), cyl)
-    # a lotus on the cap of the shoulder, where trunk and arm meet
-    sh = A['shoulder'](z - 2, -(y - 1500), blur('shoulder')); cap = (n[:, 0] * s > .25) & (np.abs(x) > 190)
-    al = sh[:, 3:] / 255 * cap[:, None] * (np.hypot(z - 2, y - 1500) < 63)[:, None]; out = out * (1 - al) + sh * al
-    # and one on the back of each hand
-    hd = A['hand'](z - 2, -(y - 812), blur('hand')); al = hd[:, 3:] / 255 * ((w[:, 1] > .5) & (n[:, 0] * s > .3) & (np.hypot(z - 2, y - 812) < 23.5))[:, None]
+    k = onarm[:, None]; out = np.where(k, a, out)
+    # a web of blue stones on the outside of the upper arm
+    sh = A['shoulder'](ang * 58, 1428 - y, blur('shoulder')); al = sh[:, 3:] / 255 * ((np.abs(ang) < 1.5) & (np.abs(x) > 190) & (np.abs(y - 1428) < 70))[:, None]; out = out * (1 - al) + sh * al
+    # leaves on the back of each hand, and red finger tips
+    hd = A['hand'](np.abs(x) - 210, -(y - 842), blur('hand')); al = hd[:, 3:] / 255 * ((w[:, 1] > .5) & (n[:, 2] < -.2) & (np.hypot(np.abs(x) - 210, y - 842) < 25))[:, None]
     out = out * (1 - al) + hd * al
+    tip = smoothstep(.55, .75, w[:, 5])[:, None]; out[:, :3] = out[:, :3] * (1 - tip) + np.array(art.DATA['red'] if data else rgb(art.PALETTES[variant]['red'])) * tip
     # legs and feet
     lx = np.abs(x) - 105; la = np.arctan2(-lx, z + 8)  # 0 is the front
     onleg = w[:, 2] > .5
-    out = np.where(onleg[:, None], A['leg'](la / np.pi * 170, 520 - y, blur('leg')), out); cyl = np.where(onleg[:, None], np.stack([la * 54, y], 1), cyl)
+    out = np.where(onleg[:, None], A['leg'](la / np.pi * 170, 520 - y, blur('leg')), out)
     ft = (w[:, 3] > .5) | (y < 40) & (np.abs(x) < 200)
     fo = A['foot'](lx - 14, z, blur('foot')); out = np.where(ft[:, None], fo, out)
-    sole = ft & (n[:, 1] < -.55)
-    c = out[:, :3].copy()
-    if data: is_w = np.clip(out[:, 2] / 255, 0, 1)
-    else: is_w = Weave.last
-    if data: Weave.last = is_w; c[:, 2] = 0
-    wv = weave(cyl, c.copy(), pal, data); c = c * (1 - is_w[:, None]) + wv * is_w[:, None]
-    if data: c[sole] = (120, 0, 0)
-    else: c[sole] = np.array(rgb(art.PALETTES[variant]['dark'])) * 1.3
+    c = out[:, :3].copy(); c[:, 2] *= not data
     img = np.zeros((size, size, 3), 'f4'); img[hit] = c
     return grow(img, hit), hit, pos, nor
-
-class Weave: last = None
 
 def ridge(x, sharp=1.6):
     """a rounded fold with a narrow valley, 0 to 1"""
@@ -151,7 +127,7 @@ def drape(size, variant):
         elif name == 'pleats':
             v, u = np.mgrid[0:H, 0:W]; f = .5 + .5 * np.sin(u / W * 25 * np.pi / 2 - .1); f = f * .8 + .15
         elif name == 'belt':
-            v, u = np.mgrid[0:H, 0:W]; f = ridge(v / H * 7 + .5 * np.sin(u / W * 9) + .12 * np.sin(u / W * 40)); f = cv2.GaussianBlur(f.astype('f4'), (0, 0), 2)
+            v, u = np.mgrid[0:H, 0:W]; f = ridge(v / H * 5 + .22 * np.sin(u / W * 6.3) + .05 * np.sin(u / W * 21)); f = cv2.GaussianBlur(f.astype('f4'), (0, 0), 2)
         else:
             v, u = np.mgrid[0:H, 0:W]; f = ridge(u / W * 3 + .2 * np.sin(v / H * 6)); f = cv2.GaussianBlur(f.astype('f4'), (0, 0), 3)
         f = f[..., None]
@@ -164,11 +140,32 @@ def drape(size, variant):
     return out
 
 
+def lens(scale=8, pad=60):
+    """how far a point seen from the front lies outside the lens, in millimetres"""
+    import art
+    P = np.array(art.LENS, float); q = []
+    # its corners a little rounded
+    for i in range(len(P)):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % len(P)]
+        for t in np.linspace(0, 1, 7): q.append((1 - t)**2 * (b * .82 + a * .18) + 2 * t * (1 - t) * b + t * t * (b * .82 + c * .18))
+    x0, y0 = -pad, P[:, 1].min() - pad; W, H = int((P[:, 0].max() + 2 * pad) * scale), int((np.ptp(P[:, 1]) + 2 * pad) * scale)
+    im = np.zeros((H, W), 'u1'); cv2.fillPoly(im, [np.round((np.array(q) - [x0, y0]) * scale).astype(int)], 1)
+    d = (cv2.distanceTransform(1 - im, cv2.DIST_L2, 5) - cv2.distanceTransform(im, cv2.DIST_L2, 5)) / scale
+    from scipy.ndimage import map_coordinates
+    return lambda x, y: map_coordinates(d, [(y - y0) * scale, (np.abs(x) - x0) * scale], order=1, cval=99.)
+
 def mask(part, W, H, variant):
+    import art
     (pos,), hit = raster2(part, W, H)
-    p = pos[hit] * 1000; a = Art('mask', variant)
-    out = a(np.arctan2(p[:, 0], p[:, 2] - 4) * 100, -p[:, 1], a.k * .25)[:, :3]
-    if variant == 'data': out[:, 2] = 0
+    p = pos[hit] * 1000; a = Art('mask', variant); data = variant == 'data'
+    out = a(np.arctan2(p[:, 0], p[:, 2] - 40) * 110, -p[:, 1], a.k * .25)[:, :3]
+    # round each eye: black, a broad blue, white, and a thin dark line. It is widest over the brow, like a wing
+    far = lens(); x, y = p[:, 0], p[:, 1]; d = far(x, y); front = p[:, 2] > 60
+    col = lambda k: np.array(art.DATA[k] if data else rgb(art.PALETTES[variant][k]), 'f4')
+    wing = 1 + .45 * smoothstep(1805, 1840, y) - .25 * smoothstep(1795, 1780, y)
+    for k, r in (('line', 15.6), ('white', 14.2), ('sky', 8.6), ('line', 3.4)):
+        t = (1 - smoothstep(-.35, .35, d - (r * wing if r > 4 else r))) * front; out = out * (1 - t[:, None]) + col(k) * t[:, None]
+    if data: out[:, 2] = 0
     img = np.zeros((H, W, 3), 'f4'); img[hit] = out
     return grow(img, hit)
 

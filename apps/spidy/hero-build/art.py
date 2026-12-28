@@ -1,5 +1,5 @@
 """the suit's artwork as drawings in millimetres. Each drawing is made twice: once in its colours, once as data
-(red: how raised, green: how much gold, blue: left for paint.py to fill with a woven pattern)"""
+(red: how raised, green: how much gold)"""
 import math
 
 def bez(p, n=24):
@@ -82,45 +82,42 @@ def along(pts, step):
         left = t - l
     return out
 
+def rim(pts, w, out=3.2):
+    """a white limb of the spider with a dark line round it, so that it stands on red and on blue"""
+    return [poly(taper(pts, w, out), 'line'), poly(taper(pts, w), 'white')]
+
+def vines(x0, x1, y0, y1, step=46):
+    """tone on tone, as henna under the dye: curls that only show close up"""
+    o = []
+    for r in range(int((y1 - y0) / step) + 1):
+        for c in range(int((x1 - x0) / step) + 1):
+            x, y = x0 + c * step + step / 2 * (r % 2), y0 + r * step; m = 1 if (r + c) % 2 else -1
+            curl = [(x + m * (3 + k * 1.05) * math.cos(k * .5), y + (3 + k * 1.05) * math.sin(k * .5)) for k in range(15)]
+            o.append(line(curl, 'tone', 2.2)); o += [petal(x - m * 12, y - 12, a, 0, 13, 3.2, 'tone') for a in (-.6, .5, 1.6)]
+    return o
+
 def torso(back=False):
-    o = ['<rect class="red" x="-320" y="-1700" width="640" height="800"/>']
-    o += web(0, -1392, 28, [26, 54, 84, 116, 150, 186, 224, 266, 312, 362], sag=.13, w=1.7, squash=.92)
-    # flanks
-    for f in (lambda p: p, flip):
-        edge = bez(smooth([(176, -1475), (142, -1425), (112, -1350), (90, -1270), (76, -1190), (74, -1120), (80, -1000)]))
-        area = edge + [(330, -1000), (330, -1475)]
-        o += [poly(f(area), 'weave'), line(f(edge), 'gold', 7), line(f(edge), 'dark', 2.2)]
-        inner = [(x + 9, y) for x, y in edge]
-        o += dots([(x, y) for x, y, _ in along(f(inner), 9)], 1.7, 'gold')
-    # legs of the spider
-    if not back:
-        legs = [([(5, -1408), (30, -1452), (58, -1478), (84, -1530), (92, -1600)], [7, 12, 9, 8, 3]),
-                ([(6, -1400), (46, -1418), (92, -1424), (134, -1462), (158, -1530)], [6, 11, 9, 7, 2.5]),
-                ([(6, -1386), (44, -1374), (74, -1340), (70, -1262), (50, -1170)], [6, 11, 10, 8, 2]),
-                ([(4, -1374), (30, -1348), (43, -1300), (34, -1210), (12, -1105)], [6, 10, 9, 7, 2])]
-        for p, w in legs:
-            for f in (lambda q: q, flip): o += limb(f(p), w, 'blue', 'gold', 1.9)
-        o += [poly(bez([(0, -1372), (30, -1352), (24, -1300), (0, -1238), (-24, -1300), (-30, -1352), (0, -1372)]), 'gold'),
-              poly(bez([(0, -1367), (25, -1349), (20, -1301), (0, -1248), (-20, -1301), (-25, -1349), (0, -1367)]), 'blue')]
-        o += [petal(0, -1290, -math.pi / 2, 0, 58, 10, 'gold'), petal(0, -1294, -math.pi / 2, 4, 48, 6, 'red')]
-        o += ['<ellipse class="gold" cx="0" cy="-1388" rx="17" ry="21"/>', '<ellipse class="blue" cx="0" cy="-1388" rx="14.4" ry="18.4"/>',
-              '<ellipse class="gold" cx="0" cy="-1413" rx="10.5" ry="10.5"/>', '<ellipse class="blue" cx="0" cy="-1413" rx="8.4" ry="8.4"/>']
-        o += [petal(0, -1388, math.pi * (i / 3 + .5), 1, 12, 3.2, 'gold') for i in range(6)]
-        # temple collar, strung low on the chest
-        for r, c, w in ((88, 'gold', 7), (99, 'blue', 12), (110, 'gold', 5)):
-            o.append(line([(math.sin(a) * r * 1.04, -1590 + math.cos(a) * r) for a in [math.pi * (i / 40 - .5) * 1.06 for i in range(41)]], c, w))
-        for i in range(-8, 9):
-            a = i * .172; x, y = math.sin(a) * 1.04, math.cos(a)
-            o += dots([(x * 99, -1590 + y * 99)], 2.6, 'gold')
-            o += [petal(x * 110, -1590 + y * 110, math.pi / 2 - a, 0, 17, 5.2, 'gold'), petal(x * 110, -1590 + y * 110, math.pi / 2 - a, 4, 13.5, 3, 'red')]
-    else:
-        legs = [([(8, -1400), (40, -1440), (72, -1470), (90, -1560)], [7, 12, 9, 2.5]),
-                ([(8, -1392), (56, -1408), (112, -1420), (150, -1500)], [6, 11, 9, 2.5]),
-                ([(8, -1378), (54, -1366), (78, -1310), (64, -1200)], [6, 11, 9, 2]),
-                ([(6, -1368), (32, -1330), (44, -1250), (22, -1110)], [6, 10, 8, 2])]
-        for p, w in legs:
-            for f in (lambda q: q, flip): o += limb(f(p), w, 'blue', 'gold', 1.9)
-        o += mandala(0, -1386, 47)
+    o = ['<rect class="red" x="-320" y="-1700" width="640" height="800"/>'] + vines(-300, 300, -1620, -1000)
+    # the blue panel: a collar, broad over the breast, narrow at the waist
+    f = flip
+    edge = bez(smooth([(118, -1660), (106, -1585), (92, -1530), (76, -1460), (66, -1380), (60, -1290), (60, -1200), (66, -1100), (70, -1000)] if not back else
+                      [(100, -1660), (90, -1590), (66, -1540), (50, -1460), (42, -1360), (40, -1250), (44, -1120), (48, -1000)]))
+    o += [poly(edge + f(edge)[::-1], 'sky')]
+    for g in (lambda p: p, f): o += [line(g(edge), 'line', 4.5), line(g([(x - 7, y) for x, y in edge]), 'pale', 1.6)]
+    y0 = -1406 if not back else -1420
+    legs = [([(8, y0 - 22), (26, y0 - 62), (52, y0 - 84), (72, y0 - 122), (74, y0 - 172)], [9, 13, 13, 12, 2]),
+            ([(12, y0 - 10), (56, y0 - 40), (100, y0 - 44), (136, y0 - 82), (150, y0 - 146)], [9, 14, 14, 12, 2]),
+            ([(12, y0 + 6), (54, y0 + 6), (96, y0 + 40), (108, y0 + 110), (92, y0 + 196)], [9, 14, 14, 11, 2]),
+            ([(9, y0 + 20), (36, y0 + 46), (54, y0 + 108), (48, y0 + 190), (30, y0 + 280)], [9, 14, 14, 11, 2])]
+    if back: legs = [([(x * .92, y0 + (y - y0) * .9) for x, y in p], w) for p, w in legs]
+    for p, w in legs:
+        for g in (lambda q: q, f): o += rim(g(p), w)
+    # its body: a long drop with a woven heart
+    drop = bez([(0, y0 - 6), (26, y0 + 16), (24, y0 + 74), (0, y0 + 124), (-24, y0 + 74), (-26, y0 + 16), (0, y0 - 6)])
+    grow = lambda p, k, cy: [(x * k, cy + (y - cy) * k) for x, y in p]
+    o += [poly(grow(drop, 1.16, y0 + 50), 'line'), poly(drop, 'white'), poly(grow(drop, .66, y0 + 48), 'sky'), poly(grow(drop, .40, y0 + 46), 'white'), poly(grow(drop, .2, y0 + 44), 'line')]
+    o += ['<ellipse class="line" cx="0" cy="%d" rx="20" ry="22"/>' % (y0 - 20), '<ellipse class="white" cx="0" cy="%d" rx="16.5" ry="18.5"/>' % (y0 - 20), petal(0, y0 - 20, -math.pi / 2, -9, 9, 6, 'line')]
+    for m in (-1, 1): o += [petal(m * 7, y0 - 34, -math.pi / 2 + m * .35, 0, 24, 3.4, 'white')]
     return svg(o, -300, -1650, 600, 650)
 
 def limbweb(x0, x1, y0, y1, n, step, sag=9, w=1.5, cls='web'):
@@ -140,64 +137,60 @@ def paisley(x, y, s, a, c1, c2, mirror=1):
     small = bez([P(2, -6), P(-6, -8), P(-7, -20), P(4, -21), P(10, -22), P(12, -8), P(2, -6)], 10)
     return [poly(big, c1), poly(small, c2)]
 
+def lace(x, y, r):
+    """a web of cut stones, for the outside of the upper arm"""
+    o = []; n = 8; R = [.16, .42, .70, 1.0]
+    for k in range(len(R) - 1):
+        for i in range(n):
+            a, b = 2 * math.pi * (i + .06) / n, 2 * math.pi * (i + .94) / n; r0, r1 = R[k] * r + 1.8, R[k + 1] * r - 1.8; m = (a + b) / 2
+            dip = .90 if k == 2 else .94
+            P = lambda q, t: (x + math.cos(t) * q * .86, y + math.sin(t) * q)
+            o.append(poly([P(r0, a), P(r0 * .95, m), P(r0, b), P(r1, b), P(r1 * dip, m), P(r1, a)], 'sky'))
+    return o + [f'<circle class="sky" cx="{x}" cy="{y}" r="{r*.12}"/>']
+
 def arm():
-    """across: once round the arm, 0 is the outside; down: millimetres from the shoulder. Elbow at 330, wrist at 640"""
-    o = ['<rect class="red" x="-150" y="-60" width="300" height="920"/>']
-    o += limbweb(-150, 150, -60, 430, 10, 29, 11, 1.6)
-    for f in (lambda p: p, flip):
-        e = bez(smooth([(112, -60), (104, 40), (94, 140), (92, 240), (84, 340), (80, 430)]))
-        o += [poly(f(e + [(160, 430), (160, -60)]), 'weave'), line(f(e), 'gold', 5.5), line(f(e), 'dark', 1.8)]
-    # gauntlet: its upper edge is scalloped and rises to a point on the outside
-    top = [(-150 + 300 * i / 180, 436 - 15 * abs(math.sin(math.pi * i / 180 * 6))**.7 - 34 * math.exp(-((i - 90) / 13)**2)) for i in range(181)]
-    o += [poly(top + [(150, 632), (-150, 632)], 'blue'), line(top, 'gold', 7), line([(x, y + 8) for x, y in top], 'gold', 1.8)]
-    o += dots([(x, y + 14) for x, y, _ in along(top, 8)], 1.6, 'gold')
+    """across: once round the arm, 0 is the outside; down: millimetres from the shoulder. Elbow at 310, wrist at 602"""
+    o = ['<rect class="red" x="-150" y="-60" width="300" height="920"/>'] + vines(-150, 150, -60, 190)
+    # below the elbow the red sinks into wine, with leaves drawn over it
+    for i in range(24): o.append(f'<rect class="wine" x="-150" y="{330 + i * 9}" width="300" height="{700}" opacity="{.11}"/>')
+    o.append('<rect class="wine" x="-150" y="556" width="300" height="320"/>')
     for i in range(6):
-        x = -125 + 50 * i; m = 1 if i % 2 else -1
-        o += paisley(x - 5 * m, 516, 1.05, 0, 'gold', 'red', m) + paisley(x + 5 * m, 560, 1.05, math.pi, 'gold', 'red', m)
-        o += [petal(x + 25, 498, k * math.pi / 3, 1, 12, 3, 'red') for k in range(6)] + dots([(x + 25, 498)], 2.6, 'gold')
-        o += [petal(x + 25, 574, k * math.pi / 3, 1, 12, 3, 'red') for k in range(6)] + dots([(x + 25, 574)], 2.6, 'gold')
-        o += dots([(x + 25, y) for y in (470, 480, 518, 527, 536, 545, 554)], 1.9, 'gold')
-    o += [f'<rect class="{c}" x="-150" y="{y}" width="300" height="{h}"/>' for c, y, h in (('gold', 598, 4), ('red', 602, 15), ('gold', 617, 4))]
-    o += [petal(-150 + 10 * i, 616, -math.pi / 2, 0, 13, 2.8, 'gold') for i in range(31)]
-    o += ['<rect class="red" x="-150" y="630" width="300" height="240"/>', line([(-150, 630), (150, 630)], 'gold', 5)]
-    o += limbweb(-150, 150, 640, 700, 12, 16, 6, 1.3)
+        x = -125 + 50 * i
+        for y, l, w in ((250, 84, 15), (352, 104, 17), (462, 92, 15)):
+            X = x + (25 if y == 352 else 0)
+            for q, c in ((1, 'edge'), (.76, 'fill'), (.5, 'edge'), (.30, 'fill')): o.append(petal(X, y + l * (1 - q) * .5, math.pi / 2, 0, l * q, w * q, 'web' if c == 'edge' else 'red' if y < 400 else 'wine'))
+            o += dots([(X, y - 5)], 2.4, 'web')
+    o += [f'<rect class="{c}" x="-150" y="{y}" width="300" height="{h}"/>' for c, y, h in (('wine', 176, 44), ('web', 182, 4), ('web', 210, 4))]
+    o += dots([(-145 + 10 * i, 198) for i in range(30)], 2.4, 'web')
+    for i in range(8):
+        x = -131 + 37.5 * i; o += [line([(x, 600), (x, 860)], 'rose', 2.0)]
+    for y in (618, 640, 664): o.append(line([(-150 + 300 * t / 96, y + 9 * abs(math.sin(math.pi * t / 12))) for t in range(97)], 'rose', 1.9))
     return svg(o, -150, -60, 300, 920)
 
 def leg():
     """across: once round, 0 is the front; down: millimetres from the knee joint"""
-    o = ['<rect class="red" x="-170" y="-140" width="340" height="660"/>']
-    o += limbweb(-170, 170, -140, 480, 12, 28, 10, 1.6)
+    o = ['<rect class="royal" x="-170" y="-140" width="340" height="660"/>']
     for f in (lambda p: p, flip):
-        e = bez(smooth([(62, -140), (66, 0), (78, 110), (70, 230), (52, 330), (46, 400)]))
-        o += [poly(f(e + [(180, 400), (180, -140)]), 'weave'), line(f(e), 'gold', 6), line(f(e), 'dark', 2)]
-    o += petals_down(0, 120)
-    band = [(-170 + 340 * i / 80, 392 - 16 * abs(math.sin(math.pi * i / 80 * 5))) for i in range(81)]
-    o += [poly(band + [(170, 520), (-170, 520)], 'blue'), line(band, 'gold', 6)]
-    o += dots([(x, y + 9) for x, y, _ in along(band, 9)], 1.7, 'gold')
+        e = bez(smooth([(26, -140), (30, 40), (40, 160), (30, 280), (10, 372)]))
+        o += [line(f(e), 'sky', 5), line(f([(x + 10, y) for x, y in e]), 'line', 1.8)]
+    for y in (404, 418, 432): o.append(line([(-170 + 340 * i / 80, y + 7 * math.sin(math.pi * i / 80 * 4)) for i in range(81)], 'rose', 2.6))
     return svg(o, -170, -140, 340, 660)
 
-def petals_down(x, y):
-    """a row of lotus buds down the shin"""
-    o = []
-    for i, s in enumerate((1.2, 1.05, .9, .76)):
-        c = y + sum((62, 55, 48, 40)[:i])
-        o += [petal(x, c, math.pi / 2, -4 * s, 46 * s, 15 * s, 'gold'), petal(x, c, math.pi / 2, 0, 41 * s, 11.4 * s, 'blue'), petal(x, c, math.pi / 2, 6 * s, 30 * s, 5 * s, 'gold')]
-        for m in (-1, 1): o += [petal(x, c + 4 * s, math.pi / 2 - m * .95, 2 * s, 30 * s, 6 * s, 'gold'), petal(x, c + 4 * s, math.pi / 2 - m * .95, 5 * s, 26 * s, 3.4 * s, 'blue')]
-    return o
-
 def foot():
-    """from above: across x, down is toward the toes"""
-    o = ['<rect class="red" x="-70" y="-80" width="140" height="300"/>']
-    o += limbweb(-70, 70, -80, 220, 8, 18, 6, 1.3)
-    v = [(-70, 30), (0, 104), (70, 30)]
-    o += [poly([(-70, -80), (70, -80)] + [(70, 22), (0, 84), (-70, 22)], 'blue'), line([(-70, 22), (0, 84), (70, 22)], 'gold', 6)]
-    o += petal_row()
-    return svg(o, -70, -80, 140, 300)
+    """from above: across x, down is toward the toes. The stocking has no toe and no heel"""
+    o = ['<rect class="red" x="-70" y="-110" width="140" height="330"/>']
+    top = [(-70, 104), (-34, 122), (0, 130), (34, 124), (70, 108)]
+    o += [poly([(-70, -34), (0, -48), (70, -34)] + bez(smooth(top))[::-1], 'royal')]
+    o += [line(bez(smooth(top)), 'line', 5), line([(-70, -34), (0, -48), (70, -34)], 'line', 4)]
+    for r in (0, 13, 26): o.append(line(bez(smooth([(-70, 26 + r), (-28, 58 + r), (0, 74 + r), (28, 58 + r), (70, 26 + r)])), 'rose', 2.8))
+    o += [line([(0, 74), (0, 126)], 'rose', 2.8)]
+    return svg(o, -70, -110, 140, 330)
 
-def petal_row(): return [petal(0, 14, math.pi / 2, 0, 50, 14, 'gold'), petal(0, 14, math.pi / 2, 5, 44, 10, 'red'), petal(0, 14, math.pi / 2, 12, 32, 4, 'gold')]
-
-def hand(): return svg(mandala(0, 0, 23), -30, -30, 60, 60)
-def shoulder(): return svg(mandala(0, 0, 62) , -70, -70, 140, 140)
+def hand():
+    """the back of a hand: a ring of leaves"""
+    o = [petal(0, 0, 2 * math.pi * i / 8, 6, 22, 5.2, 'rose') for i in range(8)] + [petal(0, 0, 2 * math.pi * i / 8, 9, 19, 2.8, 'wine') for i in range(8)]
+    return svg(o + dots([(0, 0)], 4, 'rose'), -30, -30, 60, 60)
+def shoulder(): return svg(lace(0, 0, 62), -70, -70, 140, 140)
 
 def zari(pts, wide, inner='red'):
     """a woven border along a line: gold, a coloured ground with temple spires, gold"""
@@ -207,60 +200,67 @@ def zari(pts, wide, inner='red'):
         for m in (-1, 1): o.append(petal(x, y, a + m * math.pi / 2, 0, wide * .40, wide * .115, 'gold'))
     return o
 
+def trim(pts, wide):
+    """a plain gold hem between a red line and a pale one"""
+    return [line(pts, 'red', wide + 7), line(pts, 'gold', wide), line(pts, 'pale', 1.8)]
+
 def dhoti():
     """one leg opened out: across from the middle of the front (0) round the outside to the back (553) and under (760)"""
     o = ['<rect class="cloth" x="-10" y="-10" width="780" height="850"/>']
-    for r in range(17):
-        for c in range(17):
-            x, y = 24 + c * 46 + 23 * (r % 2), 40 + r * 40
-            o += [petal(x, y, math.pi / 2 * k + math.pi / 4, .6, 5.2, 1.7, 'gold') for k in range(4)]
+    for r in range(24):
+        for c in range(26): o += dots([(14 + c * 31 + 15 * (r % 2), 30 + r * 29)], 1.7, 'fleck')
     lap = bez(smooth([(-20, 60), (52, 190), (150, 330), (290, 432), (430, 466), (545, 440), (622, 352), (664, 215)]))
-    o += [poly(lap + [(780, 215), (780, 850), (-20, 850)], 'under')] + zari(lap, 30)
-    o += zari([(-10, 672), (780, 672)], 46) + [f'<rect class="blue" x="-10" y="695" width="790" height="160"/>', line([(-10, 700), (780, 700)], 'gold', 3), line([(-10, 748), (780, 748)], 'gold', 4), line([(-10, 762), (780, 762)], 'gold', 4)]
+    o += [poly(lap + [(780, 215), (780, 850), (-20, 850)], 'under')] + trim(lap, 17)
+    for r in range(22):
+        for c in range(26):
+            x, y = 14 + c * 31 + 15 * (r % 2), 200 + r * 29
+            if any(abs(a - x) < 14 and y > b + 22 for a, b in lap): o += dots([(x, y)], 1.7, 'fleck')
+    o += trim([(-10, 690), (780, 690)], 22)
     return svg(o, 0, 0, 760, 830)
 
 def pleats():
-    """the fan of pleats, 25 folds across"""
-    o = ['<rect class="cloth" x="0" y="0" width="250" height="500"/>']
-    for r in range(10): o += [petal(5 + 20 * c + 10 * (r % 2), 40 + r * 34, math.pi / 2 * k + .78, .6, 5, 1.7, 'gold') for c in range(13) for k in range(4)]
-    o += zari([(0, 384), (250, 384)], 26, 'blue') + zari([(0, 456), (250, 456)], 84)
+    """the end of the sash that hangs in front, 25 folds across"""
+    o = ['<rect class="sash" x="0" y="0" width="250" height="500"/>']
+    for r in range(9): o += [petal(5 + 20 * c + 10 * (r % 2), 40 + r * 40, math.pi / 2 * k + .78, .6, 5, 1.7, 'pale') for c in range(13) for k in range(4)]
+    o += [line([(0, 414), (250, 414)], 'cloth', 8), line([(0, 428), (250, 428)], 'gold', 5), line([(0, 462), (250, 462)], 'gold', 34), line([(0, 462), (250, 462)], 'red', 4), line([(0, 492), (250, 492)], 'cloth', 18)]
     return svg(o, 0, 0, 250, 500)
 
 def belt():
-    o = ['<rect class="red" x="0" y="0" width="400" height="140"/>']
-    o += [line([(0, y), (400, y)], 'gold', w) for y, w in ((8, 5), (52, 4), (60, 1.6), (100, 4), (108, 1.6))]
-    o += [petal(10 + 20 * i, 80, math.pi / 2 * k, .5, 8, 2.4, 'gold') for i in range(20) for k in range(4)]
+    o = ['<rect class="sash" x="0" y="0" width="400" height="140"/>', line([(0, 4), (400, 4)], 'gold', 7), line([(0, 136), (400, 136)], 'gold', 7)]
     return svg(o, 0, 0, 400, 140)
 
 def tail():
-    o = ['<rect class="red" x="0" y="0" width="70" height="340"/>', line([(3, 0), (3, 340)], 'gold', 4), line([(67, 0), (67, 340)], 'gold', 4)]
-    o += zari([(0, 262), (70, 262)], 44, 'blue') + [f'<rect class="gold" x="0" y="{y}" width="70" height="{h}"/>' for y, h in ((292, 5), (302, 3))]
-    o += [line([(3 + 4 * i, 310), (3 + 4 * i, 340)], 'gold', 2.6) for i in range(17)]
+    o = ['<rect class="sash" x="0" y="0" width="70" height="340"/>', line([(2, 0), (2, 340)], 'gold', 4), line([(68, 0), (68, 340)], 'gold', 4)]
+    o += [line([(0, 272), (70, 272)], 'cloth', 7), line([(0, 296), (70, 296)], 'gold', 26), line([(0, 296), (70, 296)], 'red', 3), line([(0, 328), (70, 328)], 'cloth', 26)]
     return svg(o, 0, 0, 70, 340)
 
+# the lens on his left, seen from the front, in millimetres: the same outline as src/engine/hero/lens.ts
+LENS = [(19, 1780), (23.5, 1812), (33, 1826), (80, 1846), (84.5, 1840), (81.5, 1803), (72, 1788), (46, 1775)]
+
 def mask():
-    """the front of the head, in millimetres from the middle of the face: x is measured round the head"""
-    o = ['<rect class="red" x="-240" y="-1930" width="480" height="300"/>']
-    o += web(0, -1712, 24, [9, 20, 33, 48, 65, 84, 106, 132, 162, 200, 250], sag=.14, w=1.15, turn=math.pi / 24)
-    # the tilak: a flame between the eyes, and a crest that opens over the brow
-    for f in (lambda p: p, flip):
-        o += limb(f([(3, -1690), (6.5, -1716), (11, -1750), (27, -1778), (58, -1792)]), [1.5, 4.2, 5.4, 4.4, 1], 'blue', 'gold', 1.0)
-        # cheek: a blade that follows the jaw, as on a Theyyam face
-        o += limb(f([(13, -1655), (42, -1661), (76, -1676), (106, -1706), (118, -1752)]), [1, 8, 13, 10, 1], 'blue', 'gold', 1.3)
-        o += limb(f([(26, -1672), (52, -1677), (80, -1690), (97, -1708)]), [.8, 3.4, 4, .8], 'gold', 'dark', .5)
-        o += limb(f([(128, -1690), (142, -1722), (140, -1760), (126, -1792)]), [1, 7, 7, 1], 'blue', 'gold', 1.0)
-    o += [petal(0, -1716, -math.pi / 2, 0, 52, 6.2, 'gold'), petal(0, -1720, -math.pi / 2, 3, 41, 3.8, 'cream')] + dots([(0, -1708)], 3.1, 'gold') + dots([(0, -1708)], 1.9, 'cream')
-    return svg(o, -236, -1922, 472, 282)
+    """the front of the head, in millimetres from the middle of the face: x is measured round the head. paint.py adds
+    what frames the eyes, which has to follow them as seen from the front"""
+    o = ['<rect class="red" x="-330" y="-1960" width="660" height="340"/>']
+    # from the cheekbones down it is wine red, with a web spun from the nose
+    low = [(0, -1786), (14, -1778), (34, -1764), (70, -1766), (104, -1782), (150, -1780), (330, -1770)]
+    c = bez(smooth(low)); o += [poly(flip(c)[::-1] + c + [(330, -1600), (-330, -1600)], 'wine')]
+    o += [f'<clipPath id="low"><path d="M{" L".join(f"{x:.1f},{y:.1f}" for x, y in flip(c)[::-1] + c + [(330, -1600), (-330, -1600)])}Z"/></clipPath><g clip-path="url(#low)">']
+    o += web(0, -1786, 22, [16, 32, 50, 70, 92, 118, 148, 182, 222, 268, 320], sag=.15, w=1.9, turn=math.pi / 2, cls='rose') + ['</g>']
+    # a hook of white on each cheek
+    for f in (lambda p: p, flip): o += [poly(taper(f([(66, -1708), (92, -1716), (112, -1738), (118, -1766)]), [1, 6, 7, 1.5]), 'white')]
+    d = lambda a, b: poly([(0, -1857 - b), (a, -1857), (0, -1857 + b), (-a, -1857)], 'white')
+    o += [d(6.4, 9.6), poly([(0, -1861.5), (2.6, -1857), (0, -1852.5), (-2.6, -1857)], 'red')]
+    return svg(o, -320, -1950, 640, 320)
 
 def svg(o, x, y, w, h): return dict(body='\n'.join(o), box=(x, y, w, h))
 
 PALETTES = dict(
-    film=dict(red='#b80f27', web='#4f0716', blue='#17338f', weave='#152d7c', gold='#e2a32c', dark='#0c1230', cream='#f6ead0', cloth='#17338f', under='#132a78'),
-    midnight=dict(red='#b80f26', web='#3c0610', blue='#131f55', weave='#111a48', gold='#e5a830', dark='#070a1c', cream='#f6ead0', cloth='#121c4c', under='#0e163c'),
-    marigold=dict(red='#cf1a24', web='#5c0a10', blue='#1b2f86', weave='#7c0c22', gold='#f0a81e', dark='#2a0410', cream='#fff0cc', cloth='#e79a1c', under='#cf8213'),
+    midnight=dict(red='#c20f22', tone='#b30e21', web='#8a0c1c', wine='#5e0d2c', rose='#c2203a', sky='#2f7fb4', pale='#a9d3e6', white='#f3f0ea', line='#14102a', royal='#1c4a94',
+                  sash='#3a7fa8', cloth='#111c4a', under='#0d163b', fleck='#3b4f94', gold='#e8a628'),
 )
-#            raised  gold  weave
-DATA = dict(red=(110, 0, 0), web=(45, 0, 0), blue=(140, 0, 0), weave=(120, 0, 255), gold=(235, 255, 0), dark=(60, 0, 0), cream=(170, 0, 0), cloth=(128, 0, 0), under=(118, 0, 0))
+#            raised  gold  nothing
+DATA = dict(red=(110, 0, 0), tone=(136, 0, 0), web=(80, 0, 0), wine=(108, 0, 0), rose=(158, 0, 0), sky=(118, 0, 0), pale=(140, 0, 0), white=(190, 0, 0), line=(84, 0, 0), royal=(112, 0, 0),
+            sash=(120, 0, 0), cloth=(128, 0, 0), under=(118, 0, 0), fleck=(140, 0, 0), gold=(200, 255, 0))
 
 def css(p):
     c = p if isinstance(p, dict) and 'red' in p and isinstance(p['red'], str) else {k: 'rgb(%d,%d,%d)' % v for k, v in p.items()}
@@ -270,7 +270,7 @@ def page(s, p):
     x, y, w, h = s['box']
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {w} {h}" width="100%" height="100%"><style>{css(p)}</style>{s["body"]}</svg>'
 
-SHEETS = dict(front=(torso(), 4), back=(torso(True), 4), arm=(arm(), 5), leg=(leg(), 4), foot=(foot(), 6), hand=(hand(), 12), shoulder=(shoulder(), 8), mask=(mask(), 6), dhoti=(dhoti(), 3), pleats=(pleats(), 3), belt=(belt(), 3), tail=(tail(), 5))
+SHEETS = dict(front=(torso(), 4), back=(torso(True), 4), arm=(arm(), 5), leg=(leg(), 4), foot=(foot(), 6), hand=(hand(), 12), shoulder=(shoulder(), 8), mask=(mask(), 5), dhoti=(dhoti(), 3), pleats=(pleats(), 3), belt=(belt(), 3), tail=(tail(), 5))
 
 if __name__ == '__main__':
     import json, sys

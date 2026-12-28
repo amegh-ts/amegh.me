@@ -6,8 +6,8 @@ import {LENS, lens} from '@/engine/hero/lens';
 import {lampGlsl, lampSlots} from '@/engine/sky/lamps';
 import {U} from '@/engine/sky/uniforms';
 
-/* The hero's body: Quaternius "Superhero Male" (CC0) painted with our own suit and fitted to the skeleton in skeleton.ts.
-   hero.bin holds every part with its bone weights; the scripts that make it are in hero-source/ */
+/* The hero's body: made from the MakeHuman base mesh (CC0), painted with our own suit and fitted to the skeleton in skeleton.ts.
+   hero.bin holds every part with its bone weights; the scripts that make it are in hero-build/ */
 
 type Part = {
   n: number;
@@ -180,7 +180,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
       s.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-      if(vFace.z>.5&&vFace.y>1.64&&vFace.y<1.78){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(${LENS.middle.join()}),a=normalize(vec2(${LENS.slant.join()})),b=vec2(-a.y,a.x),d=q-c;
+      if(vFace.z>.5&&vFace.y>${LENS.low}&&vFace.y<${LENS.high}){vec2 q=vec2(abs(vFace.x),vFace.y),c=vec2(${LENS.middle.join()}),a=normalize(vec2(${LENS.slant.join()})),b=vec2(-a.y,a.x),d=q-c;
         float o=eye(q),k=uMood<0.?1.+uMood*.5:1.+uMood*.2;q=c+a*dot(d,a)+b*dot(d,b)/k;float e=eye(q),w=max(fwidth(o),.0002);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.035,.055),1.-smoothstep(-w,w,o-${LENS.rim}));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),1.-smoothstep(-w,w,e));}`,
       );
