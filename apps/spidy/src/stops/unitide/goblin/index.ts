@@ -24,24 +24,26 @@ const arch = (time: number, q: number) => 0.5 * GRAVITY * time * time * q * (1 -
 /** a still of the scene for visitors who want no motion */
 const STILL = 2.2;
 const SIZE = NARROW ? 0.86 : 1.12,
-  /** where he hovers: in front of the board's top, clear of the hero */
-  HOVER = V(BOARD.x + (NARROW ? 0.35 : 0.1), BOARD.size * 3.15, BOARD.z + 1.25),
+  /** where he hovers: in front of the board's top, clear of the hero and far enough out for his wings */
+  HOVER = V(BOARD.x + (NARROW ? 0.5 : 0.25), BOARD.size * 3.15, BOARD.z + 1.6),
   /** the bomb goes round the hero's left shoulder, on a circle beside him */
   HUB = V(-0.15, 2.45, 0.85),
   ROPE = NARROW ? 1.35 : 1.6;
 
-const comeIn = new THREE.CatmullRomCurve3([
+/* he crosses the board's plane above its header, and the star line behind it from higher still */
+const OVER = BOARD.size * 6.2,
+  comeIn = new THREE.CatmullRomCurve3([
     V(9, 15, -52),
-    V(5.5, 10.5, -30),
-    V(1.6, 7.2, -12),
-    V(HOVER.x + 0.5, HOVER.y + 0.5, HOVER.z - 2.4),
+    V(4, 10, -22),
+    V(HOVER.x + 0.8, 6.8, HOVER.z - 4),
+    V(HOVER.x + 0.3, OVER, HOVER.z - 0.6),
     HOVER,
   ]),
   flyOff = new THREE.CatmullRomCurve3([
     HOVER,
-    V(HOVER.x - 0.5, HOVER.y + 1.1, HOVER.z - 2),
-    V(HOVER.x + 1.2, HOVER.y + 2.4, -11),
-    V(3.5, 10.5, -30),
+    V(HOVER.x - 0.3, OVER, HOVER.z - 1.5),
+    V(HOVER.x + 1.2, 6.8, HOVER.z - 4.5),
+    V(3.5, 11, -30),
     V(6.5, 17, -58),
   ]);
 
@@ -121,7 +123,10 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
     }
     if (s < CUE.hit) return out.copy(HOVER);
     const f = clamp((s - CUE.hit) / (CUE.gone - CUE.hit));
-    return flyOff.getPoint(0.55 * f + 0.45 * f * f, out);
+    flyOff.getPoint(0.55 * f + 0.45 * f * f, out);
+    /* the blast throws him up first, so that his spinning wings miss the board */
+    out.y += 1.3 * ss(0, 0.16, f) * (1 - f);
+    return out;
   };
   /** the bomb on its circle: from the front, down, behind him, and up again over his shoulder */
   const round = (f: number, out: THREE.Vector3) => {
@@ -147,7 +152,9 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
       -0.55 * brake + 0.12 * near * Math.sin(t * 1.9) - 0.16 * recoil + (after ? 0.5 - after * 5.5 : 0),
       s < CUE.hit ? ahead + (home - ahead) * near : home + after * 4.2,
       s < CUE.hit
-        ? 0.75 * Math.sin(Math.PI * clamp(s / CUE.hover)) * (1 - near) + 0.07 * near * Math.sin(t * 1.3)
+        ? /* level again before he is over the board */
+          0.75 * Math.sin(Math.PI * clamp(s / CUE.hover)) * (1 - ss(CUE.hover - 1, CUE.hover - 0.6, s)) +
+            0.07 * near * Math.sin(t * 1.3)
         : after * 7.5,
     );
     const far = s < CUE.hit ? 1 : 1 - ss(CUE.gone - 0.7, CUE.gone, s);
