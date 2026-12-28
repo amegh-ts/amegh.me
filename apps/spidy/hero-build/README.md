@@ -9,21 +9,21 @@ PLAYWRIGHT=<folder of playwright> node draw.mjs art.json art     # draws it as P
 python3 build.py ../src/assets          # hero.bin, the colours and the reliefs, with the phone copies
 ```
 
-| File                           | What it makes                                                                                |
-| ------------------------------ | -------------------------------------------------------------------------------------------- |
-| `art.py`                       | the suit and its colours                                                                     |
-| `paint.py`                     | lays the suit on the body in 3D, so no seam shows                                            |
-| `mh.py`, `fit.py`, `person.py` | `base.bin`: the body, put on his bones, and the masked head                                  |
-| `muscle.py`                    | his muscles at rest, the shading between them, and what tightens when an arm moves           |
-| `arms.py`                      | `arms.npz`: how his skin moves over shoulder, armpit and elbow, on top of his bones          |
-| `body.py`                      | armlets and anklets                                                                          |
-| `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing                          |
-| `head.py`                      | the hair, thin strips in layers with the strands painted on them (`hair.webp`), and the band |
-| `kit.py`                       | reads and writes `hero.bin`                                                                  |
+| File                           | What it makes                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `art.py`                       | the suit and its colours                                                                    |
+| `paint.py`                     | lays the suit on the body in 3D, so no seam shows                                           |
+| `mh.py`, `fit.py`, `person.py` | `base.bin`: the body, put on his bones, and the masked head                                 |
+| `muscle.py`                    | his muscles at rest, the shading between them, and what tightens when an arm moves          |
+| `arms.py`                      | `arms.npz`: how his skin moves over shoulder, armpit and elbow, on top of his bones         |
+| `body.py`                      | armlets and anklets                                                                         |
+| `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing                         |
+| `head.py`                      | the hair, locks made of strips with the strands painted on them (`hair.webp`), and the band |
+| `kit.py`                       | reads and writes `hero.bin`                                                                 |
 
 `python3 build.py ../src/assets midnight shape` makes only `hero.bin`. In a relief picture red is height and green is gold thread.
 
-`python3 build.py ../src/assets hair shape` makes `hero.bin` and `hair.webp`. In `hair.webp` red is how light a strand is, green where there is hair, blue how deep it lies. `grow()` lets each hair leave his scalp, `cut()` says how long and how high it goes, `LAYERS` how many strips there are.
+`python3 build.py ../src/assets hair shape` makes `hero.bin` and `hair.webp`. In `hair.webp` red is how light a strand is, green where there is hair, blue how deep it lies. His hair is drawn lock by lock: `LEFT`, `RIGHT`, `BACK` and `LOOSE` in `head.py` hold the points each lock runs through, and `lock()` lays strips of strands round it that run out in one curled tip. `sit()` in `body.py` sets his head closer to his shoulders than the body he was modelled on; the pictures are still drawn where his face lay before.
 
 Only to change his build or his face (`mixof` and `HEAD` in `person.py`):
 

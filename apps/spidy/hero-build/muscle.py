@@ -18,7 +18,7 @@ def rest(P, front, arm, bones):
     """(how far each point stands out, how deep it lies in a valley between two muscles, 0 to 1). `front`: how much it faces
     forward, -1 to 1; `arm`: how much it belongs to an arm"""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; t, a = along(P, bones); on = ss(.45, .8, arm); out = np.zeros(len(P)); deep = np.zeros(len(P))
-    for at, way, long, wide, h in SWELL: out += h * hill((t - at) / long, turn(a, way) / wide) * on
+    for at, way, long, wide, h in SWELL: out += 1.3 * h * hill((t - at) / long, turn(a, way) / wide) * on
     for at, way, long, wide, h in VALLEY: deep = np.maximum(deep, h * hill((t - at) / long, turn(a, way) / wide) * on)
     f, b, off = ss(.1, .5, front), ss(.1, .5, -front), 1 - on; F, B = np.zeros(len(P)), np.zeros(len(P)); g, k = np.zeros(len(P)), np.zeros(len(P))
     line = lambda d, w: np.exp(-(d / w)**2); band = lambda v, lo, hi, s: ss(lo - s, lo + s, v) * (1 - ss(hi - s, hi + s, v))
@@ -36,7 +36,9 @@ def rest(P, front, arm, bones):
     k += .005 * hill((x - .045) / .026, (y - 1.24) / .14) + .005 * hill((x - .11) / .045, (y - 1.42) / .06); B = np.maximum(B, line(x, .013) * band(y, 1.10, 1.50, .03))
     B = np.maximum(B, .7 * line(x - (.066 + .35 * np.clip(1.46 - y, 0, .2)), .012) * band(y, 1.33, 1.50, .02)); B = np.maximum(B, .7 * line(y - (1.335 + .5 * (x - .09)), .013) * band(x, .07, .165, .02))
     B = np.maximum(B, .6 * line(x - (.050 + .30 * np.clip(y - 1.16, 0, .3)), .012) * band(y, 1.12, 1.30, .03))
-    return out + (g * f + k * b) * off, np.maximum(deep, np.maximum(F * f, B * b) * off)
+    # the slope from his neck to the shoulder
+    top = .011 * hill((x - .085) / .050, (y - 1.545) / .034, (z + .015) / .06) * off
+    return out + top + .002 * on + (g * f + k * b) * off, np.maximum(deep, np.maximum(F * f, B * b) * off)
 
 # what tightens in each pose, told the same way as SWELL
 MUSCLE = {

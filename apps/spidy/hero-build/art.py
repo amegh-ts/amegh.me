@@ -105,18 +105,21 @@ def torso(back=False):
     o += [poly(edge + f(edge)[::-1], 'sky')]
     for g in (lambda p: p, f): o += [line(g(edge), 'line', 4.5), line(g([(x - 7, y) for x, y in edge]), 'pale', 1.6)]
     y0 = -1406 if not back else -1420
-    legs = [([(8, y0 - 22), (26, y0 - 62), (52, y0 - 84), (72, y0 - 122), (74, y0 - 172)], [9, 13, 13, 12, 2]),
-            ([(12, y0 - 10), (56, y0 - 40), (100, y0 - 44), (136, y0 - 82), (150, y0 - 146)], [9, 14, 14, 12, 2]),
-            ([(12, y0 + 6), (54, y0 + 6), (96, y0 + 40), (108, y0 + 110), (92, y0 + 196)], [9, 14, 14, 11, 2]),
-            ([(9, y0 + 20), (36, y0 + 46), (54, y0 + 108), (48, y0 + 190), (30, y0 + 280)], [9, 14, 14, 11, 2])]
+    legs = [([(8, y0 - 22), (26, y0 - 62), (52, y0 - 84), (72, y0 - 122), (74, y0 - 172)], [12, 19, 18, 15, 1.5]),
+            ([(12, y0 - 10), (56, y0 - 40), (100, y0 - 44), (136, y0 - 82), (150, y0 - 146)], [12, 20, 19, 15, 1.5]),
+            ([(12, y0 + 6), (54, y0 + 6), (98, y0 + 40), (112, y0 + 112), (94, y0 + 210)], [12, 20, 19, 14, 1.5]),
+            ([(9, y0 + 20), (36, y0 + 46), (56, y0 + 108), (50, y0 + 196), (28, y0 + 296)], [12, 20, 19, 14, 1.5])]
     if back: legs = [([(x * .92, y0 + (y - y0) * .9) for x, y in p], w) for p, w in legs]
     for p, w in legs:
-        for g in (lambda q: q, f): o += rim(g(p), w)
+        for g in (lambda q: q, f): o += rim(g(p), w) + [poly(taper(g(p[1:]), [1, 5, 4.4, 2, .6]), 'sky')]     # each limb with a blue vein
     # its body: a long drop with a woven heart
     drop = bez([(0, y0 - 6), (26, y0 + 16), (24, y0 + 74), (0, y0 + 124), (-24, y0 + 74), (-26, y0 + 16), (0, y0 - 6)])
     grow = lambda p, k, cy: [(x * k, cy + (y - cy) * k) for x, y in p]
     o += [poly(grow(drop, 1.16, y0 + 50), 'line'), poly(drop, 'white'), poly(grow(drop, .66, y0 + 48), 'sky'), poly(grow(drop, .40, y0 + 46), 'white'), poly(grow(drop, .2, y0 + 44), 'line')]
     o += ['<ellipse class="line" cx="0" cy="%d" rx="20" ry="22"/>' % (y0 - 20), '<ellipse class="white" cx="0" cy="%d" rx="16.5" ry="18.5"/>' % (y0 - 20), petal(0, y0 - 20, -math.pi / 2, -9, 9, 6, 'line')]
+    # scrolls on either side of its body, as on a temple door
+    for m in (-1, 1): o += rim([(m * 20, y0 + 118), (m * 27, y0 + 142), (m * 14, y0 + 158), (m * 5, y0 + 146), (m * 12, y0 + 138)], [2, 7, 7, 5, 1.5], 2.4)
+    o += [petal(0, y0 + 122, math.pi / 2, 0, 66, 9, 'line'), petal(0, y0 + 126, math.pi / 2, 0, 56, 6.4, 'white')]
     for m in (-1, 1): o += [petal(m * 7, y0 - 34, -math.pi / 2 + m * .35, 0, 24, 3.4, 'white')]
     return svg(o, -300, -1650, 600, 650)
 
@@ -235,7 +238,7 @@ def tail():
     return svg(o, 0, 0, 70, 340)
 
 # the lens on his left, seen from the front, in millimetres: the same outline as src/engine/hero/lens.ts
-LENS = [(20.5, 1777), (33.5, 1831), (87, 1841), (68, 1788)]
+LENS = [(19.5, 1774), (33, 1834), (88, 1845), (69, 1786)]
 
 def mask():
     """the front of the head, in millimetres from the middle of the face: x is measured round the head. paint.py adds
@@ -247,7 +250,7 @@ def mask():
     o += [f'<clipPath id="low"><path d="M{" L".join(f"{x:.1f},{y:.1f}" for x, y in flip(c)[::-1] + c + [(330, -1600), (-330, -1600)])}Z"/></clipPath><g clip-path="url(#low)">']
     o += web(0, -1786, 22, [16, 32, 50, 70, 92, 118, 148, 182, 222, 268, 320], sag=.15, w=1.9, turn=math.pi / 2, cls='rose') + ['</g>']
     # a hook of white on each cheek
-    for f in (lambda p: p, flip): o += [poly(taper(f([(66, -1708), (92, -1716), (112, -1738), (118, -1766)]), [1, 6, 7, 1.5]), 'white')]
+    for f in (lambda p: p, flip): o += [poly(taper(f([(56, -1700), (84, -1707), (106, -1729), (113, -1762)]), [1, 9, 10, 1.5]), 'white')]
     d = lambda a, b: poly([(0, -1857 - b), (a, -1857), (0, -1857 + b), (-a, -1857)], 'white')
     o += [d(6.4, 9.6), poly([(0, -1861.5), (2.6, -1857), (0, -1852.5), (-2.6, -1857)], 'red')]
     return svg(o, -320, -1950, 640, 320)
@@ -255,11 +258,11 @@ def mask():
 def svg(o, x, y, w, h): return dict(body='\n'.join(o), box=(x, y, w, h))
 
 PALETTES = dict(
-    midnight=dict(red='#c20f22', tone='#b30e21', web='#8a0c1c', wine='#5e0d2c', rose='#c2203a', sky='#2f7fb4', pale='#a9d3e6', white='#f3f0ea', line='#14102a', royal='#1c4a94',
+    midnight=dict(red='#c20f22', tone='#b30e21', web='#8a0c1c', wine='#4f0f3c', plum='#7d2386', rose='#c4264a', sky='#2873b4', pale='#a9d3e6', white='#f3f0ea', line='#14102a', royal='#1c4a94',
                   sash='#3a7fa8', cloth='#111c4a', under='#0d163b', fleck='#3b4f94', gold='#e8a628'),
 )
 #            raised  gold  nothing
-DATA = dict(red=(110, 0, 0), tone=(136, 0, 0), web=(80, 0, 0), wine=(108, 0, 0), rose=(158, 0, 0), sky=(118, 0, 0), pale=(140, 0, 0), white=(190, 0, 0), line=(84, 0, 0), royal=(112, 0, 0),
+DATA = dict(red=(110, 0, 0), tone=(136, 0, 0), web=(80, 0, 0), wine=(108, 0, 0), plum=(128, 0, 0), rose=(158, 0, 0), sky=(118, 0, 0), pale=(140, 0, 0), white=(190, 0, 0), line=(84, 0, 0), royal=(112, 0, 0),
             sash=(120, 0, 0), cloth=(128, 0, 0), under=(118, 0, 0), fleck=(140, 0, 0), gold=(200, 255, 0))
 
 def css(p):

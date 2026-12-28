@@ -6,10 +6,10 @@ export const LENS = {middle: [0.053, 1.809], slant: [0.97, 0.22], rim: 0.003, lo
 
 /** four corners: low by the nose, up to the brow, out to the temple, and back below */
 const CORNERS = [
-  [0.0205, 1.777],
-  [0.0335, 1.831],
-  [0.087, 1.841],
-  [0.068, 1.788],
+  [0.0195, 1.774],
+  [0.033, 1.834],
+  [0.088, 1.845],
+  [0.069, 1.786],
 ] as const;
 
 /** the outline of the one on his left, as points, its corners a little rounded; the other is its mirror image */

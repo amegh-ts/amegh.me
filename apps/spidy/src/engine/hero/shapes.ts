@@ -29,17 +29,17 @@ export const TRUNK = {
     [0, 0.042, 0.023, 0, 0.152, 0.104, 0.058],
   ],
   head: [
-    [0, 0.156, 0.043, 0, 0.2, 0.037, 0.095],
-    [0, 0.087, 0.085, 0, 0.196, 0.1, 0.094],
+    [0, 0.111, 0.043, 0, 0.155, 0.037, 0.095],
+    [0, 0.068, 0.085, 0, 0.151, 0.1, 0.092],
   ],
 } satisfies Record<string, Capsule[]>;
 
 export const ARM = {
   /* shoulder to elbow, elbow to wrist. The shoulder end is part of the trunk and takes no part */
   along: [
-    [0, 0.45, 1, 0.062],
-    [1, 0, 0.5, 0.046],
-    [1, 0.5, 1, 0.034],
+    [0, 0.45, 1, 0.066],
+    [1, 0, 0.5, 0.049],
+    [1, 0.5, 1, 0.036],
   ],
   /* the hand with its fingers loosely curled, in the left hand's space; the right one is its mirror image */
   end: [

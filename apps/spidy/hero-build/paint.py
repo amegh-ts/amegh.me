@@ -50,7 +50,7 @@ rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 def suit(head, body, size, variant):
     import art
     data = variant == 'data'
-    P, N, idx, names = body['pos'], body['nor'], body['idx'], np.array(head['names'])
+    P, N, idx, names = body['lay'], body['nor'], body['idx'], np.array(head['names'])
     R = head['rest']
     dom = names[body['si'][np.arange(len(P)), body['sw'].argmax(1)]]
     grp = lambda *k: sum((body['sw'] / 255. * np.isin(names[body['si']], [x + e for x in k for e in ('', 'L', 'R')])).sum(1) for _ in [0])
@@ -158,10 +158,10 @@ def mask(part, W, H, variant):
     (pos,), hit = raster2(part, W, H)
     p = pos[hit] * 1000; a = Art('mask', variant); data = variant == 'data'
     out = a(np.arctan2(p[:, 0], p[:, 2] - 40) * 110, -p[:, 1], a.k * .25)[:, :3]
-    # round each eye: a dark line, blue, and white over the brow and down the nose, drawn out at the outer end
+    # round each eye: a dark line, broad blue, a thread of purple, and white over the brow and down the nose
     x, y = p[:, 0], p[:, 1]; front = p[:, 2] > 60
     col = lambda k: np.array(art.DATA[k] if data else rgb(art.PALETTES[variant][k]), 'f4')
-    for k, wide in (('line', (12.2, 15.4, 11.6, 9.4)), ('white', (11.3, 14.5, 10.6, 8.6)), ('line', (7.6, 9.6, 8.6, 8.6)), ('sky', (6.9, 8.9, 7.9, 7.8)), ('line', (2.4, 2.8, 2.2, 2.2))):
+    for k, wide in (('line', (13.6, 20.2, 10.2, 10.2)), ('white', (12.7, 19.3, 9.3, 5)), ('plum', (9.6, 13.4, 9.3, 5)), ('sky', (8.0, 10.6, 9.3, 9.3)), ('line', (3.4, 3.8, 3, 3.2))):
         t = (1 - smoothstep(-.35, .35, lens(x, y, *wide))) * front; out = out * (1 - t[:, None]) + col(k) * t[:, None]
     if data: out[:, 2] = 0
     img = np.zeros((H, W, 3), 'f4'); img[hit] = out
@@ -169,5 +169,5 @@ def mask(part, W, H, variant):
 
 def raster2(part, W, H):
     # a picture twice as wide as it is high: laid out square, then every second row is kept
-    (pos,), hit = raster(part['uv'], part['idx'], W, part['pos'])
+    (pos,), hit = raster(part['uv'], part['idx'], W, part['lay'])
     k = W // H; return (pos[k // 2::k],), hit[k // 2::k]

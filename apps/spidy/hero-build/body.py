@@ -3,6 +3,10 @@ import numpy as np, kit
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 g = lambda d2, s: np.exp(-d2 / (2 * s * s))
 
+def sit(p):
+    """his head, closer to his shoulders and with a shorter jaw than the body he was modelled on"""
+    q = p.copy(); k = np.clip((p[:, 1] - 1.575) / .185, 0, 1); q[:, 1] -= .045 * (k * .5 + ss(0, 1, k) * .5); q[:, 0] *= 1 + .05 * ss(1.62, 1.76, p[:, 1]); return q
+
 def ring(V, N, I, UV, c, ax, bz, prof, seg, tilt=0.):
     """a turned band round something oval"""
     b = len(V); k = len(prof)

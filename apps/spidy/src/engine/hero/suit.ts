@@ -139,8 +139,8 @@ function locks(map?: THREE.Texture) {
     strip = at.y.lessThan(STRIPS).select(float(1), float(0)),
     strand = map ? texture(map) : vec4(0.4, 1, 0.5, 1),
     root = at.y.smoothstep(0, 0.3).mul(0.55).add(0.45).mul(attribute('normal', 'vec3').length().min(1)),
-    hair = mix(color(0x040305), color(0x4f3b4e), strand.r.pow(1.35)).mul(root),
-    cloth = mix(color(0x1d5f8f), color(0x3f96c4), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8));
+    hair = mix(color(0x040306), color(0x5d4262), strand.r.pow(1.35)).mul(root),
+    cloth = mix(color(0x174f86), color(0x2f7fba), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8));
   m.colorNode = vec4(mix(hair, cloth, band), mix(float(1), strand.g, strip));
   m.alphaTest = 0.42;
   m.roughnessNode = mix(mix(float(0.58), float(0.34), strand.r), float(0.8), band);

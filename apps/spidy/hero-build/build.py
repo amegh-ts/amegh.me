@@ -9,7 +9,9 @@ flat = parts['mask']
 skin = parts['body']; P = skin['pos']; on = (skin['sw'] / 255. * np.array([n[:-1] in ('delt', 'upS', 'up', 'fore', 'tw') for n in info['names']])[skin['si']]).sum(1)
 out, deep = muscle.rest(P, skin['nor'][:, 2], on, info['rest'])
 under = (1 - muscle.ss(1.135, 1.165, P[:, 1])) * (np.abs(P[:, 0]) < .172) * (P[:, 1] > .7)      # the sash lies over this
-skin['pos'] = P + skin['nor'] * (out - .0025 * deep - .011 * under)[:, None]; skin['nor'] = kit.normals(skin['pos'], skin['idx'])
+skin['pos'] = P + skin['nor'] * (out - .0025 * deep - .011 * under)[:, None]
+skin['lay'], flat['lay'] = skin['pos'], flat['pos']                                        # paint.py draws where they lay before
+for p in (skin, flat): p['pos'] = body.sit(p['pos']); p['nor'] = kit.normals(p['pos'], p['idx'])
 parts['cloth'] = dhoti.part(info['names'])
 parts['gold'] = body.gold(info, parts['body'])
 arms = np.load('arms.npz'); moves = [arms[k] for k in body.POSES]; body.flesh(parts['body'], moves, [arms[k + '_n'] for k in body.POSES]); body.follow(parts['gold'], parts['body'], moves)
