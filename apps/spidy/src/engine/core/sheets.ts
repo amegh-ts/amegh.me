@@ -11,6 +11,9 @@ const WHITE = 8;
 export function makeSheets(side: number, most: number) {
   const sheets: {canvas: HTMLCanvasElement; texture: THREE.CanvasTexture}[] = [],
     placed = new Map<string, {sheet: THREE.Texture; u: number; v: number; w: number; h: number}>();
+  /** drawn on since they were last sent to the card. A sheet is always sent whole, so it goes once for a whole copy and
+      not after each picture: nothing looks at the new ones before the copy is finished */
+  const dirty = new Set<THREE.CanvasTexture>();
   let x = 0,
     y = 0,
     row = 0;
@@ -77,7 +80,7 @@ export function makeSheets(side: number, most: number) {
     if (!up && v0 < 0) tile(0, v0, 1, -v0, [0, image.height - 1, image.width, 1]);
     if (!up && v1 > 1) tile(0, 1, 1, v1 - 1, [0, 0, image.width, 1]);
     g.restore();
-    texture.needsUpdate = true;
+    dirty.add(texture);
     x += w + GAP;
     row = Math.max(row, h + GAP);
     return {sheet: texture as THREE.Texture, u: left / side, v: 1 - (top + h) / side, w: w / side, h: h / side};
@@ -120,6 +123,15 @@ export function makeSheets(side: number, most: number) {
           }
         },
       };
+    },
+    /** sends what has changed, a sheet at a time. `send` puts it on the card at once */
+    *send(send: (texture: THREE.Texture) => void) {
+      for (const texture of dirty) {
+        dirty.delete(texture);
+        texture.needsUpdate = true;
+        send(texture);
+        yield;
+      }
     },
     dispose: () => sheets.forEach(s => s.texture.dispose()),
   };

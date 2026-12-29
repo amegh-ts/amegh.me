@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {clearOfPicture, HAZED, seen} from '@/engine/core/unseen';
 import {makeSheets} from '@/engine/core/sheets';
+import {live} from '@/engine/core/shared';
 import {pixelAt, seenFrom, type Eyes} from './farSeen';
 import {farPaint} from '@/engine/core/farPaint';
 import {cut, facing, fill, lean, set, thin} from './farShape';
@@ -117,6 +118,12 @@ const size = (root: THREE.Object3D) => {
   /* what still waits to be let in is not in a copy yet, so it is not counted as copied */
   root.traverse(o => void ('material' in o && !o.userData.waiting && n++));
   return n;
+};
+
+/** on the card now, rather than in the middle of the next frame. Before the engine has started, the first frame does it */
+const upload = (texture: THREE.Texture) => {
+  const renderer = live.renderer;
+  if (renderer?.hasInitialized()) renderer.initTexture(texture);
 };
 
 /** `pose` puts a thing as it rests, before a copy is taken of it */
@@ -258,6 +265,7 @@ export function makeFar(
       yield* mesh(o, material);
       yield;
     }
+    yield* sheets.send(upload);
     for (const {key, material, layers, order, geos, from, mask} of shares.values()) {
       const geo = mergeGeometries(geos);
       geos.forEach(g => g.dispose());
