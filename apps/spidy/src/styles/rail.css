@@ -59,13 +59,19 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  will-change: transform;
+  will-change: translate, rotate;
 }
 #rail svg {
+  grid-area: 1 / 1;
   width: 42px;
   height: 42px;
   flex: none;
   overflow: visible;
+}
+/* the body lies over the roots of the legs, which move in layers of their own */
+#rail .crawler svg:last-child {
+  position: relative;
+  z-index: 1;
 }
 #rail path {
   fill: none;
@@ -93,12 +99,24 @@
 .crawler .b {
   animation: step 1.9s ease-in-out -0.95s infinite;
 }
-.crawler.walk .a,
-.crawler.walk .b {
-  animation-duration: 0.2s;
+/* his two sets of legs are pictures of their own here, turning about the same point */
+#rail .crawler :is(.a, .b) {
+  transform-origin: 50% 56.25%;
+}
+.crawler.walk .a {
+  animation: stride 0.36s ease-in-out infinite;
 }
 .crawler.walk .b {
-  animation-delay: -0.1s;
+  animation: stride 0.36s ease-in-out -0.18s infinite;
+}
+@keyframes stride {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
 }
 @keyframes step {
   0%,
