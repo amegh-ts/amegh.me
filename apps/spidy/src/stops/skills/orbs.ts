@@ -58,16 +58,17 @@ function sign(name: string, colour: string) {
   );
 }
 
+/* one for all of them, or each would be a program built anew */
+const edge = abs(normalView.dot(positionViewDirection)).oneMinus().pow(3),
+  shining = attribute<'vec3'>('color', 'vec3')
+    .add(edge.mul(0.9))
+    .mul(materialEmissive as unknown as THREE.Node<'vec3'>)
+    .add(vec3(0.1, 0.1, 0.14).mul(edge));
 /** painted metal, enamel and glass: its own colour comes back out of it so it reads at night, and its turning edges
     catch a pale light */
 function paint() {
   const m = toon(0xffffff, {vertexColors: true, surface: 'paint', roughness: 0.34, metalness: 0.15});
-  const node = m as unknown as THREE.MeshStandardNodeMaterial,
-    edge = abs(normalView.dot(positionViewDirection)).oneMinus().pow(3);
-  node.emissiveNode = attribute<'vec3'>('color', 'vec3')
-    .add(edge.mul(0.9))
-    .mul(materialEmissive as unknown as THREE.Node<'vec3'>)
-    .add(vec3(0.1, 0.1, 0.14).mul(edge));
+  (m as unknown as THREE.MeshStandardNodeMaterial).emissiveNode = shining;
   return m;
 }
 

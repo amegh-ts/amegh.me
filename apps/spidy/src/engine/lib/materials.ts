@@ -108,6 +108,8 @@ export function toon(color: THREE.ColorRepresentation, o: ToonLook = {}) {
   const [roughness, metalness] = SURFACES[made];
   if (o.roughness === undefined) m.roughness = roughness;
   if (o.metalness === undefined) m.metalness = metalness;
+  /* none at all would count as another kind of material, with a program of its own */
+  m.metalness ||= 1e-4;
   m.envMapIntensity = surface === 'glass' ? 1.4 : 1;
   m.colorNode =
     made === 'stone'

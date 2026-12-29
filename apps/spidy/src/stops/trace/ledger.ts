@@ -48,19 +48,22 @@ export function ledger(g: THREE.Group) {
       wall.position.y += drop;
     };
   const inks = new Map<number, THREE.MeshStandardNodeMaterial>();
+  /* ink on cloth is never even: it takes better on the high threads, and gathers at its rim. The same nodes for every
+     colour, so that it is one program */
+  const spot = positionLocal.xy,
+    grain = texture(NOISE, spot.mul(2.3)).g.sub(0.5),
+    patch = texture(NOISE, spot.mul(0.55).add(0.37)).a.sub(0.5),
+    tone = vec3(materialColor as unknown as THREE.Node<'vec3'>).mul(grain.mul(0.9).add(patch.mul(0.5)).add(1)),
+    dull = grain.add(0.55),
+    glow = tone.mul(sparkLight().add(0.12));
   /* printing ink: lit as the cloth is, with enough of itself to be read after dark */
   function ink(c: number) {
     let m = inks.get(c);
     if (!m) {
       m = new THREE.MeshStandardNodeMaterial({color: c, roughness: 0.55});
-      /* ink on cloth is never even: it takes better on the high threads, and gathers at its rim */
-      const at = positionLocal.xy,
-        grain = texture(NOISE, at.mul(2.3)).g.sub(0.5),
-        patch = texture(NOISE, at.mul(0.55).add(0.37)).a.sub(0.5),
-        tone = vec3(materialColor as unknown as THREE.Node<'vec3'>).mul(grain.mul(0.9).add(patch.mul(0.5)).add(1));
       m.colorNode = tone;
-      m.roughnessNode = grain.add(0.55);
-      m.emissiveNode = tone.mul(sparkLight().add(0.12));
+      m.roughnessNode = dull;
+      m.emissiveNode = glow;
       inks.set(c, m);
     }
     return m;

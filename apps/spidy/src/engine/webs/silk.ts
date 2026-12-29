@@ -42,8 +42,13 @@ const sunDir = uniform(new THREE.Vector3(0, 1, 0)),
   clock = uniform(0),
   /* the window's height in CSS pixels, not the drawing buffer's, which changes with the pixel ratio */
   high = uniform(800);
+/* asked for only when it changes: asked for in every frame, it had the browser lay the page out anew each time */
+if (typeof window !== 'undefined') {
+  const measure = () => void (high.value = window.innerHeight || 800);
+  measure();
+  window.addEventListener('resize', measure);
+}
 live.before.add(() => {
-  high.value = (typeof window !== 'undefined' && window.innerHeight) || 800;
   sunDir.value.copy(look.sunDir);
   sunLight.value.copy(look.sun).multiplyScalar(look.sunPower);
   skyLight.value.copy(look.fillUp);

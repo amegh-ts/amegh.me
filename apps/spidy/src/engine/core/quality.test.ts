@@ -151,20 +151,46 @@ describe('quality', () => {
     run(q, 16.7, 60);
     expect([q.level, tierOf(q)]).toEqual([0, 'full']);
   });
-  it('starts where it came to rest on an earlier visit, never at the last level, and climbs from there', () => {
+  it('starts where it came to rest on an earlier visit, never below low, and climbs from there', () => {
     const {q} = make({known: 2});
     expect(q.level).toBe(2);
     run(q, 16.7, 13);
     expect(q.level).toBe(1);
-    expect(make({known: 4}).q.level).toBe(LEVEL.sparse);
+    expect(make({known: LEVEL.lazy}).q.level).toBe(LEVEL.lazy);
+    expect(make({known: LEVEL.bare}).q.level).toBe(LEVEL.lazy);
   });
-  it('goes down two levels at a time where it is far too slow, but not past the third', () => {
-    const {q} = make();
+  it('goes down two levels at a time on a computer that is far too slow, but not past the third', () => {
+    const {q} = make({patient: true});
     run(q, 16.7, 3);
-    run(q, 70, 2.3);
+    run(q, 70, 3.3);
     expect(q.level).toBe(LEVEL.flat);
-    run(q, 70, 2.3);
+    run(q, 70, 3.3);
     expect(q.level).toBe(LEVEL.sparse);
+  });
+  it('goes straight to low on a phone that is far too slow', () => {
+    const {q, changed} = make();
+    run(q, 16.7, 3);
+    run(q, 60, 2.3);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.lazy, 'low']);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it('says when it climbed and could not stay, and tries only once more on the next visit', () => {
+    const fell = vi.fn(),
+      first = make({start: LEVEL.lazy, fell}).q;
+    run(first, 16.7, 13);
+    expect(first.level).toBe(LEVEL.sparse);
+    expect(fell).not.toHaveBeenCalled();
+    run(first, 40, 3);
+    expect(first.level).toBe(LEVEL.lazy);
+    expect(fell).toHaveBeenCalledTimes(1);
+    const next = make({known: LEVEL.lazy, wary: true}).q;
+    run(next, 16.7, 25);
+    expect(next.level).toBe(LEVEL.lazy);
+    run(next, 16.7, 15);
+    expect(next.level).toBe(LEVEL.sparse);
+    run(next, 40, 3);
+    run(next, 16.7, 300);
+    expect(next.level).toBe(LEVEL.lazy);
   });
   it('keeps a manual choice whatever the frames do', () => {
     const low = make({mode: 'low'}).q,
@@ -303,19 +329,19 @@ describe('quality', () => {
   const atLast = () => {
     const made = make();
     run(made.q, 16.7, 4);
-    run(made.q, 40, 30);
-    expect([made.q.level, tierOf(made.q)]).toEqual([LEVEL.lazy, 'low']);
+    run(made.q, 44, 30);
+    expect([made.q.level, tierOf(made.q)]).toEqual([LEVEL.bare, 'low']);
     return made;
   };
   it('judges the low level by the time between pictures, two frames to each', () => {
     const {q} = atLast();
     /* 30 pictures a second on a 60 Hz screen is keeping up, and it climbs */
     run(q, 33.3, 60);
-    expect(q.level).toBeLessThan(LEVEL.lazy);
+    expect(q.level).toBeLessThan(LEVEL.bare);
     /* 20 a second is neither too slow to draw nor fast enough to climb */
     const other = atLast().q;
     run(other, 50, 90);
-    expect([other.level, tierOf(other)]).toEqual([LEVEL.lazy, 'low']);
+    expect([other.level, tierOf(other)]).toEqual([LEVEL.bare, 'low']);
   });
   it('goes still after five seconds too slow even for the last level', () => {
     const {q} = atLast();
@@ -329,7 +355,7 @@ describe('quality', () => {
     run(q, 100, 6);
     changed.mockClear();
     run(q, 16.7, 55);
-    expect([q.level, tierOf(q)]).toEqual([LEVEL.lazy, 'still']);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.bare, 'still']);
     expect(changed).not.toHaveBeenCalled();
     run(q, 16.7, 6);
     expect(tierOf(q)).toBe('low');

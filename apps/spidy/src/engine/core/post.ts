@@ -448,7 +448,6 @@ export function makePost(renderer_: unknown, mobile: boolean) {
   };
 
   let fresh = true,
-    odd = false,
     /** something of this drawing was left out: its program is still being made */
     skipped = false,
     /** the finishing pass that last drew a whole picture: it stands in while another is made */
@@ -584,10 +583,8 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     kind: Finish = 'full',
   ) => {
     if (!renderer.hasInitialized()) return false;
-    /* the still level keeps the last picture on the canvas: one is drawn after each change of size, and no more.
-       The low level draws every other frame */
+    /* the still level keeps the last picture on the canvas: one is drawn after each change of size, and no more */
     if (into === null && live.tier === 'still' && !fresh) return false;
-    if (into === null && live.tier === 'low' && (odd = !odd) && !fresh) return false;
     fresh = false;
     mend();
     if (into === null) drawn++;

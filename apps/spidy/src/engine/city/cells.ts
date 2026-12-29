@@ -65,6 +65,11 @@ export function cellCull(
     const level = live.tier === 'full' ? 'full' : live.tier === 'medium' ? 'medium' : null,
       [reach, whole] = level ? (phone ? PHONE : REACH)[level] : [0, 0],
       eye = camera.position;
+    /* a level that has none need not look through them all */
+    if (!reach) {
+      for (const d of drawn) d.mesh.visible = false;
+      return;
+    }
     near.clear();
     const inView: number[] = [];
     for (let i = 0; i < count; i++) {

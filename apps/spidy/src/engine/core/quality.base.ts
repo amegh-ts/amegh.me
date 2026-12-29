@@ -11,19 +11,22 @@ export const LEVEL = {
   /** no print pass, and only he throws a shadow */ flat: 2,
   /** half the rain, and no outlines on cranes, the bridge, signs and small props */ sparse: 3,
   /** far and unseen things move less often, and far cranes are left out */ lazy: 4,
+  /** the least that still moves: fewer pixels yet, and his cloth in single steps */ bare: 5,
 } as const;
-const MAX = LEVEL.lazy;
+const MAX = LEVEL.bare;
 /** one above the full level, for a machine with speed to spare: the extras on a computer, High on a phone */
 export const ABOVE = -1;
 
 /** share of the sharpest pixel ratio at each level */
-const SHARE = [1, 0.75, 0.75, 0.75, 0.64];
+const SHARE = [1, 0.75, 0.75, 0.75, 0.64, 0.52];
 
 /** milliseconds: frames are judged a stretch at a time */
 const STRETCH = 1000,
   /** the page just opened: shaders compile and scenes load, which says nothing about the machine */ FIRST = 3000,
   /** the same for a moment after any other interruption: see `pause` */ SETTLE = 1000,
   SLOW = 27,
+  /** from `lazy` on, where a picture is drawn every other frame and nothing more is asked: under 24 a second */ LATE = 21,
+  /** under 25 a second: such a phone goes straight to `lazy`, not through everything between */ FAR = 40,
   FAST = 18.5,
   /** a longer frame on its own is another program's hiccup and is left out; the next one in a row counts */ SPIKE = 90;
 
@@ -59,9 +62,13 @@ export function makeQuality(
     free = (): boolean => true,
     /** `ABOVE` was tried and was too much */
     refused = () => {},
+    /** it climbed on an earlier visit and could not stay: it is slower to try again */
+    wary = false,
+    /** it climbed and could not stay */
+    fell = () => {},
   } = {},
 ) {
-  const from = known === null ? start : Math.max(best, Math.min(known, Math.max(start, LEVEL.sparse))),
+  const from = known === null ? start : Math.max(best, Math.min(known, LEVEL.lazy)),
     rule = patient ? PATIENT : QUICK;
   let sum = 0,
     squares = 0,
@@ -73,7 +80,7 @@ export function makeQuality(
     wait = FIRST,
     long = false,
     /* the last change was a step up */ climbed = false,
-    falls = 0,
+    falls = wary ? RETRIES - 1 : 0,
     own = from,
     /* milliseconds a frame took before the step above */ before = USUAL,
     held: Held = null;
@@ -146,11 +153,20 @@ export function makeQuality(
         capped = mean > 31 && mean < 35.5 && spread < 2.5 && work_ < 16;
       clear();
       /* above the full level a cap is no excuse: a graphics chip that cannot follow looks just like one */
-      const slow = own < 0 ? mean > before * WORSE : !capped && mean > SLOW;
+      const slow = own < 0 ? mean > before * WORSE : !capped && mean > (own >= LEVEL.lazy ? LATE : SLOW);
       recent = [...recent, slow].slice(-rule.LOOKED);
       calm = !capped && mean < FAST && work_ < BUSY ? calm + 1 : 0;
-      /* one that is far too slow goes down two at a time */
-      if (slow && recent.filter(Boolean).length >= rule.SEEN) step(mean > 2 * SLOW && own + 2 <= LEVEL.sparse ? 2 : 1);
+      /* one that is far too slow goes down at once */
+      if (slow && recent.filter(Boolean).length >= rule.SEEN)
+        step(
+          own < 0 || own >= LEVEL.sparse
+            ? 1
+            : !patient && mean > FAR
+              ? LEVEL.lazy - own
+              : mean > 2 * SLOW && own + 2 <= LEVEL.sparse
+                ? 2
+                : 1,
+        );
       else if (own > 0) {
         if (calm >= UP * 2 ** falls && falls < RETRIES && free()) step(-1);
       } else if (own > best) {
@@ -162,7 +178,7 @@ export function makeQuality(
       }
     },
   };
-  function step(by: 1 | 2 | -1) {
+  function step(by: number) {
     calm = spare = 0;
     recent = [];
     /* from above to the full level, never past it: that was not found too slow */
@@ -171,7 +187,11 @@ export function makeQuality(
     if (own < 0) {
       best = 0;
       refused();
-    } else if (by > 0 && climbed) falls++; /* it climbed here and could not stay */
+    } else if (by > 0 && climbed) {
+      /* it climbed here and could not stay */
+      falls++;
+      fell();
+    }
     climbed = by < 0;
     own = next;
     apply();
@@ -188,7 +208,7 @@ export function makeQuality(
   }
   function levelNow() {
     if (held !== null) return held === 'cine' ? 0 : held;
-    return quality.mode === 'low' ? MAX : quality.mode === 'auto' ? Math.max(0, own) : 0;
+    return quality.mode === 'low' ? LEVEL.lazy : quality.mode === 'auto' ? Math.max(0, own) : 0;
   }
   function ratioAt(level: number) {
     return Math.max(Math.min(sharp, 0.7), sharp * SHARE[level]);

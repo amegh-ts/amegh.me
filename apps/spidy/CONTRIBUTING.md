@@ -56,7 +56,17 @@ The city is drawn by three's `WebGPURenderer`, which falls back to WebGL 2 by it
 
 ### Levels
 
-`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. `firstLevel` in `app/begin.ts` says where Auto begins on a device it does not know: low on a weak phone (4 GB or less, or four cores) and after a visit that failed, medium on other phones and modest computers, full on computers. From there it goes by the frames, down when they are slow and up, only while he rests, when there is time to spare. After 20 such seconds at the top it tries one step more: High on a phone, Cine on a computer. If frames then come slower, it goes back and does not try again for a week (`spidy-above` in local storage). A choice by hand is never changed. Cine is High drawn sharper (`finerRatio`). A visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only.
+`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. `firstLevel` in `app/begin.ts` says where Auto begins on a device it does not know: low on a weak phone (4 GB or less, or four cores) and after a visit that failed, medium on other phones and modest computers, full on computers. What a phone says of itself is not to be trusted, so `createCity` also times its own building (`TOIL` in `city.ts`): a phone that needed too long begins at low too. One found far too slow later goes straight to low, not through every level. From there it goes by the frames, down when they are slow and up, only while he rests, when there is time to spare. After 20 such seconds at the top it tries one step more: High on a phone, Cine on a computer. If frames then come slower, it goes back and does not try again for a week (`spidy-above` in local storage). A choice by hand is never changed. Cine is High drawn sharper (`finerRatio`). A visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only.
+
+On a weak device the processor is what runs out, not the graphics chip, and each thing drawn costs it about the same however small it is. So the low level (`weak()` in `city.ts`):
+
+- draws at most 30 pictures a second, evenly, and works nothing out in between, also on a 120 Hz screen (`EVEN`);
+- leaves out what is smaller than one hundredth of the picture's height (`speck` in `ahead.ts`);
+- moves his cloth once for each picture (`thrift` in `drape.ts`).
+
+`bare` below it draws fewer pixels and is only for Auto. A device that climbed and had to come back is slower to try again for a week (`spidy-fell` in local storage).
+
+Paint made for the villains and stops (`villains/kit.ts`, `villains/stuff.ts`) shares one node graph for each kind, and what differs is read off the material with `materialReference`. A new graph for each material means a new program for each, built while he flies: put a new number or colour in `userData.look`.
 
 In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` holds a level, and `window.__renderer` and `window.__GPUTimer` are there for measuring.
 

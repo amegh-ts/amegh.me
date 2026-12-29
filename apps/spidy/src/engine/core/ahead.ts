@@ -73,6 +73,27 @@ interface Inner {
   renderObject(...args: unknown[]): void;
 }
 
+/** share of the picture's height: on a weak device what is smaller is left out. That is under six points of the picture
+    it draws, and a third of all it was asked to draw while he swings. Each thing costs the processor the same, however
+    small it is, and that is what such a device has least of */
+const SPECK = 0.01;
+const middle = new THREE.Vector3();
+function speck(object: THREE.Object3D, material: THREE.Material, camera: THREE.PerspectiveCamera) {
+  const {geometry} = object as THREE.Mesh,
+    placed = material as {positionNode?: unknown; vertexNode?: unknown},
+    many = object as {isInstancedMesh?: boolean; count?: number; isBatchedMesh?: boolean};
+  /* where these are is not known here, or they are many in one */
+  if (!geometry || !object.frustumCulled || placed.positionNode || placed.vertexNode) return false;
+  /* a street with no car in it, a web not yet shot */
+  if (geometry.drawRange.count === 0 || (many.isInstancedMesh && many.count === 0)) return true;
+  if (many.isInstancedMesh || many.isBatchedMesh) return false;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const {center, radius} = geometry.boundingSphere!,
+    away = middle.copy(center).applyMatrix4(object.matrixWorld).distanceToSquared(camera.position),
+    least = (SPECK * Math.tan((camera.fov * Math.PI) / 360) * object.matrixWorld.getMaxScaleOnAxis() ** -1) ** 2;
+  return radius * radius < least * away;
+}
+
 const passes = {main: null as Pass | null, shadow: null as Pass | null, mirror: null as Pass | null};
 let mirrorCamera: THREE.Camera | null = null;
 
@@ -99,6 +120,7 @@ export function watchPasses(renderer: WebGPURenderer) {
       if (!had || had.context !== context || had.lights.length !== node.getLights().length)
         passes[kind] = {context, scene, camera, node, clipping, override, lights: node.getLights().slice()};
     }
+    if (kind === 'main' && live.tier === 'low' && speck(object, material, live.camera!)) return;
     draw.call(this, object, material, scene, camera, node, group, clipping, passId);
   };
 }

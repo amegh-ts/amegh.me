@@ -10,6 +10,7 @@ import {
   float,
   materialColor,
   materialMetalness,
+  materialReference,
   materialRoughness,
   mix,
   normalGeometry,
@@ -116,6 +117,76 @@ class Surface extends THREE.MeshStandardNodeMaterial {
   }
 }
 
+/* what a surface says of itself is read off the material (`userData.look`), not written into its nodes: every material
+   then has the same nodes, and the engine builds the program once. With uniforms of its own each material was built
+   anew, 5 to 10 ms of a computer's time and many times that of a weak phone's, mostly while he was swinging */
+const looks = <T extends 'float' | 'vec3'>(name: string, type: T) =>
+  materialReference(`userData.look.${name}`, type) as unknown as Node<T>;
+export const asked = {
+  number: (name: string) => looks(name, 'float'),
+  three: (name: string) => looks(name, 'vec3'),
+};
+export const three = (x: number, y: number, z: number) => ({x, y, z});
+
+function graph() {
+  const scale = asked.three('grain'),
+    p = positionGeometry.mul(scale),
+    n0 = abs(normalGeometry),
+    n4 = n0.mul(n0).mul(n0.mul(n0)),
+    w = n4.div(n4.x.add(n4.y).add(n4.z).add(1e-4)),
+    tx = texture(DETAIL, p.zy),
+    ty = texture(DETAIL, p.xz),
+    tz = texture(DETAIL, p.xy),
+    val = tx.mul(w.x).add(ty.mul(w.y)).add(tz.mul(w.z));
+  const slope = (t: typeof tx) => t.rg.sub(0.5);
+  const grad = vec3(0, slope(tx).y, slope(tx).x)
+    .mul(w.x)
+    .add(vec3(slope(ty).x, 0, slope(ty).y).mul(w.y))
+    .add(vec3(slope(tz).x, slope(tz).y, 0).mul(w.z));
+  const depth = asked.number('bump'),
+    wearing = asked.number('wear'),
+    vary = asked.number('vary'),
+    patchy = asked.number('patchy'),
+    other = asked.three('wearColor'),
+    soak = asked.number('porous'),
+    level = asked.number('tide');
+  /* patches of wear, ragged at the edge by the grain */
+  const gone = smoothstep(
+    float(1).sub(wearing),
+    float(1.18).sub(wearing),
+    val.a.mul(0.75).add(val.b.mul(0.35)).sub(0.03),
+  ).mul(smoothstep(0, 0.02, wearing));
+  const above = positionWorld.y.sub(level),
+    under = smoothstep(0, 0.45, above.add(val.a.sub(0.5).mul(0.5))).oneMinus(),
+    wet = SKY.wet.mul(soak);
+  let col: Node<'vec3'> = vec3(materialColor as unknown as Node<'vec3'>).mul(val.b.sub(0.5).mul(vary.mul(2)).add(1));
+  col = mix(col, other.mul(val.b.mul(0.8).add(0.6)), gone);
+  col = col.mul(wet.mul(-0.38).add(1));
+  /* weed and soak at the waterline */
+  col = mix(col, vec3(0.018, 0.028, 0.012), under.mul(0.82));
+  const rough = materialRoughness.add(val.b.sub(0.5).mul(patchy.mul(2))).add(val.a.sub(0.5).mul(patchy));
+  /* a net of light thrown up off the moving water */
+  const at = positionWorld.xz.add(positionWorld.y),
+    t = SKY.time,
+    a = texture(DETAIL, at.mul(0.19).add(t.mul(0.021))).a,
+    b = texture(DETAIL, at.mul(0.23).sub(t.mul(0.017))).a,
+    net = smoothstep(0, 0.12, abs(a.sub(b))).oneMinus(),
+    reach = smoothstep(0.1, 1.7, above)
+      .oneMinus()
+      .mul(under.oneMinus())
+      .mul(sin(above.mul(3).add(1)).mul(0.2).add(0.8));
+  return {
+    color: vec4(col, 1),
+    rough: mix(mix(rough, asked.number('wearRough'), gone), float(0.14), wet.max(under).mul(0.7)).clamp(0.05, 1),
+    metal: mix(materialMetalness, asked.number('wearMetal'), gone),
+    normal: transformNormalToView(normalLocal.sub(grad.mul(depth.add(gone.mul(0.3)))))
+      .normalize()
+      .mul(faceDirection),
+    glints: vec3(0.5, 0.75, 0.7).mul(net.mul(reach).mul(SKY.sun).mul(0.32)),
+  };
+}
+let shared: ReturnType<typeof graph> | undefined;
+
 /** physical paint with relief, wear and weather */
 export function worn(color: number, o: Worn = {}) {
   const {
@@ -131,68 +202,31 @@ export function worn(color: number, o: Worn = {}) {
     tide,
     ...rest
   } = o;
-  const m = new Surface();
+  const m = new Surface(),
+    of = (shared ??= graph()),
+    rust = new THREE.Color(wearColor);
   m.setValues({color, roughness: 0.6, metalness: 0, ...rest});
+  /* none at all would count as another kind of material, with a program of its own */
+  m.metalness ||= 1e-4;
   /* welding keeps parts of this paint together instead of pouring them into the plain one */
   m.userData.worn = true;
-  const scale = uniform(new THREE.Vector3(...grain)),
-    p = positionGeometry.mul(scale),
-    n0 = abs(normalGeometry),
-    n4 = n0.mul(n0).mul(n0.mul(n0)),
-    w = n4.div(n4.x.add(n4.y).add(n4.z).add(1e-4)),
-    tx = texture(DETAIL, p.zy),
-    ty = texture(DETAIL, p.xz),
-    tz = texture(DETAIL, p.xy),
-    val = tx.mul(w.x).add(ty.mul(w.y)).add(tz.mul(w.z));
-  const slope = (t: typeof tx) => t.rg.sub(0.5);
-  const grad = vec3(0, slope(tx).y, slope(tx).x)
-    .mul(w.x)
-    .add(vec3(slope(ty).x, 0, slope(ty).y).mul(w.y))
-    .add(vec3(slope(tz).x, slope(tz).y, 0).mul(w.z));
-  const depth = uniform(bump),
-    wearing = uniform(wear),
-    other = uniform(new THREE.Color(wearColor)),
-    soak = uniform(porous),
-    level = uniform(tide ?? -1e4);
-  /* patches of wear, ragged at the edge by the grain */
-  const gone = smoothstep(
-    float(1).sub(wearing),
-    float(1.18).sub(wearing),
-    val.a.mul(0.75).add(val.b.mul(0.35)).sub(0.03),
-  ).mul(smoothstep(0, 0.02, wearing));
-  const above = positionWorld.y.sub(level),
-    under = smoothstep(0, 0.45, above.add(val.a.sub(0.5).mul(0.5))).oneMinus(),
-    wet = SKY.wet.mul(soak);
-  let col: Node<'vec3'> = vec3(materialColor as unknown as Node<'vec3'>).mul(
-    val.b
-      .sub(0.5)
-      .mul(uniform(vary * 2))
-      .add(1),
-  );
-  col = mix(col, other.mul(val.b.mul(0.8).add(0.6)), gone);
-  col = col.mul(wet.mul(-0.38).add(1));
-  /* weed and soak at the waterline */
-  col = mix(col, vec3(0.018, 0.028, 0.012), under.mul(0.82));
-  m.colorNode = vec4(col, 1);
-  const rough = materialRoughness.add(val.b.sub(0.5).mul(uniform(patchy * 2))).add(val.a.sub(0.5).mul(uniform(patchy)));
-  m.roughnessNode = mix(mix(rough, uniform(wearRough), gone), float(0.14), wet.max(under).mul(0.7)).clamp(0.05, 1);
-  m.metalnessNode = mix(materialMetalness, uniform(wearMetal), gone);
-  m.normalNode = transformNormalToView(normalLocal.sub(grad.mul(depth.add(gone.mul(0.3)))))
-    .normalize()
-    .mul(faceDirection);
-  if (tide !== undefined) {
-    /* a net of light thrown up off the moving water */
-    const at = positionWorld.xz.add(positionWorld.y),
-      t = SKY.time,
-      a = texture(DETAIL, at.mul(0.19).add(t.mul(0.021))).a,
-      b = texture(DETAIL, at.mul(0.23).sub(t.mul(0.017))).a,
-      net = smoothstep(0, 0.12, abs(a.sub(b))).oneMinus(),
-      reach = smoothstep(0.1, 1.7, above)
-        .oneMinus()
-        .mul(under.oneMinus())
-        .mul(sin(above.mul(3).add(1)).mul(0.2).add(0.8));
-    m.emissiveNode = vec3(0.5, 0.75, 0.7).mul(net.mul(reach).mul(SKY.sun).mul(0.32));
-  }
+  m.userData.look = {
+    grain: three(...grain),
+    bump,
+    vary,
+    patchy,
+    wear,
+    wearColor: three(rust.r, rust.g, rust.b),
+    wearRough,
+    wearMetal,
+    porous,
+    tide: tide ?? -1e4,
+  };
+  m.colorNode = of.color;
+  m.roughnessNode = of.rough;
+  m.metalnessNode = of.metal;
+  m.normalNode = of.normal;
+  if (tide !== undefined) m.emissiveNode = of.glints;
   return m as unknown as THREE.MeshToonMaterial & THREE.MeshStandardNodeMaterial;
 }
 

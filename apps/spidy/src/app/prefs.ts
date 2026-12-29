@@ -1,7 +1,7 @@
 import {word} from './forced';
 /* what the visitor chose in Options. Read before anything loads, so this file imports nothing */
 export type Graphics = 'auto' | 'low' | 'medium' | 'high' | 'cine';
-export type Choice = 'plain' | 'calm' | 'tilt' | 'quality' | 'level' | 'above';
+export type Choice = 'plain' | 'calm' | 'tilt' | 'quality' | 'level' | 'above' | 'fell';
 
 const key = (name: Choice) => `spidy-${name}`;
 const stored = (name: Choice) => {
@@ -54,6 +54,10 @@ export function knownLevel() {
 const WEEK = 7 * 24 * 3600 * 1000;
 export const refuseAbove = () => void save('above', String(Date.now()));
 export const mayGoAbove = () => !(Date.now() - Number(stored('above') ?? 0) < WEEK);
+
+/** Auto climbed and could not stay: it is slower to try again for a week */
+export const noteFall = () => void save('fell', String(Date.now()));
+export const hasFallen = () => Date.now() - Number(stored('fell') ?? 0) < WEEK;
 
 export const wantsTilt = () => stored('tilt') === '1';
 

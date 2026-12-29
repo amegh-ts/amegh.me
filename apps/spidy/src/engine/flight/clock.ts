@@ -153,7 +153,8 @@ export function makeClock(e: Engine, page: Page) {
   }
 
   return (raw: number, forced?: number) => {
-    s.dt = (forced || clamp(raw / 1000, 0.001, 0.04)) * (s.intro !== null && s.hurry ? 2.4 : 1);
+    /* down to 15 pictures a second he keeps his speed */
+    s.dt = (forced || clamp(raw / 1000, 0.001, 0.066)) * (s.intro !== null && s.hurry ? 2.4 : 1);
     /* slow motion from the developer panel. A frame stepped by hand keeps its own length */
     if (import.meta.env.DEV && !forced && warp.speed) s.dt *= warp.speed;
     if (!reduced) s.time += s.dt;

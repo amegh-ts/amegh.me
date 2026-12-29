@@ -119,7 +119,8 @@ export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof
       changed();
       return;
     }
-    /* the low level draws every other frame: each of the two is judged as half the time between pictures */
+    /* the low level draws thirty pictures a second at most: each is judged as two frames of half the time. The work is
+       not halved: a level up, it must fit into one frame */
     const low = tier() === 'low',
       each = low ? milliseconds / 2 : milliseconds;
     measure(each, work);

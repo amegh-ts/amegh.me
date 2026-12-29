@@ -1,7 +1,19 @@
 /* the harbour ferry in painted steel: plates and rust streaks, framed windows that light up after dark, real rails,
    and the haze that keeps her hull a dark shape. Same plan and same heights as the original */
 import * as THREE from 'three/webgpu';
-import {exp, float, length, cameraPosition, mix, output, positionWorld, texture, uniform, vec3, vec4} from 'three/tsl';
+import {
+  exp,
+  float,
+  length,
+  cameraPosition,
+  materialEmissive,
+  mix,
+  output,
+  positionWorld,
+  uniform,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import {canvasTex} from '@/engine/lib/canvas';
 import {makeRandom} from '@/engine/lib/random';
 import {LONG, WIDE} from './hull.base';
@@ -171,6 +183,7 @@ export function half(parent: THREE.Object3D, s: number) {
       });
     return [draw(false), draw(true)] as const;
   };
+  const shining = vec3(materialEmissive as unknown as THREE.Node<'vec3'>).mul(SKY.night.mul(3.2).add(0.06));
   const glazed = (day: THREE.Texture, night: THREE.Texture) => {
     const m = new THREE.MeshStandardNodeMaterial({
       map: day,
@@ -179,7 +192,10 @@ export function half(parent: THREE.Object3D, s: number) {
       roughness: 0.16,
       metalness: 0.2,
     });
-    m.emissiveNode = texture(night).rgb.mul(SKY.night.mul(3.2).add(0.06));
+    /* on the material and not in the nodes: they are the same for every sign, and so is the program */
+    m.emissive.set(0xffffff);
+    m.emissiveMap = night;
+    m.emissiveNode = shining;
     return m;
   };
   const sides = (mat: THREE.Material, long: number, h: number, x: number, y: number, z: number) => {

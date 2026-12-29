@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {footing} from '@/engine/solids/footing';
 import {himShapes} from '@/engine/solids/him';
 import {startLevel} from '@/app/begin';
-import {knownLevel, mayGoAbove, refuseAbove, save} from '@/app/prefs';
+import {hasFallen, knownLevel, mayGoAbove, noteFall, refuseAbove, save} from '@/app/prefs';
 import {reduced, store} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import {makeFollow} from '@/engine/camera/follow';
@@ -74,6 +74,12 @@ const DRESSING = 60,
   /** ms since the page was opened: a device that has come only this far by then puts none of them out before */ PROMPT = 4500,
   /** ms the first picture waits for their programs, beyond its own */ WAIT = 400,
   /** ms such a late one takes to come in */ EASE = 1600;
+/** ms of work before the picture is laid out: a phone that needs more begins at the low level, whatever it says of
+    its memory and cores */
+const TOIL = 900,
+  /** ms between two pictures of a weak device, less half a frame of a fast screen. Drawn as often as it can, the pictures
+      came unevenly and he moved in jerks */
+  EVEN = 1000 / 30 - 4;
 
 export interface Start {
   /** gives up on it: what is under way ends at the next pause */
@@ -109,9 +115,14 @@ export async function createCity(
   const loads = extras.map(load => load());
   loads.forEach(load => load.catch(() => {}));
   const {renderer, scene, fog, camera, soft, key} = makeStage(canvas, mobile);
+  /* how long the page itself has worked on it so far: this tells a weak phone better than what it says of itself */
+  let worked = 0,
+    from = performance.now();
   const pause = async (share: number) => {
+    worked += performance.now() - from;
     begin.report(share);
     await new Promise(done => setTimeout(done));
+    from = performance.now();
     if (!begin.signal.aborted) return;
     life.abort();
     renderer.dispose();
@@ -298,18 +309,23 @@ export async function createCity(
   const sharpest = () => Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75);
   let sharp = sharpest();
   /** the canvas has the screen's own pixels; the scene is drawn with fewer and brought up in the finishing pass */
-  const canvasRatio = () => Math.min(devicePixelRatio || 1, 2);
+  const canvasRatio = () => Math.min(devicePixelRatio || 1, weak() ? 1.5 : 2);
   /* a phone's full level is medium: see `quality.ts` */
   const starts = startLevel(),
+    slow = mobile && worked > TOIL,
     begins = {low: LEVEL.lazy, medium: mobile ? 0 : LEVEL.soft, high: 0};
+  /** the levels a weak device lives at: thirty even pictures a second, and nothing worked out in between */
+  const weak = () => quality.level >= LEVEL.lazy;
   const quality = makeQuality(sharp, relayout, {
     mode: store.get().graphics,
-    start: begins[starts.level],
+    start: slow ? LEVEL.lazy : begins[starts.level],
     patient: !mobile,
     known: starts.sure ? null : knownLevel(),
     best: mayGoAbove() ? ABOVE : 0,
     free: () => shared.resting,
     refused: refuseAbove,
+    wary: hasFallen(),
+    fell: noteFall,
   });
   let beat = 0,
     programs = 0,
@@ -342,7 +358,7 @@ export async function createCity(
     walk(scene);
   }
   /** how far, in legs, a crane may be and still be drawn */
-  const reach = () => (quality.level >= LEVEL.lazy ? 1 : 1.6);
+  const reach = () => (weak() ? 1 : 1.6);
   /* a new level, while running or resting behind a window */
   function relayout() {
     /* what Auto found out about this machine, for the next visit */
@@ -356,6 +372,7 @@ export async function createCity(
   }
   function layout() {
     measure(view, canvas);
+    if (hero.drape) hero.drape.thrift.on = weak();
     Object.assign(seeing, {height: view.height, fov: view.fov});
     renderer.setPixelRatio(canvasRatio());
     renderer.setSize(view.width, view.height, false);
@@ -568,7 +585,7 @@ export async function createCity(
     if (!still && melting) melting.playbackRate = 5;
     if (!still) return;
     /* the copies of what lies behind him, a little after each frame */
-    if (still % 2) setTimeout(() => shared.resting && !signal.aborted && far.rest());
+    if (still % 2 || weak()) setTimeout(() => shared.resting && !signal.aborted && far.rest());
     if (still % 8 === 0) calls.shift()?.();
   }
 
@@ -681,7 +698,7 @@ export async function createCity(
       programs = made;
     }
     /* nor do the first moments at a stop, while its things are brought in */
-    if (trip.at !== arrived && trip.at !== null) quality.pause(2000);
+    if (trip.at !== arrived && trip.at !== null) quality.pause(mobile ? 600 : 2000);
     arrived = trip.at;
     if (!forced && !jumped && !trip.pull && raw < 500) {
       owed += raw;
@@ -699,7 +716,7 @@ export async function createCity(
   const loop = (now: number) => {
     /* held by the developer panel: no time passes, and none is owed afterwards */
     if (import.meta.env.DEV && warp.speed === 0) before = now;
-    else frame(now);
+    else if (!weak() || now - before > EVEN) frame(now);
     raf = requestAnimationFrame(loop);
   };
   const start = () => {

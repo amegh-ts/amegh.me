@@ -51,6 +51,7 @@ export const INNER = legs([0.104, 0.082], [0.08, 0.058]),
 /** many small steps of one turn each, so the cloth answers the same at any frame rate */
 const RATE = 120,
   SLOW = 60,
+  /** a weak device takes one for each of its thirty pictures a second */ THRIFTY = 36,
   /** and never more than this in one frame, however long the frame was */
   MOST = 4,
   /** a pose that is simply put on him is let hang this long */
@@ -530,6 +531,8 @@ export function makeDrape(
   const pull = new Float32Array(LIKE.length),
     hold = new Float32Array(LIKE.length),
     take = new Float32Array(LIKE.length);
+  /** set by the device's level */
+  const thrift = {on: false};
   let clock = 0,
     rub = 0.2,
     fresh = true;
@@ -672,7 +675,7 @@ export function makeDrape(
       shade();
       return;
     }
-    const rate = small ? SLOW : RATE;
+    const rate = thrift.on ? THRIFTY : small ? SLOW : RATE;
     /* a frame that long (a tab left and come back to) says nothing of how fast he goes */
     if (snap || fresh || dt > 0.25) {
       x.set(skin);
@@ -747,6 +750,6 @@ export function makeDrape(
     faced.copy(root.quaternion);
     shade();
   }
-  return {update, points: x, skin, away, like, pairs, lengths, stiff, inner, outer, around};
+  return {update, thrift, points: x, skin, away, like, pairs, lengths, stiff, inner, outer, around};
 }
 export type Drape = ReturnType<typeof makeDrape>;
