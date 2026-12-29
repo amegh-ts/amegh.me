@@ -1,9 +1,11 @@
 /* the original stage; once a dressing is built, its props are given real surfaces and its little lights and flames
    are made to shine */
 import * as THREE from 'three/webgpu';
-import {float, materialColor, mix, normalView, positionViewDirection, vec4} from 'three/tsl';
+import {attribute, diffuseColor, float, mix, normalView, positionViewDirection, vec3} from 'three/tsl';
 import {makeStage as original} from '@/features/festivals/stage.base';
 import {BAMBOO, BRASS, WOOD} from '@/features/festivals/props';
+import {bulbShape} from './light';
+import {marigold} from './models';
 import {painter, solid, type Rule} from './surface';
 
 export * from '@/features/festivals/stage.base';
@@ -20,61 +22,50 @@ const PROPS: Rule[] = [
   [0x8a8a90, [0.3, 0.9, 0]],
 ];
 
-/** a small glass bulb, longer than it is wide, brightest where the filament is seen through it */
+/** a small coloured bulb in its holder: by day tinted glass with the sky in it, after dark brightest where the filament
+    is seen through it */
 function glass(bulbs: THREE.InstancedMesh, far: boolean) {
   const old = bulbs.material as THREE.MeshBasicNodeMaterial,
-    geo = new THREE.IcosahedronGeometry(far ? 0.056 : 0.047, 0).scale(0.9, 1.35, 0.9),
-    m = new THREE.MeshBasicNodeMaterial(),
-    facing = normalView.dot(positionViewDirection).abs();
+    geo = bulbShape(far ? 0.047 : 0.04, far ? 6 : 9),
+    m = new THREE.MeshBasicNodeMaterial({vertexColors: true}),
+    facing = normalView.dot(positionViewDirection).abs(),
+    /* the sky in its shoulder, the street in its side */
+    shine = normalView
+      .dot(vec3(-0.38, 0.62, 0.68))
+      .max(0)
+      .pow(38)
+      .add(
+        normalView
+          .dot(vec3(0.7, 0.1, 0.7))
+          .max(0)
+          .pow(60)
+          .mul(0.35),
+      ),
+    own = m.setupDiffuseColor.bind(m);
   geo.setAttribute('aSway', bulbs.geometry.getAttribute('aSway'));
-  m.colorNode = vec4(materialColor.rgb.mul(mix(float(0.55), float(1.6), facing.pow(3))), 1);
   m.positionNode = old.positionNode;
+  m.setupDiffuseColor = (builder: THREE.NodeBuilder) => {
+    own(builder);
+    diffuseColor.rgb.assign(
+      diffuseColor.rgb
+        .mul(mix(float(0.42), float(1.7), facing.pow(2.6)))
+        .add(shine.mul(attribute<'vec3'>('color', 'vec3').x).mul(0.5)),
+    );
+  };
   bulbs.geometry.dispose();
   bulbs.geometry = geo;
   bulbs.material = m;
 }
 
-/** a ruffled marigold: three rosettes crossed, each a ring of petals with a ragged rim, darker toward the heart. The
-    copy's own colour comes on top */
-function marigold(r: number) {
-  const position: number[] = [],
-    normal: number[] = [],
-    color: number[] = [],
-    p = new THREE.Vector3(),
-    PETALS = 9;
-  const turns = [new THREE.Euler(), new THREE.Euler(Math.PI / 2, 0.4, 0), new THREE.Euler(0.3, 0, Math.PI / 2 + 0.3)];
-  turns.forEach((turn, k) => {
-    for (let i = 0; i < PETALS * 2; i++) {
-      for (const n of [0, i, i + 1]) {
-        const heart = n === 0 && position.length % 9 === 0,
-          a = ((n + k * 0.7) / (PETALS * 2)) * Math.PI * 2,
-          out = heart ? 0 : r * (n % 2 ? 1.18 : 0.78),
-          lift = heart ? r * 0.45 : r * (n % 2 ? -0.12 : 0.2);
-        p.set(Math.cos(a) * out, lift, Math.sin(a) * out).applyEuler(turn);
-        position.push(p.x, p.y, p.z);
-        const up = p.clone().normalize();
-        normal.push(up.x, up.y, up.z);
-        const shade = heart ? 0.5 : n % 2 ? 1.1 : 0.82;
-        color.push(shade, shade, shade);
-      }
-    }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-  return g;
-}
-
 /** the threaded heads come as twenty-faced balls of one size */
-function flowers(mesh: THREE.InstancedMesh) {
+function flowers(mesh: THREE.InstancedMesh, near: boolean) {
   const {radius, detail} = (mesh.geometry as THREE.IcosahedronGeometry).parameters ?? {};
   if (mesh.geometry.type !== 'IcosahedronGeometry' || detail || Math.abs(radius! - 0.052) > 0.001) return;
   const m = (mesh.material as THREE.MeshStandardNodeMaterial).clone();
   m.vertexColors = true;
   m.side = THREE.DoubleSide;
   m.roughness = 0.82;
-  mesh.geometry = marigold(radius!);
+  mesh.geometry = marigold(radius!, near ? 5 : 3);
   mesh.material = m;
 }
 
@@ -94,10 +85,14 @@ function finishOff(root: THREE.Object3D, mobile: boolean) {
     }
     if (m.type !== 'MeshToonMaterial' || m.positionNode) continue;
     if (instanced && !m.map && !m.vertexColors) {
-      flowers(mesh as THREE.InstancedMesh);
+      flowers(mesh as THREE.InstancedMesh, !mobile && (mesh as THREE.InstancedMesh).count < 900);
       if ((mesh.material as THREE.MeshStandardNodeMaterial).vertexColors) continue;
     }
-    if (m.map) {
+    if (instanced && m.vertexColors) {
+      /* clay, or books: matt, in their own colours */
+      m.roughness = 0.88;
+      m.metalness = 0;
+    } else if (m.map) {
       /* cloth and paper with a picture: matt, and a little light comes through it */
       m.roughness = 0.86;
       m.emissive.setScalar(0.05);

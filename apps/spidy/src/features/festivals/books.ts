@@ -11,9 +11,13 @@ import {many, place, type Placed} from './bits';
 import {stalls} from './stalls';
 import {balcony, awning, claim, headline, spotsOf} from './first';
 import {inFrame, points} from './props';
-import {box, cyl, merge, paint, rod, v} from './shapes';
+import {box, cyl, merge, rod, v} from './shapes';
 import {CONTACT, TRAVALET} from './spots';
 import type {Dress, Stage, Zone} from './stage';
+import festWords from './letters/litfest';
+import cityWords from './letters/cityoflit';
+import {bent, block, chair, CLAY, CLOTH, fine, STEEL, turned} from './models';
+import {lay, onTheLid} from './setpiece';
 
 const COVERS = [0xc92a35, 0x2f7f8f, 0xf0b436, 0x4a2a66, 0x3f8f52, 0xe8690f],
   WOOD = 0x5a3324,
@@ -32,6 +36,26 @@ function stacks(shelf: Placed[], frame: THREE.Matrix4, y: number, spots: [number
         color: COVERS[(rnd(COVERS.length) | 0) % COVERS.length],
       });
 }
+/** a paperback lying flat: covers, a rounded spine, the block of pages a little inside them */
+const bookShape = (color: number) => {
+  const pages = block(0.5, 0.078, 0.36, 0xeadfc4, CLAY, 0.004).translate(0.012, 0, 0),
+    cover = [-1, 1].map(s => block(0.54, 0.01, 0.39, color, [0.32, 0, 0], 0.003).translate(0.01, s * 0.045, 0)),
+    spine = turned(
+      [
+        [0.05, -0.195],
+        [0.05, 0.195],
+      ],
+      color,
+      [0.32, 0, 0],
+      12,
+      1,
+    )
+      .rotateX(Math.PI / 2)
+      .scale(0.5, 1, 1)
+      .translate(-0.255, 0, 0),
+    label = block(0.3, 0.002, 0.1, 0xfff4dc, CLOTH, 0.0005).translate(0.03, 0.051, 0.06);
+  return merge([pages, ...cover, spine, label]);
+};
 const book = () => merge([box(0.42, 0.095, 0.3, 0, 0, 0, 0xffffff), box(0.39, 0.06, 0.012, 0, 0, 0.151, 0xd8d0c0)]);
 const shelve = (stage: Stage, key: Zone, list: Placed[]) =>
   many(stage, key, book(), toon(0xffffff, {vertexColors: true}), list);
@@ -58,29 +82,61 @@ function table(stage: Stage, key: Zone, frame: THREE.Matrix4, shelf: Placed[], l
 function tent(stage: Stage, key: Zone, frame: THREE.Matrix4, color: number) {
   const h = BAY / 2;
   for (const x of [-h, h])
-    for (const z of [-h, h]) stage.soft(key, rod(v(x, 0, z), v(x, EAVE, z), 0.07, 0xdfe2ea, 6), frame);
-  const apex = v(0, EAVE + 1.5, 0),
-    corners = [v(-h, EAVE, h), v(h, EAVE, h), v(h, EAVE, -h), v(-h, EAVE, -h)];
+    for (const z of [-h, h]) {
+      stage.fine(key, bent([v(x, 0, z), v(x, EAVE, z)], 0.065, 0xc8ccd2, STEEL, 1, 10), frame);
+      /* a stay to a peg in the sand */
+      stage.fine(key, bent([v(x, EAVE, z), v(x * 1.42, 0, z * 1.42)], 0.014, 0xe8e0cc, CLOTH, 1, 4), frame);
+    }
+  /* one skin drawn up to the pole's head: steep at the peak, flat toward the edge, pulled in between the corners */
+  const corners = [v(-h, EAVE, h), v(h, EAVE, h), v(h, EAVE, -h), v(-h, EAVE, -h)],
+    N = stage.mobile ? 6 : 10,
+    UP = stage.mobile ? 5 : 8;
   corners.forEach((a, side) => {
-    const b = corners[(side + 1) % 4];
-    for (let i = 0; i < 4; i++) {
-      const p = a.clone().lerp(b, i / 4),
-        q = a.clone().lerp(b, (i + 1) / 4),
-        roof = new THREE.BufferGeometry().setFromPoints([p, q, apex]),
-        tab = new THREE.BufferGeometry().setFromPoints([
-          p,
-          p
-            .clone()
-            .add(q)
-            .multiplyScalar(0.5)
-            .add(v(0, -0.45, 0)),
-          q,
-        ]),
-        stripe = i % 2 ? 0xfff5e1 : color;
-      roof.computeVertexNormals();
-      tab.computeVertexNormals();
-      stage.add(key, paint(roof, stripe), frame);
-      stage.soft(key, paint(tab, stripe === color ? 0xfff5e1 : color), frame);
+    const b = corners[(side + 1) % 4],
+      roof = new THREE.PlaneGeometry(1, 1, N, UP),
+      p = roof.attributes.position,
+      hem = new THREE.PlaneGeometry(1, 1, N * 4, 2),
+      q = hem.attributes.position,
+      edge = (f: number) => {
+        const e = a.clone().lerp(b, f),
+          pull = Math.sin(Math.PI * f);
+        e.multiplyScalar(1 - 0.045 * pull);
+        e.y = EAVE + 0.07 * pull;
+        return e;
+      };
+    for (let i = 0; i < p.count; i++) {
+      const f = p.getX(i) + 0.5,
+        u = p.getY(i) + 0.5,
+        e = edge(f);
+      p.setXYZ(i, e.x * (1 - u * 0.98), e.y + 1.75 * Math.pow(u, 2.1) + 0.25 * u, e.z * (1 - u * 0.98));
+    }
+    for (let i = 0; i < q.count; i++) {
+      const f = q.getX(i) + 0.5,
+        t = 0.5 - q.getY(i),
+        e = edge(f);
+      q.setXYZ(i, e.x * 1.004, e.y - t * (0.26 + 0.17 * Math.abs(Math.sin(f * Math.PI * 5))), e.z * 1.004);
+    }
+    for (const g of [roof, hem]) {
+      g.computeVertexNormals();
+      const band = (i: number) => (Math.floor(i * 5) % 2 ? 0xfff8ea : color);
+      stage.fine(
+        key,
+        fine(
+          g,
+          point => {
+            const f = side % 2 ? point.z : point.x,
+              /* along the eave, whatever the height */
+              wide = g === hem ? h : h * Math.max(0.02, 1 - 0.98 * Math.pow(Math.max(0, (point.y - EAVE) / 2), 0.55));
+            return g === hem
+              ? band(((f / wide) * 0.5 + 0.5) * 0.9999)
+              : color === 0xfff8ea
+                ? color
+                : band(((f / wide) * 0.5 + 0.5) * 0.9999);
+          },
+          CLOTH,
+        ),
+        frame,
+      );
     }
     stage.lights(points(frame, [a.x, EAVE - 0.05, a.z], [b.x, EAVE - 0.05, b.z]), WARM, 0.18, 0.55);
   });
@@ -101,8 +157,11 @@ function platform(stage: Stage, key: Zone, frame: THREE.Matrix4) {
     for (let i = 0; i < 5; i++) {
       const x = -1.6 + i * 0.8,
         z = 0.1 + row * 0.9;
-      parts.push(box(0.6, 0.07, 0.55, x, 0.77, z, 0xe8e4da), box(0.6, 0.65, 0.06, x, 1.13, z + 0.27, 0xe8e4da));
-      for (const s of [-0.25, 0.25]) parts.push(box(0.05, 0.75, 0.5, x + s, 0.38, z, 0xbfb9ac));
+      stage.fine(
+        key,
+        chair(row % 2 ? 0xb8202c : 0xd8262f),
+        inFrame(frame, x * 1.12, 0, z + row * 0.12, Math.PI + ((i * 7 + row * 3) % 5) * 0.06 - 0.12, 0.88),
+      );
     }
   for (const p of parts) stage.soft(key, p, frame);
 }
@@ -179,9 +238,16 @@ function dressBooks(stage: Stage, rains: boolean) {
   const shore = stage.stopFrame(TRAVALET),
     shelf: Placed[] = [],
     slot = claim(stage);
-  if (rains) headline(stage, slot, ['CITY OF', 'LITERATURE'], {bg: '#1b6fe0', fg: '#fff8e6', trim: '#0d0b1a'});
-  else headline(stage, slot, ['BOOK', 'FESTIVAL'], {bg: '#ffd76a', fg: '#0d0b1a', trim: '#c8452a'});
+  if (rains)
+    headline(stage, slot, ['CITY OF LITERATURE'], {bg: '#1a4f9c', fg: '#fff8e6', trim: '#e8b84a', words: cityWords});
+  else
+    headline(stage, slot, ['LITERATURE FESTIVAL'], {bg: '#f2d9a0', fg: '#2a1a14', trim: '#a8382a', words: festWords});
   fronts(stage, slot, rains);
+  /* what he is reading, left on the lid of the tank */
+  const lid = onTheLid(stage, 0.95);
+  for (const [i, turn] of [0.2, -0.25, 0.5, 0.05].entries())
+    lay(stage, lid, bookShape(COVERS[(i * 2 + 1) % 6]), 0, 0.055 + i * 0.105, 0, turn, i ? 0 : 0.42);
+
   if (!rains) stalls(stage, 'books');
   /* the sand lies on both sides of the jetty, this side of the ferry */
   const [stageAt, booksAt] = NARROW

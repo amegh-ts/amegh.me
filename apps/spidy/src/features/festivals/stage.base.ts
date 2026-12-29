@@ -9,6 +9,7 @@ import {U} from '@/engine/sky/uniforms';
 import {makeEmbers} from '@/engine/sky/air';
 import {hung, wind} from '@/engine/sky/wind';
 import {makeGlows, makeSky, shadowMat, swayed, swayOf, type Glow} from './craft';
+import {cable, chirath, flameShape, SPOUT, WICK} from './light';
 import {box, merge, rod, v} from './shapes';
 import {HANG, makeStar} from './star';
 import {hungLines} from './street';
@@ -33,48 +34,21 @@ export const softDot = () =>
     g.fillRect(0, 0, 64, 64);
   }));
 
-/** flame colors from the wick up: a little blue, a pale core, yellow, an orange tip */
-function flameShape() {
-  const rings = [
-      [0.001, 0, 0x3a55ff],
-      [0.014, 0.011, 0x8f9cff],
-      [0.018, 0.025, 0xfff6d0],
-      [0.011, 0.046, 0xffd23c],
-      [0.001, 0.068, 0xff7a14],
-    ],
-    geo = new THREE.LatheGeometry(
-      rings.map(([r, y]) => new THREE.Vector2(r, y)),
-      5,
-    ),
-    colors = new Float32Array(geo.attributes.position.count * 3),
-    c = new THREE.Color();
-  for (let i = 0; i < geo.attributes.position.count; i++) c.set(rings[i % rings.length][2]).toArray(colors, i * 3);
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geo;
-}
-
-/** a small clay bowl, unglazed, 0.16 units (9 cm) across */
-const bowlShape = () =>
-  new THREE.LatheGeometry(
-    [
-      [0.001, 0],
-      [0.048, 0.004],
-      [0.082, 0.05],
-      [0.067, 0.056],
-      [0.001, 0.036],
-    ].map(([r, y]) => new THREE.Vector2(r, y)),
-    7,
-  );
-
-/** where the wick burns, above the foot of a bowl */
-const WICK = 0.045;
-
 interface Lamp {
   /** the foot of the bowl, or the wick of a bare flame */ at: THREE.Vector3;
   size: number;
   /** open to the sky: rain puts it out */ open: boolean;
   bowl: boolean;
+  /** burning by day too, as the lamp before a kani or a flower carpet does */ day?: boolean;
 }
+
+/** no two lamps are set down with their spouts the same way, but all more or less forward */
+const turnOf = (at: THREE.Vector3) => Math.sin(at.x * 7.3 + at.z * 4.1) * 0.5;
+const wickOf = ({at, size, bowl}: Lamp) => {
+  if (!bowl) return at.clone();
+  const a = turnOf(at);
+  return at.clone().add(v(Math.sin(a) * SPOUT * size, WICK * size, Math.cos(a) * SPOUT * size));
+};
 
 export function makeStage(engine: Engine, calm: boolean) {
   const {scene, mobile, places, trip} = engine,
@@ -84,6 +58,7 @@ export function makeStage(engine: Engine, calm: boolean) {
     painted = new Map<Zone, THREE.BufferGeometry[]>(),
     lit = new Map<Zone, THREE.BufferGeometry[]>(),
     bare = new Map<Zone, THREE.BufferGeometry[]>(),
+    models = new Map<Zone, THREE.BufferGeometry[]>(),
     ticks: ((time: number, night: number) => void)[] = [],
     sky = makeSky(calm);
   hungLines.clear();
@@ -176,6 +151,11 @@ export function makeStage(engine: Engine, calm: boolean) {
       m.receiveShadow = true;
       zone(key).add(m);
     }
+    for (const [key, list] of models) {
+      const m = new THREE.Mesh(merge(list), toonMat);
+      m.receiveShadow = m.castShadow = true;
+      zone(key).add(m);
+    }
     for (const [key, list] of lit) zone(key).add(new THREE.Mesh(merge(list), flatMat));
 
     /* little lights on black wire; the whole string swings about its two ends */
@@ -230,30 +210,36 @@ export function makeStage(engine: Engine, calm: boolean) {
       const l = new THREE.LineSegments(g, swayed(new THREE.LineBasicMaterial({color: 0x15101c}), sky));
       l.frustumCulled = false;
       root.add(l);
+      /* near a stop a line one pixel thin is no wire: there it is a twisted pair of cables */
+      const eyes = places.map(p => v(...p.position)),
+        close: number[] = [];
+      for (let i = 0; i < wires.length; i += 2)
+        if (eyes.some(e => e.distanceToSquared(wires[i]) < (mobile ? 64 : 200))) close.push(i);
+      if (close.length) {
+        const thick = new THREE.Mesh(
+          cable(wires, wireSway, close),
+          swayed(new THREE.MeshBasicMaterial({color: 0x0d2414}), sky),
+        );
+        thick.frustumCulled = false;
+        root.add(thick);
+      }
     }
 
     /* paper stars */
-    const stars = starList.length
-      ? makeStar(
-          starList.map(s => s.beat),
-          calm,
-        )
-      : null;
+    const stars = starList.length ? makeStar(starList, calm, mobile) : null;
     if (stars) {
-      const c = new THREE.Color();
-      starList.forEach((s, i) => {
-        stars.body.setColorAt(i, c.set(s.color));
+      starList.forEach(s => {
         glowList.push({
           at: s.at.clone().setY(s.at.y - HANG * s.size),
           size: 2.1 * s.size,
           color: s.color,
-          power: 0.5,
+          power: 0.3,
           open: false,
           least: 0,
           beat: s.beat,
         });
       });
-      root.add(stars.body, stars.edge);
+      root.add(stars.body);
     }
     const M = new THREE.Matrix4(),
       Q = new THREE.Quaternion(),
@@ -295,7 +281,7 @@ export function makeStage(engine: Engine, calm: boolean) {
       flames: THREE.InstancedMesh | null = null,
       under: THREE.InstancedMesh | null = null;
     if (lampList.length) {
-      clay = new THREE.InstancedMesh(bowlShape(), toon(0xb4603a), near);
+      clay = new THREE.InstancedMesh(chirath(mobile ? 14 : 22), toon(0xffffff, {vertexColors: true}), near);
       flames = new THREE.InstancedMesh(
         flameShape(),
         new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false}),
@@ -307,7 +293,7 @@ export function makeStage(engine: Engine, calm: boolean) {
       root.add(under, clay, flames);
       for (const l of lampList)
         glowList.push({
-          at: l.at.clone().add(v(0, (l.bowl ? WICK * l.size : 0) + 0.035 * l.size, 0)),
+          at: wickOf(l).add(v(0, 0.035 * l.size, 0)),
           size: 0.3 * l.size,
           color: 0xff8a1c,
           power: 0.85,
@@ -332,17 +318,18 @@ export function makeStage(engine: Engine, calm: boolean) {
       const gust = wind.strength * wind.strength;
       for (const {lamp, i} of picked) {
         if (lamp.bowl) {
-          clay.setMatrixAt(bowls, M.compose(lamp.at, Q.identity(), S.setScalar(lamp.size)));
+          Q.setFromAxisAngle(Y, turnOf(lamp.at));
+          clay.setMatrixAt(bowls, M.compose(lamp.at, Q, S.setScalar(lamp.size)));
           P.copy(lamp.at).y += 0.004;
           under.setMatrixAt(bowls++, M.compose(P, Q.identity(), S.setScalar(0.27 * lamp.size)));
         }
-        const on = sky.lit * (lamp.open ? 1 - sky.wet : 1);
+        const on = (lamp.day ? Math.max(0.85, sky.lit) : sky.lit) * (lamp.open ? 1 - sky.wet : 1);
         if (on < 0.03) continue;
         /* a small steady teardrop. It leans with the wind and only flutters in a gust */
         const flutter = !calm ? Math.sin(t * 1.9 + i * 2.4) * 0.05 + Math.sin(t * 11 + i) * 0.2 * gust : 0,
           lean = wind.strength * 0.7 + flutter;
         Q.setFromEuler(E.set(wind.z * lean, 0, -wind.x * lean));
-        P.copy(lamp.at).y += lamp.bowl ? WICK * lamp.size : 0;
+        P.copy(wickOf(lamp));
         flames.setMatrixAt(burning++, M.compose(P, Q, S.setScalar(lamp.size * on)));
       }
       clay.count = under.count = bowls;
@@ -377,11 +364,10 @@ export function makeStage(engine: Engine, calm: boolean) {
     const c = new THREE.Color();
     ticks.push(t => {
       if (stars) {
-        const paper = stars.body.material as unknown as THREE.MeshBasicMaterial;
         stars.lit.value = sky.lit;
         stars.time.value = t;
         /* wet paper is darker and hangs heavier */
-        paper.color.setScalar(1 - 0.18 * sky.wet);
+        stars.wet.value = sky.wet;
         if (!calm) sway(t);
       }
       if (bulbs && bulbHalo) {
@@ -421,6 +407,10 @@ export function makeStage(engine: Engine, calm: boolean) {
     /** painted with no ink line: for beads, petals, sweets and other things a few pixels wide */
     soft(key: Zone, geo: THREE.BufferGeometry, frame?: THREE.Matrix4) {
       keep(bare, key, frame ? geo.applyMatrix4(frame) : geo);
+    },
+    /** a model from `models.ts`, with its own colours and surfaces: throws a shadow, no outline */
+    fine(key: Zone, geo: THREE.BufferGeometry, frame?: THREE.Matrix4) {
+      keep(models, key, frame ? geo.applyMatrix4(frame) : geo);
     },
     sky,
     bracket,
@@ -472,8 +462,8 @@ export function makeStage(engine: Engine, calm: boolean) {
       lampList.push({at, size, open, bowl: true});
     },
     /** a flame with no clay bowl under it, for a brass lamp's wick */
-    flame(at: THREE.Vector3, size = 1, open = true) {
-      lampList.push({at, size, open, bowl: false});
+    flame(at: THREE.Vector3, size = 1, open = true, day = false) {
+      lampList.push({at, size, open, bowl: false, day});
     },
     /** sparks rising off the flames at `at`, after dusk. The first `EMBERS` asked for are made. `open`: rain stops them */
     embers(at: THREE.Vector3, open = true) {
@@ -485,8 +475,8 @@ export function makeStage(engine: Engine, calm: boolean) {
       for (let i = 0; i <= n; i++) lampList.push({at: a.clone().lerp(b, i / n), size, open, bowl: true});
     },
     /** a soft light round something that shines after dusk */
-    halo(at: THREE.Vector3, color: number) {
-      glowList.push({at, color, size: 0.8, power: 0.5, open: false, least: 0});
+    halo(at: THREE.Vector3, color: number, size = 0.8, power = 0.5) {
+      glowList.push({at, color, size, power, open: false, least: 0, beat: at.x + at.z});
     },
     tick(f: (time: number, night: number) => void) {
       ticks.push(f);

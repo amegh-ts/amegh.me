@@ -13,15 +13,18 @@ import {awning, balcony, claim, headline, spotsOf} from './first';
 import {DOOR, EAVE, inFrame, points, tankRim} from './props';
 import {box, cyl, merge, paint, rod, swag, v} from './shapes';
 import {CHAI, chaiFrame, CONTACT, COVER, makeWalls, TRAVALET, UNITIDE} from './spots';
+import words from './letters/onam';
 import type {Dress, Stage, Zone} from './stage';
+import {blade, blend, onathappan, plantain} from './models';
+import {atTheDoor, brassLamp} from './setpiece';
 
-const ORANGE = 0xff8a12,
-  YELLOW = 0xffc91c;
+const ORANGE = 0xf0700a,
+  YELLOW = 0xf2ae08;
 
 /* from the middle outward. Atham begins with white thumba and a touch of yellow */
-const RING = ['#fdfbf2', '#ff8a14', '#ffd21f', '#d5202f', '#2f8f43', '#7b3fa8'];
+const RING = ['#e8e2d0', '#d8600a', '#e09a08', '#96101c', '#36661c', '#6a1450'];
 const EDGE = [0.2, 0.34, 0.49, 0.65, 0.8, 0.94];
-const MOTIF: Record<number, [number, string]> = {1: [8, '#d5202f'], 3: [10, '#ffd21f'], 5: [16, '#ffffff']};
+const MOTIF: Record<number, [number, string]> = {1: [8, '#96101c'], 3: [10, '#e09a08'], 5: [16, '#e8e2d0']};
 
 /** a ring's outer edge: round, pointed like petals, or scalloped */
 function edgeOf(k: number, a: number) {
@@ -35,7 +38,7 @@ function carpet(rings: number, px: number) {
   return canvasTex(px, px, g => {
     const rnd = makeRandom(1),
       c = px / 2,
-      pitch = px / 150,
+      pitch = px / (px > 512 ? 150 : 96),
       shade = new THREE.Color();
     g.clearRect(0, 0, px, px);
     for (let y = 0; y < px; y += pitch)
@@ -61,7 +64,8 @@ function carpet(rings: number, px: number) {
           if (Math.hypot((r - mid) / half, (off * r) / (half * 0.55)) < 1) color = other;
         }
         const turn = rnd(6.28),
-          light = rnd(0.86, 1.1);
+          /* handfuls differ, and so does every petal */
+          light = rnd(0.72, 1.12) * (0.92 + 0.1 * Math.sin(sx * 0.021 + sy * 0.017) * Math.sin(sy * 0.026));
         g.fillStyle = 'rgba(40,10,20,.55)';
         g.beginPath();
         g.ellipse(sx + pitch * 0.16, sy + pitch * 0.2, pitch * 0.82, pitch * 0.5, turn, 0, 7);
@@ -81,6 +85,7 @@ function pookalam(stage: Stage, key: Zone, at: THREE.Vector3, radius: number, ma
     toon(0xffffff, {map, alphaTest: 0.4}),
   );
   disc.position.copy(at).y += 0.02;
+  /* heaped a little higher in the middle than at the edge */
   disc.receiveShadow = true;
   stage.mesh(key, disc);
 
@@ -94,7 +99,7 @@ function pookalam(stage: Stage, key: Zone, at: THREE.Vector3, radius: number, ma
           -Math.PI / 2 + rnd(-tilt, tilt),
           rnd(-tilt, tilt),
           rnd(6.28),
-          rnd(0.75, 1.25),
+          rnd(0.75, 1.25) * Math.min(1, 0.42 + radius * 0.42),
         ),
         color: new THREE.Color(color).getHex(),
       });
@@ -104,8 +109,40 @@ function pookalam(stage: Stage, key: Zone, at: THREE.Vector3, radius: number, ma
   }
   for (let i = 0; i < rim / 4; i++)
     put(radius * (EDGE[rings - 1] + rnd(0.02, 0.22)), rnd(6.28), 0.03, 0.15, RING[(rnd(rings) | 0) % rings]);
-  const petal = new THREE.CircleGeometry(0.055, 5).scale(1, 0.6, 1);
-  many(stage, key, petal, toon(0xffffff, {side: THREE.DoubleSide}), out);
+  /* loose petals over all of it, standing up from the rest: without them it is a printed mat */
+  const loose = stage.mobile ? 420 : 1300;
+  for (let i = 0; i < loose; i++) {
+    const r = Math.sqrt((i + 0.5) / loose) * EDGE[rings - 1] * 0.99,
+      a = i * 2.39996;
+    let k = 0;
+    while (k < rings - 1 && r > edgeOf(k, a)) k++;
+    let color = RING[k];
+    const motif = MOTIF[k];
+    if (motif) {
+      const [n, other] = motif,
+        step = (Math.PI * 2) / n,
+        off = a - Math.round(a / step) * step,
+        mid = (EDGE[k - 1] + EDGE[k]) / 2,
+        half = (EDGE[k] - EDGE[k - 1]) / 2;
+      if (Math.hypot((r - mid) / half, (off * r) / (half * 0.55)) < 1) color = other;
+    }
+    put(radius * r, a, rnd(0.024, 0.05), 0.75, color);
+  }
+  /* a petal: cupped, broad at the tip */
+  const petal = new THREE.PlaneGeometry(0.1, 0.066, 3, 2),
+    q = petal.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    const f = q.getX(i) / 0.1 + 0.5,
+      s = q.getY(i) / 0.033;
+    q.setXYZ(
+      i,
+      q.getX(i),
+      q.getY(i) * (0.35 + 0.75 * Math.sin(Math.PI * (0.12 + f * 0.7))),
+      0.02 * s * s + 0.022 * f * f,
+    );
+  }
+  petal.computeVertexNormals();
+  many(stage, key, petal, toon(0xffffff, {side: THREE.DoubleSide, surface: 'fabric'}), out);
 }
 
 /** marigold heads, 9 cm across, threaded close along a path: orange and yellow in runs */
@@ -129,6 +166,25 @@ function string(into: Placed[], path: THREE.Vector3[], size = 1) {
 const head = () => new THREE.IcosahedronGeometry(0.052, 0);
 const hangHeads = (stage: Stage, key: Zone, list: Placed[]) => many(stage, key, head(), toon(0xffffff), list);
 
+/** a cloud of single leaves, lighter on top */
+function foliage(r: number, color: number, seed: number, leaves: number) {
+  const rnd = makeRandom(seed + 60),
+    parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < leaves; i++) {
+    const y = 1 - (2 * (i + 0.5)) / leaves,
+      a = i * 2.39996,
+      out = Math.sqrt(1 - y * y),
+      d = r * rnd(0.55, 1.05);
+    parts.push(
+      blade(rnd(0.32, 0.5), 0.1, 0.12, blend(color, 0xa8c85a, 0.1 + 0.3 * Math.max(0, y) + rnd(0.12)).getHex(), 0.3, 2)
+        .rotateZ(rnd(-0.6, 0.4))
+        .rotateY(rnd(6.28))
+        .translate(Math.cos(a) * out * d, y * d * 0.72, Math.sin(a) * out * d),
+    );
+  }
+  return merge(parts);
+}
+
 /** an oonjal from a stout limb of a tree on the sand: two long ropes and a plank, a little flower wound at the ends */
 function swing(stage: Stage) {
   const frame = stage.stopFrame(TRAVALET),
@@ -149,9 +205,9 @@ function swing(stage: Stage) {
   const rnd = makeRandom(91),
     leaf = [0x2f6b34, 0x3f8040, 0x4f8f3a];
   for (let i = 0; i < 13; i++) {
-    const g = paint(new THREE.IcosahedronGeometry(rnd(0.85, 1.35), 1), leaf[i % 3]);
-    g.scale(1, 0.72, 1).translate(x - (1.7 + rnd(-2.4, 2.6)), top + 2.1 + rnd(-0.7, 1.2), z - 0.8 + rnd(-1.2, 1));
-    stage.add(TRAVALET, g, frame);
+    const g = foliage(rnd(0.85, 1.35), leaf[i % 3], i, stage.mobile ? 60 : 170);
+    g.translate(x - (1.7 + rnd(-2.4, 2.6)), top + 2.1 + rnd(-0.7, 1.2), z - 0.8 + rnd(-1.2, 1));
+    stage.fine(TRAVALET, g, frame);
   }
 
   /* the moving part hangs from the limb */
@@ -207,25 +263,10 @@ function flowerStall(stage: Stage, frame: THREE.Matrix4) {
   hangHeads(stage, 'city', heads);
 }
 
-/** a young plantain stem tied upright, leaves spread from its head: one stands either side of a doorway at Onam */
-function plantain(stage: Stage, frame: THREE.Matrix4, x: number, z: number) {
-  stage.add('city', cyl(0.14, 0.2, 3.2, x, 1.6, z, 0x9cbf5a, 8), frame);
-  for (let i = 0; i < 6; i++) {
-    const a = i * 2.3,
-      leaf = paint(new THREE.CircleGeometry(1, 8), i % 2 ? 0x3f9a3a : 0x58b040)
-        .scale(0.42, 1.25, 1)
-        .translate(0, 1.1, 0)
-        .rotateZ((i % 2 ? 1 : -1) * (0.35 + (i % 3) * 0.3))
-        .rotateY(Math.sin(a) * 0.7)
-        .translate(x, 2.9 + (i % 3) * 0.12, z);
-    stage.soft('city', leaf, frame);
-  }
-}
-
 /** what the first stop sees of Onam week: flower strings down the fronts, the tank garlanded, a small pookalam on
  * its lid, and the flower sellers' heaps on mats along the pavement */
 function firstStop(stage: Stage, slot: number, map: THREE.Texture, rings: number) {
-  headline(stage, slot, ['ONAM', 'ASHAMSAKAL'], {bg: '#ffd21f', fg: '#8a1220', trim: '#e8690f'});
+  headline(stage, slot, ['HAPPY ONAM'], {bg: '#f7efd8', fg: '#8a1220', trim: '#c8982e', words});
   const wall = makeWalls(stage),
     heads: Placed[] = [],
     tones = [ORANGE, YELLOW, ORANGE, 0xfdfbf2];
@@ -258,7 +299,7 @@ function firstStop(stage: Stage, slot: number, map: THREE.Texture, rings: number
   for (const [z, y] of spotsOf(slot)) {
     const frame = balcony(stage, z, y);
     awning(stage, frame, 0xe8690f, 0xffd21f);
-    for (const x of [-3.3, 3.3]) plantain(stage, frame, x, 1.5);
+    for (const x of [-3.3, 3.3]) stage.fine('city', plantain(3.1), inFrame(frame, x, 0, 1.5, x, 1));
   }
   /* flower sellers' mats along the pavement, heaped, nobody at them */
   for (let z = -84; z > -132; z -= 9) {
@@ -277,7 +318,25 @@ export const onam: Dress = (stage, about) => {
     house = stage.houseFrame();
   pookalam(stage, UNITIDE, v(-2.2, 0, 1.1).applyMatrix4(team), 1.3, map, about.rings);
   const near = NARROW ? v(-1.15, -0.5, 1) : v(-1.62, -0.5, 1.9);
-  pookalam(stage, CONTACT, near.applyMatrix4(home), NARROW ? 0.8 : 1.25, map, about.rings);
+  pookalam(stage, CONTACT, near.clone().applyMatrix4(home), NARROW ? 0.8 : 1.25, map, about.rings);
+  /* Thrikkakara Appan in the middle of it, a big one between two small, and the lamp beside */
+  brassLamp(stage, atTheDoor(stage, -1.35, 2.9), 0, 0, 1.5);
+  for (const [spot, k] of [
+    [near.clone().applyMatrix4(home), NARROW ? 0.75 : 1],
+    [v(-2.2, 0, 1.1).applyMatrix4(team), 1],
+  ] as const)
+    for (const [dx, size] of [
+      [0, 0.62],
+      [-0.36, 0.4],
+      [0.36, 0.4],
+    ])
+      stage.fine(
+        k === 1 && spot.z > -600 ? UNITIDE : CONTACT,
+        onathappan(size * k),
+        new THREE.Matrix4()
+          .makeRotationY(0.25)
+          .setPosition(spot.x + dx * k, spot.y + 0.03, spot.z - Math.abs(dx) * 0.1),
+      );
   swing(stage);
   firstStop(stage, claim(stage), map, about.rings);
   /* on the pavement ahead of the first stop, facing across the street */

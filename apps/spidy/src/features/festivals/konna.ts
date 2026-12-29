@@ -21,7 +21,7 @@ import {many, place, type Placed} from '@/features/festivals/bits';
 import {merge, rod, v} from '@/features/festivals/shapes';
 import type {Stage, Zone} from '@/features/festivals/stage';
 
-export const YELLOWS = [0xffd400, 0xffe436, 0xffc400];
+export const YELLOWS = [0xb88800, 0xc49600, 0x9c7000];
 const BARK = 0x8c7a66,
   LEAVES = [0x4f9a35, 0x6cb23f, 0x3c812c];
 
@@ -32,7 +32,7 @@ export const flowerTex = () =>
     g.translate(32, 32);
     for (let k = 0; k < 5; k++) {
       g.rotate((Math.PI * 2) / 5);
-      g.fillStyle = k % 2 ? '#ffffff' : '#fff3d8';
+      g.fillStyle = k % 2 ? '#ffffff' : '#f3e2b0';
       g.beginPath();
       g.ellipse(0, -16, 12, 15, 0, 0, 7);
       g.fill();
@@ -79,20 +79,23 @@ export function racemes(stage: Stage, key: Zone, list: Placed[], flowers: number
       .mul(0.8)
       .add(1);
   mat.positionNode = positionLocal.add(push.mul(positionGeometry.y.negate()).mul(swing));
-  mat.emissiveNode = materialColor.rgb.mul(
-    mix(
-      vec3(glow),
-      vec3(1, 0.5, 0.11).mul(
-        smoothstep(GY + 9, GY + 24, high)
-          .mul(-0.6)
-          .add(1.05),
-      ),
-      dusk,
-    ).mul(0.6),
-  );
+  mat.emissiveNode = materialColor.rgb
+    .mul(
+      mix(
+        vec3(glow),
+        vec3(1, 0.5, 0.11).mul(
+          smoothstep(GY + 9, GY + 24, high)
+            .mul(-0.6)
+            .add(1.05),
+        ),
+        dusk,
+      ).mul(0.6),
+      /* the film look pales a bright yellow to cream: with some blue taken away it stays the gold it is */
+    )
+    .add(vec3(0, 0, -0.16).mul(dusk.oneMinus()));
   many(stage, key, racemeShape(flowers), mat, list);
   stage.tick(t => {
-    glow.value = 0.42;
+    glow.value = 0.16;
     dusk.value = stage.sky.lit;
     if (stage.calm) return;
     time.value = t;

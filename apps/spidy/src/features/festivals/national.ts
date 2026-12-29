@@ -16,6 +16,8 @@ import {homeWall, streetLine, STREET_LINES, tankRim} from '@/features/festivals/
 import {ball, box, cyl, rod, v} from '@/features/festivals/shapes';
 import {CONTACT, makeWalls, teamLine, TRAVALET, UNITIDE} from '@/features/festivals/spots';
 import type {Dress, Stage} from '@/features/festivals/stage';
+import republicWords from '@/features/festivals/letters/republic';
+import independenceWords from '@/features/festivals/letters/independence';
 
 /* India saffron, white, India green and the navy of the wheel */
 const SAFFRON = '#ff671f',
@@ -160,18 +162,62 @@ export function bunting(
       for (let i = 0; i < count; i++) {
         const f = (i + 0.5) / count,
           p = at(f),
+          bow = Math.sin(i * 2.7 + phase) > 0 ? 1 : -0.7,
           corners = [
+            /* thin paper: its middle bellies out, one way or the other, and its tip curls */
             p.clone().addScaledVector(along, -0.17 * big),
             p.clone().addScaledVector(along, 0.17 * big),
-            p.clone().add(v(0, -0.5 * big, 0)),
+            p
+              .clone()
+              .addScaledVector(along, -0.085 * big)
+              .addScaledVector(across, bow * 0.05 * big)
+              .add(v(0, -0.25 * big, 0)),
+            p
+              .clone()
+              .addScaledVector(along, 0.085 * big)
+              .addScaledVector(across, bow * 0.075 * big)
+              .add(v(0, -0.25 * big, 0)),
+            p
+              .clone()
+              .addScaledVector(across, bow * -0.05 * big)
+              .add(v(0, -0.5 * big, 0)),
+            /* folded over the string and pasted down */
+            p
+              .clone()
+              .addScaledVector(along, -0.155 * big)
+              .addScaledVector(across, 0.012)
+              .add(v(0, -0.045 * big, 0)),
+            p
+              .clone()
+              .addScaledVector(along, 0.155 * big)
+              .addScaledVector(across, 0.012)
+              .add(v(0, -0.045 * big, 0)),
           ],
           c = colors[n++ % colors.length];
-        corners.forEach((q, k) => {
+        for (const [k, tone] of [
+          [0, 1],
+          [2, 1],
+          [1, 1],
+          [1, 1],
+          [2, 1],
+          [3, 1],
+          [2, 1],
+          [4, 0.94],
+          [3, 1],
+          [0, 0.86],
+          [5, 0.8],
+          [1, 0.86],
+          [1, 0.86],
+          [5, 0.8],
+          [6, 0.8],
+        ]) {
+          const q = corners[k],
+            /* the free tip flutters more than the edge pasted to the string */
+            free = k === 4 ? 0.22 : k === 2 || k === 3 ? 0.08 : 0;
           pos.push(q.x, q.y, q.z);
-          col.push(c.r, c.g, c.b);
-          /* the free tip flutters more than the edge sewn to the string */
-          sway.push(...swayOf(across, drop(f) + (k === 2 ? 0.22 : 0), sag, phase + (k === 2 ? i * 0.9 : 0)));
-        });
+          col.push(c.r * tone, c.g * tone, c.b * tone);
+          sway.push(...swayOf(across, drop(f) + free, sag, phase + (free ? i * 0.9 : 0)));
+        }
         wire.push(at(i / count), at((i + 1) / count));
         wireSway.push(
           ...swayOf(across, drop(i / count), sag, phase),
@@ -199,8 +245,9 @@ export function bunting(
 
 /** what the first stop sees: the flag on a terrace beside him, tricolour paper down the fronts, the day's name */
 function firstStop(stage: Stage, slot: number, id: 'republic' | 'independence') {
-  const lines = id === 'republic' ? ['REPUBLIC DAY', '26 JANUARY'] : ['INDEPENDENCE DAY', '15 AUGUST'];
-  headline(stage, slot, lines, {bg: WHITE, fg: NAVY, trim: GREEN}, false);
+  const lines = [id === 'republic' ? '26 JANUARY' : '15 AUGUST'],
+    words = id === 'republic' ? republicWords : independenceWords;
+  headline(stage, slot, lines, {bg: WHITE, fg: NAVY, trim: GREEN, words}, false);
   /* a public roof: a terrace out from the front, the mast at its outer corner */
   const z = -44 - slot * 24,
     y = 12.5;
@@ -240,7 +287,7 @@ export const national: Dress = stage => {
     ...(slot ? [] : ([[tankRim(stage, -0.16, 1.66, 6), 0.08]] as [THREE.Vector3[], number][])),
     ...STREET_LINES.map((line, i): [THREE.Vector3[], number] => [streetLine(line, i), 0.9]),
     [homeWall(stage), 0.3],
-    [[team.tops[0], team.at(-2.6, 5.9), team.tops[1]], 0.5],
+    [[team.tops[0], team.at(-7.2, 5.5), team.tops[1]], 0.5],
     /* low along the jetty's side, so nothing hangs across the water */
     [[at(TRAVALET, -2.45, 0.8, -2.25), at(TRAVALET, -2.6, 0.8, 1.6)], 0.3],
   ]);

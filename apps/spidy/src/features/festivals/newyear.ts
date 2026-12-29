@@ -12,10 +12,14 @@ import {U} from '@/engine/sky/uniforms';
 import {FULL, GRAVITY, wind} from '@/engine/sky/wind';
 import {minutesThere} from '@/features/weather/mood';
 import {homeWall, streetLine, STREET_LINES, tankRim} from './props';
-import {box, rod, v} from './shapes';
+import {rod, v} from './shapes';
 import {softDot} from './stage';
 import {teamLine, TRAVALET, UNITIDE} from './spots';
+import words from './letters/newyear';
 import type {Dress, Stage} from './stage';
+import {curtain, curtainGlow} from './curtain';
+import {bent, plumCake, STEEL} from './models';
+import {lay, onTheLid} from './setpiece';
 
 const COLORS = [0xffd23f, 0xff5a6e, 0x5ad1ff, 0x8dff9a, 0xff8ae0, 0xfff1d0];
 const LIVES = 2.8,
@@ -192,47 +196,95 @@ function fireworks(stage: Stage) {
   });
 }
 
-/* the seven bars of a digit: a top, b upper right, c lower right, d foot, e lower left, f upper left, g middle */
-const BARS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
-const ENDS: Record<string, number[]> = {
-  a: [0, 1, 1, 1],
-  b: [1, 1, 1, 0.5],
-  c: [1, 0.5, 1, 0],
-  d: [0, 0, 1, 0],
-  e: [0, 0.5, 0, 0],
-  f: [0, 1, 0, 0.5],
-  g: [0, 0.5, 1, 0.5],
-};
+/* how a sign maker bends each figure: strokes of points, 0 to 1 across and 0 to 1 up */
+const oval = (x: number, y: number, rx: number, ry: number, from = 0, to = 1, n = 12) =>
+  Array.from({length: n + 1}, (_, i) => {
+    const a = (from + ((to - from) * i) / n) * Math.PI * 2;
+    return [x + Math.sin(a) * rx, y + Math.cos(a) * ry];
+  });
+const FIGURES: number[][][][] = [
+  [oval(0.5, 0.5, 0.5, 0.5)],
+  [
+    [
+      [0.2, 0.78],
+      [0.55, 1],
+      [0.55, 0.5],
+      [0.55, 0],
+    ],
+  ],
+  [[...oval(0.5, 0.7, 0.48, 0.3, -0.24, 0.36, 9), [0.5, 0.26], [0.02, 0.0], [0.5, 0.0], [1, 0.0]]],
+  [[...oval(0.48, 0.75, 0.42, 0.25, -0.2, 0.47, 8), ...oval(0.48, 0.27, 0.5, 0.27, 0.03, 0.72, 9)]],
+  [
+    [
+      [0.72, 0],
+      [0.72, 0.5],
+      [0.72, 1],
+      [0.0, 0.3],
+      [0.5, 0.3],
+      [1, 0.3],
+    ],
+  ],
+  [[[0.92, 1], [0.5, 1], [0.14, 1], [0.08, 0.56], ...oval(0.46, 0.32, 0.52, 0.32, -0.06, 0.7, 9)]],
+  [[[0.8, 0.98], [0.3, 0.75], ...oval(0.5, 0.3, 0.48, 0.3, -0.25, 0.75, 12)]],
+  [
+    [
+      [0.02, 1],
+      [0.5, 1],
+      [0.98, 1],
+      [0.62, 0.5],
+      [0.36, 0],
+    ],
+  ],
+  [oval(0.5, 0.76, 0.4, 0.24), oval(0.5, 0.26, 0.5, 0.26)],
+  [[...oval(0.5, 0.7, 0.48, 0.3, 0.25, 1.25, 12), [0.7, 0.25], [0.2, 0.02]]],
+];
 
-/** the year that is coming (or has just come), in bulbs on a board that stands on posts on a roof */
+/** the year that is coming (or has just come), as the squares here are lit for it: figures in metal troughs with a
+ * tube of light bent along each, bulbs down their edges, on a frame of angle iron out from the wall */
 function yearSign(stage: Stage) {
   const {date} = kozhikodeToday(),
     year = String(Number(date.slice(0, 4)) + (date.slice(5, 7) === '12' ? 1 : 0)),
     /* narrower on a phone, where the hero has the middle of the picture */
-    wide = NARROW ? 0.95 : 1.25,
-    tall = NARROW ? 2.4 : 2.3,
-    gap = NARROW ? 0.3 : 0.45,
+    wide = NARROW ? 0.95 : 1.15,
+    tall = NARROW ? 2.4 : 2.5,
+    gap = NARROW ? 0.36 : 0.44,
     board = year.length * wide + (year.length + 1) * gap,
     /* out from the front of a building ahead of the first stop, under the first flight */
     /* an upright phone at the first stop sees the right side only */
     side = NARROW ? 1 : -1,
-    middle = v(side * (AVE - board / 2 - 0.25), NARROW ? 21.5 : 18.8, -46),
-    left = middle.x - board / 2 + gap;
-  stage.add('city', box(board, tall + 0.7, 0.14, middle.x, middle.y, middle.z, 0x2a1b30));
+    middle = v(side * (AVE - board / 2 - (NARROW ? 0.25 : 1.7)), NARROW ? 21.5 : 18.8, -46),
+    left = middle.x - board / 2 + gap,
+    low = middle.y - tall / 2,
+    iron = 0x55555c,
+    bar = (a: THREE.Vector3, b: THREE.Vector3, r = 0.05) => stage.fine('city', bent([a, b], r, iron, STEEL, 1, 5));
+  for (const y of [-0.34, 0, 0.34]) {
+    const h = middle.y + y * tall;
+    bar(v(middle.x - board / 2, h, middle.z - 0.12), v(middle.x + board / 2 + side * 0.4, h, middle.z - 0.12));
+  }
+  for (let i = 0; i <= year.length; i++) {
+    const x = middle.x - board / 2 + (i * board) / year.length;
+    bar(v(x, low - 0.25, middle.z - 0.16), v(x, low + tall + 0.25, middle.z - 0.16));
+  }
   for (const y of [-1.2, 1.2])
     stage.bracket(
       'city',
-      v(side * AVE, middle.y + y, middle.z - 0.12),
-      v(side * (AVE - board + 0.2), middle.y + y, middle.z - 0.12),
+      v(side * AVE, middle.y + y, middle.z - 0.18),
+      v(side * (AVE - board - (NARROW ? -0.2 : 1.25)), middle.y + y, middle.z - 0.18),
     );
   [...year].forEach((digit, n) => {
     const x = left + n * (wide + gap);
-    for (const bar of BARS[Number(digit)]) {
-      const [ax, ay, bx, by] = ENDS[bar],
-        at = (px: number, py: number) => v(x + px * wide, middle.y - tall / 2 + py * tall, middle.z + 0.14);
-      /* painted too, so that the year reads by day */
-      stage.add('city', rod(at(ax, ay).setZ(middle.z + 0.08), at(bx, by).setZ(middle.z + 0.08), 0.09, 0xf2d488));
-      stage.lights([at(ax, ay), at(bx, by)], [0xffe08a], 0, 0.3, 2.6);
+    for (const stroke of FIGURES[Number(digit)]) {
+      const path = stroke.map(([a, b]) => v(x + a * wide, low + b * tall, middle.z)),
+        moved = (dz: number) => path.map(p => p.clone().setZ(p.z + dz)),
+        steps = stage.mobile ? 24 : 44;
+      stage.fine('city', bent(path, 0.2, 0xa8182e, [0.35, 0.3, 0], steps, 8).scale(1, 1, 1));
+      stage.fine('city', bent(moved(0.13), 0.12, 0xf4ead0, [0.4, 0, 0.5], steps, 6));
+      stage.fine('city', bent(moved(0.23), 0.052, 0xffe2a0, [0.3, 0, 2.6], steps, 6));
+      const curve = new THREE.CatmullRomCurve3(moved(0.2)),
+        bulbs = Math.round(curve.getLength() / 0.36);
+      stage.lights(curve.getSpacedPoints(Math.max(2, bulbs >> 1)), [0xffd070], 0, 0.36, 1.5);
+      stage.halo(curve.getPointAt(0.3), 0xffb850);
+      stage.halo(curve.getPointAt(0.75), 0xffb850);
     }
   });
 }
@@ -251,10 +303,15 @@ export const newyear: Dress = (stage, about) => {
   const team = teamLine(stage);
   team.feet.forEach((foot, i) => stage.add(UNITIDE, rod(foot, team.tops[i], 0.075, 0xb08a4a)));
   stage.add(TRAVALET, rod(at(TRAVALET, px, 0, -2.25), at(TRAVALET, px, high, -2.25), 0.075, 0xb08a4a));
-  stage.lights([team.tops[0], team.at(-2.6, 5.9), team.tops[1]], many, 0.5, 0.36);
+  stage.lights([team.tops[0], team.at(-7.2, 5.5), team.tops[1]], many, 0.5, 0.36);
   stage.lights([at(TRAVALET, px, high - 0.05, -2.25), at(TRAVALET, NARROW ? -2.6 : 2.45, 0.8, 1.6)], many, 0.3, 0.3);
   yearSign(stage);
-  headline(stage, claim(stage), ['HAPPY', 'NEW YEAR'], {bg: '#1b1440', fg: '#ffd76a', trim: '#ff6a9c'}, false);
+  /* warm white let down the fronts, as the square at Mananchira is lit for the last week of the year */
+  const glows = {at: [] as THREE.Vector3[], tint: [] as number[]};
+  curtain(stage, glows, -82, -132, stage.mobile ? 6 : 3, 30, 13, [0xffd88a, 0xfff0d0]);
+  curtainGlow(stage, glows);
+  lay(stage, onTheLid(stage, 0.72), plumCake(), 0, 0, 0, 0, 0.6);
+  headline(stage, claim(stage), ['HAPPY NEW YEAR'], {bg: '#1b1440', fg: '#ffd76a', trim: '#ff6a9c', words}, false);
   if (!stage.calm) fireworks(stage);
   else {
     /* without motion: a still glow low over the buildings down the avenue, after dark */

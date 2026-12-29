@@ -2,6 +2,7 @@
    Everything else is the original's */
 import * as THREE from 'three/webgpu';
 import {
+  abs,
   cos,
   exp,
   float,
@@ -11,6 +12,7 @@ import {
   attribute,
   sin,
   smoothstep,
+  step,
   uniform,
   uv,
   vec3,
@@ -57,7 +59,16 @@ export function makeGlows(list: Glow[], sky: Sky, calm: boolean) {
   list.forEach((g, i) => {
     g.at.toArray(at, i * 3);
     c.set(g.color).toArray(tint, i * 3);
-    own.set([g.power, g.open ? 1 : 0, g.beat ?? g.at.x * 1.7 + g.at.y * 2.3 + g.at.z * 1.3, g.size], i * 4);
+    /* no white core: told by the sign */
+    own.set(
+      [
+        g.beat === undefined ? g.power : -g.power,
+        g.open ? 1 : 0,
+        g.beat ?? g.at.x * 1.7 + g.at.y * 2.3 + g.at.z * 1.3,
+        g.size,
+      ],
+      i * 4,
+    );
   });
   const lit = uniform(0),
     wet = uniform(0),
@@ -74,12 +85,12 @@ export function makeGlows(list: Glow[], sky: Sky, calm: boolean) {
         .add(sin(time.mul(3.7).add(o.z.mul(1.9))).mul(0.04))
         .mul(calm ? 0 : 1),
     ),
-    strength = o.x
+    strength = abs(o.x)
       .mul(lit)
       .mul(float(1).sub(wet.mul(o.y)))
       .mul(flicker),
     body = exp(r.mul(r).mul(-11)).mul(0.7).add(float(1).sub(r).max(0).pow(3).mul(0.3)),
-    core = smoothstep(0, 0.17, r).oneMinus();
+    core = smoothstep(0, 0.17, r).oneMinus().mul(step(0, o.x));
   m.colorNode = vec4(
     vec3(1, 0.85, 0.55)
       .mul(core)

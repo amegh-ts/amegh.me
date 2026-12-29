@@ -20,6 +20,10 @@ import {
 } from './spots';
 import {rod, v} from './shapes';
 import type {Dress, Stage} from './stage';
+import {claim, headline} from './first';
+import words from './letters/christmas';
+import {plumCake, pulkoodu} from './models';
+import {atTheDoor, lay, onTheLid} from './setpiece';
 
 const RED = 0xff4438,
   GOLD = 0xffc531,
@@ -150,11 +154,11 @@ function teamRoof(stage: Stage) {
   /* a line strung high behind the board */
   const {feet, tops, at} = teamLine(stage);
   feet.forEach((foot, i) => stage.add(UNITIDE, rod(foot, tops[i], 0.08, 0xb08a4a)));
-  const line = [tops[0], at(-5.7, 5.5), at(-2.6, 5.6), at(1.6, 5.4), tops[1]];
+  const line = [tops[0], at(-8.4, 5.5), at(-5.7, 5.5), tops[1]];
   stage.lights(line, LIGHTS, 0.35, 0.36);
-  /* where the camera has wall behind them: at the board's left end, and past his head */
-  stage.star(line[1], 0.68, CREAM);
-  stage.star(at(2.3, 5.4), 0.6, RED);
+  /* where the camera has wall behind them: over the board and at its left end */
+  stage.star(line[2], 0.68, CREAM);
+  stage.star(line[1], 0.55, RED);
 }
 
 /** the ledge in the rain */
@@ -223,7 +227,19 @@ function chaiStalls(stage: Stage) {
   });
 }
 
+/** the crib by the door, its own little lights along the thatch, and the year's plum cake on the lid of the tank */
+function crib(stage: Stage) {
+  const door = atTheDoor(stage, -1.45, 2.95, NARROW ? 0.9 : 1.15),
+    at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(door.frame);
+  lay(stage, door, pulkoodu(stage.mobile ? 170 : 460), 0, 0, 0, 0, 1.1);
+  stage.lights([at(-0.95, 0.74, 0.64), at(0, 1.27, 0.68), at(0.95, 0.74, 0.64)], LIGHTS, 0.03, 0.17);
+  stage.halo(at(0, 0.62, 0.1), 0xffa040, 1.1, 0.4);
+  lay(stage, onTheLid(stage, 0.72), plumCake(), 0, 0, 0, 0, 0.6);
+}
+
 export const christmas: Dress = (stage, about) => {
+  headline(stage, claim(stage), ['HAPPY CHRISTMAS'], {bg: '#a3142c', fg: '#fff6e0', trim: '#f0c050', words}, false);
+  crib(stage);
   for (const part of [alongTheAvenue, overTheStreet, tower, beam, ledger, jetty, teamRoof, ledge, home, chaiStalls])
     part(stage);
   about.festoon = [0xffd76a, 0xff5a4a, 0xfff3d0, 0xffb03a];
