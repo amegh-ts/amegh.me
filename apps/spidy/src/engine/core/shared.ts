@@ -27,6 +27,8 @@ export const live = {
   prepare: null as null | (() => Promise<void>),
   /** he stands or hangs at a stop and nothing is asked of him: the time for work that would hold up a flight */
   resting: false,
+  /** he rests, and rain waits at a stop he may go to: the time to make it ready */
+  rainAhead: false,
   /** work done once a frame, before the scene is drawn */
   before: new Set<() => void>(),
   /** work that needs a started renderer, before anything is compiled */

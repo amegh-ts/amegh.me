@@ -31,26 +31,51 @@ export function makeRain(scene: THREE.Scene, mobile: boolean) {
     before = 0,
     wind = {x: 0, z: 0},
     calm = false;
-  /* built at the first rain, not before: a dry day pays nothing for it */
-  const start = () => {
+  /** what is still to be compiled, and what is being */
+  let parts: THREE.Object3D[] = [],
+    begun = false,
+    beat = 0;
+  const works: Promise<unknown>[] = [];
+  /* built at the first rain. Where rain is known to wait at a stop it is made ready before, while he rests: built in the
+     middle of the flight there it held up a dozen frames. A dry day pays nothing for it */
+  const build = () => {
     world.calm = calm;
     rain = sample(world);
-    const drops = rain.prepare(),
-      renderer = live.renderer!;
-    drops.visible = true;
-    const was = renderer.getRenderTarget();
+    parts = [...rain.prepare().children];
+  };
+  const compileNext = () => {
+    const part = parts.shift()!,
+      renderer = live.renderer!,
+      was = renderer.getRenderTarget();
     renderer.setRenderTarget(live.target);
-    const ready = renderer.compileAsync(drops, live.camera!, scene);
+    works.push(renderer.compileAsync(part, live.camera!, scene).catch(() => {}));
     renderer.setRenderTarget(was);
-    drops.visible = false;
-    void ready
-      .catch(() => {})
-      .then(() => {
-        rain!.show();
-        /* what the weather has been doing already is there */
-        since = performance.now();
-        shown = true;
-      });
+  };
+  const finish = () => {
+    begun = true;
+    void Promise.all(works).then(() => {
+      rain!.show();
+      shown = true;
+    });
+  };
+  /** one piece of it now and then while he rests, the map of what lies dry last */
+  const ahead = () => {
+    if (++beat % 8) return;
+    if (!rain) build();
+    else if (parts.length) compileNext();
+    else {
+      withoutHaze(() => rain!.warm());
+      finish();
+    }
+  };
+  /* the rain map is heights written as colour: the haze must not be mixed into them, or every roof reads as
+     covered and stays dry */
+  const withoutHaze = (draw: () => void) => {
+    const of = scene as unknown as {fogNode: unknown},
+      haze = of.fogNode;
+    of.fogNode = null;
+    draw();
+    of.fogNode = haze;
   };
   live.before.add(() => {
     const amount = Math.min(1, U.uRain.value * 1.25),
@@ -63,10 +88,15 @@ export function makeRain(scene: THREE.Scene, mobile: boolean) {
     LIVE.windZ.value = wind.z;
     LIVE.dark.value = U.uDarkness.value;
     LIVE.flash.value = U.uFlash.value;
-    if (!rain) {
-      if (amount > 0.03 && live.renderer!.hasInitialized()) start();
-      return;
+    const falls = amount > 0.03;
+    if (!begun && live.renderer!.hasInitialized()) {
+      if (falls) {
+        if (!rain) build();
+        while (parts.length) compileNext();
+        finish();
+      } else if (live.rainAhead) ahead();
     }
+    if (!begun) return;
     if (now - picked > 1000) {
       picked = now;
       const near = [...posts].sort((a, b) => a.distanceToSquared(live.focus) - b.distanceToSquared(live.focus));
@@ -84,15 +114,11 @@ export function makeRain(scene: THREE.Scene, mobile: boolean) {
         }
       });
     }
-    /* the rain map is heights written as colour: the haze must not be mixed into them, or every roof reads as
-       covered and stays dry */
-    const haze = (scene as unknown as {fogNode: unknown}).fogNode;
-    (scene as unknown as {fogNode: unknown}).fogNode = null;
-    rain.update(dt);
-    (scene as unknown as {fogNode: unknown}).fogNode = haze;
+    withoutHaze(() => rain!.update(dt));
     /* the weather is still coming up to its strength for the first moments: the ground keeps pace with it, as if it
        had been raining all along */
-    if (shown && now - since < 4000) rain.soak();
+    if (shown && falls && !since) since = now;
+    if (since && now - since < 4000) rain!.soak();
   });
 
   /* the city thins the drops of the last thing added here: something to thin */

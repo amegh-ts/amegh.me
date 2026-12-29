@@ -43,7 +43,7 @@ import {makeRain} from '@/engine/sky/rain';
 import {makeSea} from '@/engine/sky/sea';
 import {WATER} from '@/engine/sky/water';
 import {makeSky} from '@/engine/sky/sky';
-import {makeWeather} from '@/engine/sky/weather';
+import {makeWeather, skies} from '@/engine/sky/weather';
 import {U} from '@/engine/sky/uniforms';
 import {makeShots} from '@/engine/webs/shots';
 import {makeThreads} from '@/engine/webs/threads';
@@ -527,6 +527,9 @@ export async function createCity(
   let still = 0;
   function atRest() {
     shared.resting = engine.settled() && trip.since > 0.5 && !trip.pull;
+    const wet = (i: number) => (lights[i]?.rain ?? 0) > 0.03,
+      beside = trip.at !== null && (wet(trip.at - 1) || wet(trip.at + 1));
+    shared.rainAhead = shared.resting && skies.rains && trip.since > (beside ? 1 : 5);
     still = shared.resting ? still + 1 : 0;
     if (!still) return;
     /* the copies of what lies behind him, a little after each frame */

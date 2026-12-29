@@ -34,6 +34,9 @@ function overcast(c: THREE.Color, t: number, light = 1) {
 export const lightning = (age: number) =>
   age < 0 ? 0 : Math.exp(-(((age - 0.05) / 0.05) ** 2)) + 0.75 * Math.exp(-(((age - 0.26) / 0.07) ** 2));
 
+/** whether it rains at the stops that have rain of their own: not on a day that is known to be dry */
+export const skies = {rains: true};
+
 /** returns the frame step; it gives back how fast the wind carries things, in units a second */
 export function makeWeather(calm: () => boolean) {
   const now: Values = {...STILL},
@@ -91,6 +94,7 @@ export function makeWeather(calm: () => boolean) {
     time += dt;
     /* without a reading there is only the breeze from the sea */
     const live = now.live;
+    skies.rains = !live || now.rain > 0.01;
     blow(
       dt,
       time,

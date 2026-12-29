@@ -77,6 +77,8 @@ In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` hol
 - Phones get half-size pictures (`app/smallHero.ts`); the photo desk and cover maker use the full ones. `hero-build/` makes them all, the small ones too; after a change update the sums in `heroFiles.test.ts`.
 - Programs compile off the frame. Code that adds things to the city after start goes through `warmed()` (`engine/core/warm.ts`); `withExtra` and the extras list already do. On WebGPU a frame does not wait for a program still being made: that part is left out until it is ready.
 - Nothing heavy is put together during his entrance or a flight. `live.resting` (`engine/core/shared.ts`) says when he rests; the copies for far off (`engine/core/far.ts`) are taken a few milliseconds at a time then, and a thing without its copy stays in the picture whole until it has one.
+- Rain is made ready while he rests near a stop that has rain, one piece at a time (`engine/sky/rain.ts`). Building it in the flight there held up a dozen frames.
+- `engine/city/clearance.test.ts` checks every flight, both ways and at both screen sizes, against the buildings, signs, trees, fire escapes and roof tanks. Fire escapes that a flight would touch are left out (`engine/city/escapes.ts`). Something new that stands where he flies: name its instanced mesh and add it to the list there.
 - The level Auto came to rest at is kept (`spidy-level` in local storage), so a slow phone starts there next time.
 - `engine/core/still.ts` shows a picture of the cover while the city loads, except where his entrance plays (every opening on the first stop) and on links to other places. The pictures in `engine/core/stills/` are taken from the live site; take them again after the look changes.
 

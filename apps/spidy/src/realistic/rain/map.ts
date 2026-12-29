@@ -182,6 +182,7 @@ export function makeMapper(world: World) {
       last.copy(world.focus);
       draw();
     },
+    warm: draw,
     /** after a dry spell with no drawing: the next update draws */
     again() {
       wait = 0;

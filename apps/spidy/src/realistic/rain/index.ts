@@ -17,6 +17,8 @@ export interface Rain extends Living {
   /** builds the drops, unseen, and hands them over to be compiled. `show` then fades them in */
   prepare(): import('three/webgpu').Object3D;
   show(): void;
+  /** draws the map of what is covered once, so that the first rain finds it ready */
+  warm(): void;
   /** about a third of the drops */
   less(on: boolean): void;
 }
@@ -49,6 +51,7 @@ export function makeRain(world: World, hero?: () => import('three/webgpu').Vecto
     pace: 1,
     prepare: () => fall.prepare(),
     show: () => fall.show(),
+    warm: () => mapper.warm(),
     less: on => fall.less(on),
     update(dt) {
       const falling = LIVE.rain.value,
