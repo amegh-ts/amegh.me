@@ -529,7 +529,15 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     if (!renderer.hasInitialized() || !scene || !camera || !live.target) return;
     mend();
     neverWait();
-    if (!patched) return;
+    const backend = renderer.backend as unknown as Backend,
+      {createRenderPipeline: make, draw: paint} = backend;
+    /* WebGL can make them aside too, and does so for this one drawing */
+    if (!patched) {
+      backend.createRenderPipeline = (object, given) => make.call(backend, object, given ?? waits);
+      backend.draw = (object, info) => {
+        if (backend.get(object.pipeline).pipeline) paint.call(backend, object, info);
+      };
+    }
     const waits: Promise<unknown>[] = [];
     collecting = waits;
     try {
@@ -551,6 +559,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       }
     } finally {
       collecting = null;
+      if (!patched) Object.assign(backend, {createRenderPipeline: make, draw: paint});
     }
     await Promise.race([Promise.all(waits), new Promise(done => setTimeout(done, 20000))]);
   };

@@ -23,6 +23,8 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
     began: number | null = null,
     share = 0,
     told = 0,
+    /* the city waits for his files. That says nothing about the device */
+    waiting = false,
     ready = false,
     /* a hidden page gets next to no time: the clock stands still for it */
     away = 0,
@@ -52,7 +54,7 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
   );
   const look = () => {
     if (ready || gone || making.signal.aborted || document.hidden) return;
-    const now = verdict(clock(), began, share, told, asked);
+    const now = verdict(clock(), waiting ? null : began, share, told, asked);
     if (now === 'stop') giveUp('too slow on this device');
     else if (now === 'aside') showPictures('meanwhile');
   };
@@ -74,14 +76,26 @@ export function startScene(canvas: HTMLCanvasElement, page: Page, as: Begin, ove
   const last = lastWeather();
   if (last) setMood(moodOf(last, new Date()));
   const sky = loadWeather().then(w => w && !gone && setMood(moodOf(w, new Date())));
-  Promise.all([loadKit(smallHero()), fonts])
-    .then(async ([kit]) => {
+  const kit = loadKit(smallHero());
+  /* the ground needs only the fonts, for its signs. On a phone line his files take a second longer */
+  const arriving = async () => {
+    await fonts;
+    const from = clock();
+    waiting = true;
+    const here = await kit;
+    waiting = false;
+    began = (began ?? from) + clock() - from;
+    return here;
+  };
+  kit.catch(() => {});
+  fonts
+    .then(async () => {
       if (gone || making.signal.aborted) return;
       began = clock();
       const city = await createCity(
         canvas,
         page,
-        kit,
+        arriving(),
         stops,
         extras,
         {

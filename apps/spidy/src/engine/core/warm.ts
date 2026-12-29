@@ -23,10 +23,50 @@ let stage: Stage | null = null;
 /** starts the engine, and whatever must be in the scene before the first program is built */
 async function started(renderer: WebGPURenderer) {
   await renderer.init();
+  endOfLinks ??= linkTogether(renderer);
   watchPasses(renderer);
   live.ready.forEach(f => f());
   live.ready.clear();
 }
+
+/** WebGL answers no question while it links a program: the engine asks a dozen after each one, and stood waiting for the
+    next one every time. While the city loads, all are asked once nothing is being linked. Returns the end of it */
+function linkTogether(renderer: WebGPURenderer) {
+  const backend = renderer.backend as unknown as {
+      isWebGPUBackend?: boolean;
+      createRenderPipeline(object: object, waits: unknown[] | null): void;
+      _completeCompile(object: object, pipeline: object): void;
+      draw(object: {pipeline: object}, info: unknown): void;
+      get(of: object): {pipeline?: unknown};
+    },
+    {createRenderPipeline: make, _completeCompile: complete, draw: paint} = backend,
+    asked: [object, object][] = [];
+  if (backend.isWebGPUBackend) return () => {};
+  /* one that is made on the spot is needed on the spot */
+  let onTheSpot = false;
+  const answer = () => asked.splice(0).forEach(([object, pipeline]) => complete.call(backend, object, pipeline));
+  backend.createRenderPipeline = (object, waits) => {
+    onTheSpot = !waits;
+    try {
+      make.call(backend, object, waits);
+    } finally {
+      onTheSpot = false;
+    }
+  };
+  backend._completeCompile = (object, pipeline) =>
+    onTheSpot ? complete.call(backend, object, pipeline) : void asked.push([object, pipeline]);
+  /* a small drawing of its own, such as the sky's light, may need one of them already */
+  backend.draw = (object, info) => {
+    if (asked.length && !backend.get(object.pipeline).pipeline) answer();
+    paint.call(backend, object, info);
+  };
+  return () => {
+    answer();
+    /* not `draw`: others have put their own round it by now */
+    Object.assign(backend, {createRenderPipeline: make, _completeCompile: complete});
+  };
+}
+let endOfLinks: (() => void) | undefined;
 
 export async function compiled(
   renderer: THREE.WebGLRenderer,
@@ -59,13 +99,18 @@ function compileOne(
 }
 
 /** only what would be drawn now */
-/** the first asking does not wait for the drawing ahead, so that what joins the city meanwhile is compiled beside it;
-    the last one, just before the first picture, waits for both */
+/** the first asking does not wait for the drawing ahead, so that what joins the city meanwhile is compiled beside it:
+    `drawnAhead`, just before the first picture, does */
 let early: Promise<void> | undefined;
 export async function compiledShown(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   await Promise.all([compiled(renderer, scene, camera), mapsIn()]);
   if (early) await Promise.all([early, live.prepare?.()]);
   else early = live.prepare?.();
+}
+/** the last thing before the first picture */
+export async function drawnAhead() {
+  await early;
+  endOfLinks?.();
 }
 
 /** the city says where things are drawn; returns a cleanup */
@@ -78,6 +123,7 @@ export function warmUp(next: Stage) {
     endAhead?.();
     endAhead = null;
     if (stage === next) stage = null;
+    endOfLinks = undefined;
   };
 }
 

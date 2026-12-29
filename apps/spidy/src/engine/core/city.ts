@@ -50,7 +50,7 @@ import {makeThreads} from '@/engine/webs/threads';
 import {openPort, warp} from './devPort';
 import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
-import {endIntro, startIntro, wantsIntro} from './intro';
+import {endIntro, LANDED, SETTLED, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
 import {live as shared} from './shared';
 import {playingIn} from './show';
@@ -58,7 +58,7 @@ import {type Finish, makePost} from './post';
 import {ABOVE, LEVEL, makeQuality} from './quality';
 import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
-import {admit, compiled, compiledShown, onShow, softly, warmed, warmUp} from './warm';
+import {admit, compiled, compiledShown, drawnAhead, onShow, softly, warmed, warmUp} from './warm';
 import {makeMotion, makeTrip, resetMotion} from './state';
 import {installTestHook} from './testHook';
 import {show, watched} from './watch';
@@ -91,14 +91,15 @@ export interface Start {
 }
 
 /** how much of the work before the first picture is done after each piece, as timed on a slowed-down phone page */
-const SHARE = {ground: 0.11, near: 0.2, hero: 0.22, rest: 0.29, copied: 0.3, compiled: 0.78, furnished: 0.8};
+const SHARE = {ground: 0.17, near: 0.25, hero: 0.27, rest: 0.34, copied: 0.37, compiled: 0.92, furnished: 0.93};
 
 /** `ready` resolves once the first picture is drawn. `settled`: the sky has been told what it will be.
     It is made in pieces, with a pause after each: the page goes on meanwhile, and it can be given up */
 export async function createCity(
   canvas: HTMLCanvasElement,
   page: Page,
-  kit: Kit,
+  /** he may still be on his way: the ground is laid meanwhile */
+  arriving: Promise<Kit>,
   stops: StopDef[],
   extras: Extras,
   begin: Start,
@@ -111,9 +112,6 @@ export async function createCity(
     mobile = matchMedia('(max-width:820px),(pointer:coarse)').matches;
   shared.light = light;
   shared.whole = !light;
-  /* asked for at once: nothing else is on its way by now, and they may then be ready with the first picture */
-  const loads = extras.map(load => load());
-  loads.forEach(load => load.catch(() => {}));
   const {renderer, scene, fog, camera, soft, key} = makeStage(canvas, mobile);
   /* how long the page itself has worked on it so far: this tells a weak phone better than what it says of itself */
   let worked = 0,
@@ -121,13 +119,16 @@ export async function createCity(
   const pause = async (share: number) => {
     worked += performance.now() - from;
     begin.report(share);
+    performance.mark('s' + share.toFixed(3));
     await new Promise(done => setTimeout(done));
     from = performance.now();
-    if (!begin.signal.aborted) return;
+    if (begin.signal.aborted) giveUp();
+  };
+  function giveUp(): never {
     life.abort();
     renderer.dispose();
     throw new Error('The city was given up while it was being made.');
-  };
+  }
   const places = stops.map(s => s.place),
     lights = stops.map(s => s.light),
     last = stops.length - 1,
@@ -221,6 +222,14 @@ export async function createCity(
     () => raiseCranes(i - 1),
   ];
 
+  /* waiting for him is not work */
+  worked += performance.now() - from;
+  const kit = await arriving;
+  if (begin.signal.aborted) giveUp();
+  from = performance.now();
+  /* asked for only now: nothing else is on its way, and they may still be ready with the first picture */
+  const loads = extras.map(load => load());
+  loads.forEach(load => load.catch(() => {}));
   const hero = makeRunner(kit);
   hero.root.scale.setScalar(SCALE);
   scene.add(hero.root);
@@ -469,9 +478,9 @@ export async function createCity(
     const {intro, at, since} = trip,
       landed = intro !== null && at !== null;
     motion.landed = landed;
-    motion.settle = landed ? ss(1.15, 1.95, since) : 0;
+    motion.settle = landed ? ss(LANDED, SETTLED, since) : 0;
     motion.introWeight = intro === null ? 0 : 1 - motion.settle;
-    if (intro !== null) root.classList.toggle('named', landed && since > 0.1 && since < 1.2);
+    if (intro !== null) root.classList.toggle('named', landed && since > 0.1 && since < LANDED);
   }
 
   function web() {
@@ -528,7 +537,9 @@ export async function createCity(
     const {at, since, time} = trip,
       {shown} = motion;
     /* he is off to where nothing has been put up yet: it cannot wait for a quiet moment */
-    if (light && up.stops.size < stops.length)
+    /* not for his entrance: the stop he swings in from is far behind him, and making it held up the first picture for
+       a second or more on a weak phone. It comes first once he rests */
+    if (light && trip.intro === null && up.stops.size < stops.length)
       for (const i of new Set([trip.goal, Math.round(shown)])) piecesOf(i).forEach(piece => piece());
     groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
@@ -654,28 +665,11 @@ export async function createCity(
   /** `forced`: a fixed step in seconds, for tests */
   function frame(now: number, forced?: number) {
     if (!primed || lost) return;
-    const raw = now - before;
+    const began = performance.now(),
+      raw = now - before;
     before = now;
     beat++;
-    const began = performance.now();
-    tick(raw, forced);
-    act();
-    entrance();
-    sense();
-    body();
-    follow.update();
-    engine.pokes.update();
-    living.forEach(x => x.update());
-    cues.ground();
-    cues.speak();
-    tingle(motion.sense, points.head, 0, trip.time, camera);
-    const half = Math.tan(rad(camera.fov / 2));
-    inkK.value = (4 * half) / view.height;
-    lens.value = half / Math.tan(rad(20));
-    web();
-    if (motion.landed && trip.since > 1.95) endIntro(engine);
-    weather();
-    surroundings();
+    settle(raw, forced);
     atRest();
     const jumped = trip.snap || trip.reframe;
     if (admit(jumped)) far.soon(jumped);
@@ -709,6 +703,27 @@ export async function createCity(
       }
     } else owed = 0;
     trip.snap = trip.reframe = false;
+  }
+  /** everything in its place for the next picture */
+  function settle(raw: number, forced?: number) {
+    tick(raw, forced);
+    act();
+    entrance();
+    sense();
+    body();
+    follow.update();
+    engine.pokes.update();
+    living.forEach(x => x.update());
+    cues.ground();
+    cues.speak();
+    tingle(motion.sense, points.head, 0, trip.time, camera);
+    const half = Math.tan(rad(camera.fov / 2));
+    inkK.value = (4 * half) / view.height;
+    lens.value = half / Math.tan(rad(20));
+    web();
+    if (motion.landed && trip.since > SETTLED) endIntro(engine);
+    weather();
+    surroundings();
   }
 
   let raf = 0,
@@ -898,6 +913,11 @@ export async function createCity(
       if (shared.renderer?.hasInitialized()) heavy.makeKit(ground);
       else shared.ready.add(() => heavy.makeKit(ground));
     }
+    /* he and the camera take their places first: only what the camera sees is compiled, and it stood elsewhere. What
+       the first picture showed was then compiled on it, a second and more on a weak phone */
+    settle(0, 1 / 60);
+    trip.snap = false;
+    trip.reframe = true;
     const dressed = light ? (performance.now() < PROMPT ? dress() : Promise.resolve()) : null;
     await Promise.all([
       compiledShown(renderer, scene, camera),
@@ -922,6 +942,8 @@ export async function createCity(
       await compiledShown(renderer, scene, camera);
       if (signal.aborted) return;
     }
+    await drawnAhead();
+    if (signal.aborted) return;
     primed = true;
     frame(performance.now(), 1 / 60);
     /* the season is laid with the first picture: what it puts out in a stop is copied again, once he rests. The

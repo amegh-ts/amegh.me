@@ -8,7 +8,7 @@ export type Tell = {first(): void; done(stats: Stats): void; fail(): void};
 export type Portal = {open(): void; size(to: Size): void; stop(): void};
 
 /** how long it takes to break open, ms */
-export const OPENING = 900;
+export const OPENING = 600;
 /** how long the tunnel takes to grow out of the crossing's rings, and its far end to glide to its place, ms */
 const GROW = 700,
   GLIDE = 900;
