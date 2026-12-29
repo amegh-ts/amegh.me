@@ -326,7 +326,8 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       clearTimeout(idle);
       if (held !== null) return;
       if (!observer) {
-        if (reseat()) return;
+        /* the window has changed shape and its resize event is still on the way: nobody scrolled */
+        if (innerWidth !== width || reseat()) return;
         /* scrolling by hand only ever rewrites the address: a jump is what adds to the history */
         const was = store.get().current;
         paint();
