@@ -18,8 +18,7 @@ import {teamLine, TRAVALET, UNITIDE} from './spots';
 import words from './letters/newyear';
 import type {Dress, Stage} from './stage';
 import {curtain, curtainGlow} from './curtain';
-import {bent, plumCake, STEEL} from './models';
-import {lay, onTheLid} from './setpiece';
+import {bent, STEEL} from './models';
 
 const COLORS = [0xffd23f, 0xff5a6e, 0x5ad1ff, 0x8dff9a, 0xff8ae0, 0xfff1d0];
 const LIVES = 2.8,
@@ -310,7 +309,6 @@ export const newyear: Dress = (stage, about) => {
   const glows = {at: [] as THREE.Vector3[], tint: [] as number[]};
   curtain(stage, glows, -82, -132, stage.mobile ? 6 : 3, 30, 13, [0xffd88a, 0xfff0d0]);
   curtainGlow(stage, glows);
-  lay(stage, onTheLid(stage, 0.72), plumCake(), 0, 0, 0, 0, 0.6);
   headline(stage, claim(stage), ['HAPPY NEW YEAR'], {bg: '#1b1440', fg: '#ffd76a', trim: '#ff6a9c', words}, false);
   if (!stage.calm) fireworks(stage);
   else {

@@ -12,7 +12,7 @@ import {many, place, plain, type Placed} from './bits';
 import {awning, balcony, claim, headline, spotsOf} from './first';
 import {DOOR, EAVE, inFrame, points, tankRim} from './props';
 import {box, cyl, merge, paint, rod, swag, v} from './shapes';
-import {CHAI, chaiFrame, CONTACT, COVER, makeWalls, TRAVALET, UNITIDE} from './spots';
+import {CHAI, chaiFrame, CONTACT, makeWalls, TRAVALET, UNITIDE} from './spots';
 import words from './letters/onam';
 import type {Dress, Stage, Zone} from './stage';
 import {blade, blend, onathappan, plantain} from './models';
@@ -263,9 +263,8 @@ function flowerStall(stage: Stage, frame: THREE.Matrix4) {
   hangHeads(stage, 'city', heads);
 }
 
-/** what the first stop sees of Onam week: flower strings down the fronts, the tank garlanded, a small pookalam on
- * its lid, and the flower sellers' heaps on mats along the pavement */
-function firstStop(stage: Stage, slot: number, map: THREE.Texture, rings: number) {
+/** what the first stop sees of Onam week: flower strings down the fronts, the tank garlanded, and the flower sellers' heaps on mats along the pavement */
+function firstStop(stage: Stage, slot: number) {
   headline(stage, slot, ['HAPPY ONAM'], {bg: '#f7efd8', fg: '#8a1220', trim: '#c8982e', words});
   const wall = makeWalls(stage),
     heads: Placed[] = [],
@@ -292,9 +291,6 @@ function firstStop(stage: Stage, slot: number, map: THREE.Texture, rings: number
     string(around, [round[i - 1], v(round[i - 1].x, round[i - 1].y - 0.9, round[i - 1].z)], 1.3);
   }
   hangHeads(stage, 'city', around);
-
-  const tank = stage.stopFrame(COVER);
-  pookalam(stage, COVER, v(-0.85, 0.01, 0.85).applyMatrix4(tank), 0.52, map, rings);
 
   for (const [z, y] of spotsOf(slot)) {
     const frame = balcony(stage, z, y);
@@ -338,7 +334,7 @@ export const onam: Dress = (stage, about) => {
           .setPosition(spot.x + dx * k, spot.y + 0.03, spot.z - Math.abs(dx) * 0.1),
       );
   swing(stage);
-  firstStop(stage, claim(stage), map, about.rings);
+  firstStop(stage, claim(stage));
   /* on the pavement ahead of the first stop, facing across the street */
   flowerStall(stage, inFrame(new THREE.Matrix4(), 11.9, 0.5, -197, -Math.PI / 2, 1.25));
 

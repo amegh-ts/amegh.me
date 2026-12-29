@@ -16,8 +16,7 @@ import {CONTACT, TRAVALET} from './spots';
 import type {Dress, Stage, Zone} from './stage';
 import festWords from './letters/litfest';
 import cityWords from './letters/cityoflit';
-import {bent, block, chair, CLAY, CLOTH, fine, STEEL, turned} from './models';
-import {lay, onTheLid} from './setpiece';
+import {bent, chair, CLOTH, fine, STEEL} from './models';
 
 const COVERS = [0xc92a35, 0x2f7f8f, 0xf0b436, 0x4a2a66, 0x3f8f52, 0xe8690f],
   WOOD = 0x5a3324,
@@ -36,26 +35,6 @@ function stacks(shelf: Placed[], frame: THREE.Matrix4, y: number, spots: [number
         color: COVERS[(rnd(COVERS.length) | 0) % COVERS.length],
       });
 }
-/** a paperback lying flat: covers, a rounded spine, the block of pages a little inside them */
-const bookShape = (color: number) => {
-  const pages = block(0.5, 0.078, 0.36, 0xeadfc4, CLAY, 0.004).translate(0.012, 0, 0),
-    cover = [-1, 1].map(s => block(0.54, 0.01, 0.39, color, [0.32, 0, 0], 0.003).translate(0.01, s * 0.045, 0)),
-    spine = turned(
-      [
-        [0.05, -0.195],
-        [0.05, 0.195],
-      ],
-      color,
-      [0.32, 0, 0],
-      12,
-      1,
-    )
-      .rotateX(Math.PI / 2)
-      .scale(0.5, 1, 1)
-      .translate(-0.255, 0, 0),
-    label = block(0.3, 0.002, 0.1, 0xfff4dc, CLOTH, 0.0005).translate(0.03, 0.051, 0.06);
-  return merge([pages, ...cover, spine, label]);
-};
 const book = () => merge([box(0.42, 0.095, 0.3, 0, 0, 0, 0xffffff), box(0.39, 0.06, 0.012, 0, 0, 0.151, 0xd8d0c0)]);
 const shelve = (stage: Stage, key: Zone, list: Placed[]) =>
   many(stage, key, book(), toon(0xffffff, {vertexColors: true}), list);
@@ -243,10 +222,6 @@ function dressBooks(stage: Stage, rains: boolean) {
   else
     headline(stage, slot, ['LITERATURE FESTIVAL'], {bg: '#f2d9a0', fg: '#2a1a14', trim: '#a8382a', words: festWords});
   fronts(stage, slot, rains);
-  /* what he is reading, left on the lid of the tank */
-  const lid = onTheLid(stage, 0.95);
-  for (const [i, turn] of [0.2, -0.25, 0.5, 0.05].entries())
-    lay(stage, lid, bookShape(COVERS[(i * 2 + 1) % 6]), 0, 0.055 + i * 0.105, 0, turn, i ? 0 : 0.42);
 
   if (!rains) stalls(stage, 'books');
   /* the sand lies on both sides of the jetty, this side of the ferry */

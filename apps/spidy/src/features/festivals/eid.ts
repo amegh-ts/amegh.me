@@ -15,7 +15,7 @@ import {type Dress, type Stage, type Zone} from './stage';
 import eidWords from './letters/eid';
 import bakridWords from './letters/bakrid';
 import {biryaniPot, block, crescent, dates, WOOD as TIMBER} from './models';
-import {atTheDoor, lay, onTheLid} from './setpiece';
+import {atTheDoor, lay} from './setpiece';
 import {curtain, curtainGlow} from './curtain';
 
 const WARM = [0xffd76a, 0xffc46a, 0xfff0c8],
@@ -261,8 +261,7 @@ function firstShops(stage: Stage, slot: number, stripe: number, edge: string) {
   for (const c of caps) stage.soft('city', paint(dome.clone(), 0xfafaf2), c.at);
 }
 
-/** by the door a brass tray of dates on a low stool and the biryani pot, its lid sealed on with dough; a smaller pair
- * of them on the lid of the tank */
+/** by the door a brass tray of dates on a low stool and the biryani pot, its lid sealed on with dough */
 function atHome(stage: Stage) {
   const door = atTheDoor(stage, -0.95, 2.75),
     round = stage.mobile ? 20 : 40,
@@ -272,9 +271,6 @@ function atHome(stage: Stage) {
     for (const z of [-0.36, 0.36]) lay(stage, door, block(0.08, 0.42, 0.08, WOOD, TIMBER, 0.02), 0.42 + x, 0.21, z);
   lay(stage, door, block(0.95, 0.07, 0.95, WOOD, TIMBER, 0.03), 0.42, 0.45, 0, 0, 0.75);
   lay(stage, door, dates(0.44, many), 0.42, 0.485, 0);
-  const lid = onTheLid(stage, 0.6);
-  lay(stage, lid, biryaniPot(0.42, round), -0.25, 0, -0.2, 0.4, 0.62);
-  lay(stage, lid, dates(0.32, many), 0.4, 0, 0.22, 0, 0.45);
 }
 
 /** crescents of light on the lines over the street, as the shopping street hangs them, and one on the tank's cane */

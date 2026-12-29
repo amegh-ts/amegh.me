@@ -37,11 +37,13 @@ function star() {
       V(1, 1, 1),
     ),
     at = V();
+  let hung = 0;
   tower({
     stopFrame: () => frame,
     lights: () => {},
     add: () => {},
-    star: (tied: THREE.Vector3, size: number) => at.copy(tied).setY(tied.y - HANG * size),
+    /* the big one is hung first; the small ones are under the rim */
+    star: (tied: THREE.Vector3, size: number) => void (hung++ || at.copy(tied).setY(tied.y - HANG * size)),
   } as unknown as Stage);
   return at;
 }

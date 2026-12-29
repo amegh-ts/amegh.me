@@ -1,11 +1,11 @@
-/* what is set down with care: the one thing of each festival that is looked at closely, on the lid of the tank he
- * stands on and by the door at home */
+/* what is set down with care: the one thing of each festival that is looked at closely, by the door at home.
+ * Nothing is set down on the lid of the tank he stands on: a water tank is no table */
 import * as THREE from 'three';
 import {NARROW} from '@/engine/lib/props';
 import * as make from './models';
 import {inFrame} from './props';
 import {v} from './shapes';
-import {CONTACT, COVER} from './spots';
+import {CONTACT} from './spots';
 import type {Stage, Zone} from './stage';
 
 /** a place to lay things out: x to the right, z toward the one who looks. `lift` is the floor's height */
@@ -14,13 +14,6 @@ export interface Table {
   frame: THREE.Matrix4;
   /** nearer the eye, so worth more points */ near: boolean;
 }
-
-/** on the lid of the tank, in front of him and to his side, clear of his feet and of the hatch */
-export const onTheLid = (stage: Stage, size = 0.62): Table => ({
-  key: COVER,
-  frame: inFrame(stage.stopFrame(COVER), NARROW ? -0.98 : -1.0, 0.012, NARROW ? 0.74 : 0.82, 0.25, size),
-  near: true,
-});
 
 /** on the floor before the house, left of the door */
 export const atTheDoor = (stage: Stage, x = -1.3, z = 2.75, size = 1): Table => ({

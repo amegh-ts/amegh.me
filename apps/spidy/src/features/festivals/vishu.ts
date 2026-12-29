@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
 import {NARROW} from '@/engine/lib/props';
 import {hourNow, place, type Placed} from './bits';
-import {konnas, racemes, YELLOWS} from './konna';
+import {makeRandom} from '@/engine/lib/random';
+import {konnas, racemes, sprays, YELLOWS} from './konna';
 import {box, merge, v} from './shapes';
 import {sandbank} from './beach';
 import {balcony, claim, headline, spotsOf} from './first';
@@ -12,7 +13,7 @@ import {frameOf, picks, seenAt} from './frame';
 import {CHAI, chaiFrame, CONTACT, COVER, TRAVALET} from './spots';
 import {softDot, type Dress, type Stage} from './stage';
 import words from './letters/vishu';
-import {atTheDoor, brassLamp, kani, onTheLid} from './setpiece';
+import {atTheDoor, brassLamp, kani} from './setpiece';
 import {tankRim} from './props';
 
 /* two ahead of the first stop, one further on, one near home: x, z, height in units (11 to 14 m) */
@@ -32,8 +33,6 @@ function atHome(stage: Stage, house: THREE.Matrix4) {
   const door = atTheDoor(stage, -1.2, 2.85, 1.05);
   kani(stage, door);
   brassLamp(stage, door, -1.12, 0.05, 1.6);
-  const lid = onTheLid(stage, 0.5);
-  kani(stage, lid);
 
   /* the room behind: dim, the lamp's warmth on the floor and wall */
   const high = DOORWAY.to - DOORWAY.from,
@@ -150,34 +149,29 @@ function kaniWindows(stage: Stage) {
   stage.tick(() => mat.color.setScalar(0.34 + 0.76 * stage.sky.lit));
 }
 
-/** what the first stop sees: konna hung thick round the rim of the tank, over the small kani on its lid, and down
- * the fronts, and the greeting */
+/** what the first stop sees: konna hung in bunches round the rim of the tank and down the fronts, and the greeting */
 function firstStop(stage: Stage) {
   headline(stage, claim(stage), ['HAPPY VISHU'], {bg: '#ffe27a', fg: '#6a1c14', trim: '#c8801e', words});
-  const rim = tankRim(stage, -0.12, 1.6, stage.mobile ? 16 : 30),
+  const rnd = makeRandom(415),
+    rim = tankRim(stage, -0.1, 1.6, stage.mobile ? 12 : 17),
     hung: Placed[] = [];
+  /* each bunch is two or three chains off one twig, long and short, with air between it and the next */
   rim.forEach((p, i) => {
-    /* gathered in bunches, longer and shorter by turns */
-    for (let k = 0; k < 2; k++)
+    const chains = i % 3 === 1 ? 3 : 2;
+    for (let k = 0; k < chains; k++)
       hung.push({
         at: place(
-          p.clone().add(v(0, k * 0.05, 0)),
-          0,
-          i * 2.3 + k,
-          Math.sin(i * 1.9) * 0.2,
-          0.42 + 0.3 * Math.abs(Math.sin(i * 0.8 + k)),
+          p.clone().add(v(rnd(-0.05, 0.05), rnd(-0.03, 0.03), rnd(-0.05, 0.05))),
+          rnd(-0.08, 0.08),
+          rnd(6.28),
+          (k - (chains - 1) / 2) * 0.3 + rnd(-0.06, 0.06),
+          rnd(0.5, 0.86) * (k ? 0.85 : 1),
         ),
-        color: YELLOWS[(i + k) % 3],
+        color: YELLOWS[(rnd(3) | 0) % 3],
       });
   });
-  const lid = onTheLid(stage, 0.5);
-  for (const [x, y, z, tilt] of [
-    [-0.1, 1.16, -0.24, -0.5],
-    [0.05, 1.12, -0.22, 0.6],
-    [-0.6, 0.6, 0.12, -0.9],
-  ])
-    hung.push({at: place(v(x, y, z).applyMatrix4(lid.frame), 0, x * 9, tilt, 0.28), color: YELLOWS[0]});
-  racemes(stage, COVER, hung, stage.mobile ? 7 : 12);
+  racemes(stage, COVER, hung, stage.mobile ? 18 : 31);
+  sprays(stage, COVER, rim);
 }
 
 export const vishu: Dress = stage => {
@@ -212,7 +206,7 @@ export const vishu: Dress = stage => {
       [0.07, 0.55],
     ])
       tuck(v(x + dx, 2.96, 1.86), long, house, dx * 2);
-  racemes(stage, CONTACT, sprigs.splice(0), stage.mobile ? 8 : 10);
+  racemes(stage, CONTACT, sprigs.splice(0), stage.mobile ? 14 : 24);
 
   const fronts: Placed[] = [];
   for (const spot of CHAI) {
@@ -227,7 +221,7 @@ export const vishu: Dress = stage => {
           color: YELLOWS[fronts.length % 3],
         });
   }
-  racemes(stage, 'city', fronts, 8);
+  racemes(stage, 'city', fronts, stage.mobile ? 8 : 14);
 
   /* the twig the sprigs hang from */
   for (const x of [0.2, 1.72]) stage.add(CONTACT, box(0.2, 0.06, 0.05, x, 2.98, 1.83, 0x4f9a35), house);

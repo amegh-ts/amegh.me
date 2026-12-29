@@ -16,7 +16,7 @@ import type {Dress, Stage} from './stage';
 import deepavaliWords from './letters/deepavali';
 import karthikaWords from './letters/karthika';
 import {block, CLAY, sweetBox, turned, WOOD} from './models';
-import {atTheDoor, brassLamp, lay, onTheLid} from './setpiece';
+import {atTheDoor, brassLamp, lay} from './setpiece';
 import {toon} from '@/engine/lib/materials';
 
 /* 0.4 units is a little under 25 cm: the space between lamps set out by hand */
@@ -163,7 +163,6 @@ export const karthika: Dress = stage => {
   stalls(stage, 'lamps');
   /* the big lamp is lit first, and the small ones from it */
   brassLamp(stage, atTheDoor(stage, -1.5, 2.9), 0, 0, 1.7);
-  brassLamp(stage, onTheLid(stage, 0.6), 0, 0, 1.6);
   const house = stage.houseFrame(),
     row = (a: number[], b: number[], gap = GAP, open = false) => {
       const [p, q] = points(house, a, b);
@@ -218,8 +217,7 @@ export const karthika: Dress = stage => {
   outlineTheCity(stage, stage.mobile ? 800 : 1600);
 };
 
-/** boxes from the sweet shop, open: laddu, jalebi and the halwa this town is known for, on a stool beside the door,
- * and on the lid of the tank with two lamps */
+/** boxes from the sweet shop, open: laddu, jalebi and the halwa this town is known for, on a stool beside the door */
 function sweets(stage: Stage) {
   const door = atTheDoor(stage, -1.25, 2.6, 1.15),
     kinds = ['laddu', 'halwa', 'jalebi'] as const;
@@ -229,14 +227,6 @@ function sweets(stage: Stage) {
   kinds.forEach((kind, i) =>
     lay(stage, door, sweetBox(kind, [0xa8182e, 0x1f6f5a, 0x7a2468][i]), -0.62 + i * 0.62, 0.535, 0, 0.06 * (1 - i)),
   );
-  const lid = onTheLid(stage, 0.8);
-  lay(stage, lid, sweetBox('laddu'), -0.32, 0, -0.05, 0.35, 0.42);
-  lay(stage, lid, sweetBox('halwa', 0x1f6f5a), 0.3, 0, -0.12, -0.1, 0.42);
-  for (const [x, z] of [
-    [-0.12, 0.34],
-    [0.24, 0.32],
-  ])
-    stage.lamp(points(lid.frame, [x, 0, z])[0], 1.25);
 }
 
 /** the squat clay pot a fountain burns in, its paper torn at the mouth */
