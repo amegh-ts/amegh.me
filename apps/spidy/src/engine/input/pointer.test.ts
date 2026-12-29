@@ -36,11 +36,13 @@ function city() {
     view: {width: 1000, height: 800, narrow: false},
     camera: new THREE.PerspectiveCamera(),
     places: [{stance: 'stand'}],
-    points: {chest: V()},
+    points: {chest: V(0, 1, 0)},
+    hero: {root: {position: V()}},
     scenes: [{pick: () => hit.own, press}],
     webs,
     pokes: {find: () => (hit.thing ? thing : null), onHover: () => {}, move: () => {}},
-    toScreen: () => [500, 400],
+    /* his chest in the middle of the picture, his feet 250 under it */
+    toScreen: (p: THREE.Vector3) => [500, 650 - p.y * 250],
     stopYaw: () => 0,
     settled: () => trip.trick === 0,
     scripted: () => state.playing,
@@ -106,6 +108,24 @@ it('shoots and flips again once he is handed back', () => {
   expect(c.webs.shoot).toHaveBeenCalledTimes(1);
   c.click(500, 400);
   expect(c.trip.trick).toBeGreaterThan(0);
+});
+
+it('flips for a click on his hip or his feet too, and not for one beside his legs', () => {
+  for (const [x, y] of [
+    [520, 560],
+    [480, 660],
+  ]) {
+    const c = city();
+    c.run(6);
+    c.click(x, y);
+    expect(c.trip.trick).toBeGreaterThan(0);
+    expect(c.webs.shoot).not.toHaveBeenCalled();
+  }
+  const c = city();
+  c.run(6);
+  c.click(640, 640);
+  expect(c.trip.trick).toBe(0);
+  expect(c.webs.shoot).toHaveBeenCalledTimes(1);
 });
 
 it('drops a press begun in the last moment of a scene instead of keeping it', () => {

@@ -12,7 +12,22 @@ import {onPage} from './page';
 const HELD = 350;
 
 export function listen(e: Engine) {
-  const {trip: s, motion, view, camera, places, points, scenes, webs, pokes, toScreen, settled, scripted, signal} = e,
+  const {
+      trip: s,
+      motion,
+      view,
+      camera,
+      hero,
+      places,
+      points,
+      scenes,
+      webs,
+      pokes,
+      toScreen,
+      settled,
+      scripted,
+      signal,
+    } = e,
     quiet = {passive: true, signal};
   const on = <K extends keyof WindowEventMap>(names: K[], f: (event: WindowEventMap[K]) => void) =>
     names.forEach(n => addEventListener(n, f, quiet));
@@ -30,6 +45,19 @@ export function listen(e: Engine) {
     const [x, y] = toScreen(points.chest),
       reach = view.height * (view.narrow ? 0.1 : 0.16) * part;
     return Math.hypot(event.clientX - x, event.clientY - y) < reach && onPage(event);
+  };
+  /** on any of him: the ring round his chest, or his hips and legs below it, which a finger finds as often */
+  const onHim = (event: MouseEvent) => {
+    if (overHero(event)) return true;
+    const [x, y] = toScreen(points.chest),
+      [fx, fy] = toScreen(hero.root.position),
+      down = {x: fx - x, y: fy - y},
+      along = ((event.clientX - x) * down.x + (event.clientY - y) * down.y) / Math.max(1, down.x ** 2 + down.y ** 2),
+      k = Math.max(0, Math.min(1, along));
+    return (
+      Math.hypot(event.clientX - x - down.x * k, event.clientY - y - down.y * k) <
+        view.height * (view.narrow ? 0.055 : 0.09) && onPage(event)
+    );
   };
   const pick = (event: MouseEvent) =>
     s.at === null ? null : (scenes[s.at].pick?.(event.clientX, event.clientY, toScreen) ?? null);
@@ -70,7 +98,7 @@ export function listen(e: Engine) {
       motion.senseFor = 1.1;
       return;
     }
-    if (overHero(event) && !hanging) {
+    if (!hanging && onHim(event)) {
       if (!webs.busy()) {
         s.trick = 0.001;
         tell('flip');
@@ -184,7 +212,7 @@ export function listen(e: Engine) {
       lit.hover?.(null);
       lit = null;
     }
-    button = found !== null || (free && !reduced && !hangs(places[s.at!]) && overHero(event));
+    button = found !== null || (free && !reduced && !hangs(places[s.at!]) && onHim(event));
     const other = !free || !mouse || found !== null || overHero(event, 0.6);
     pokes.move(other ? null : {x: event.clientX, y: event.clientY});
     cursor();

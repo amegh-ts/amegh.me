@@ -61,14 +61,13 @@ export function Options({choices, set, thumbs, face, flat, titled, keeps, toggle
         )}
         {open === 'Villain' && (
           <>
-            {choices.rival > 0 && (
-              <Pick
-                legend="How they meet"
-                names={MEETS.map(m => m.name)}
-                now={choices.meet}
-                set={meet => set({meet})}
-              />
-            )}
+            <Pick
+              legend="How they meet"
+              names={MEETS.map(m => m.name)}
+              now={choices.rival ? choices.meet : -1}
+              set={meet => set({meet})}
+              off={!choices.rival}
+            />
             <Tiles
               legend="Against"
               names={RIVALS.map(r => r.name)}

@@ -327,6 +327,10 @@ html:has(#cover[open]) {
   background: var(--paper);
   border-top: 3px solid var(--ink);
 }
+.maker fieldset:disabled button {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .maker .btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;

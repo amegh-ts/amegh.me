@@ -39,6 +39,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     /* where the last jump left the page: until it is scrolled away from there, the stop asked for is the one it is
        at, although two stops may share one place at the foot of the plain page */
     landed: number | null = null,
+    /* how tall the page was then, and whether the visitor has touched it since */
+    tall = 0,
+    touched = false,
     width = innerWidth,
     height = innerHeight;
 
@@ -55,7 +58,10 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       return Math.min(max, s.offsetTop + Math.max(0, s.offsetHeight - innerHeight) * 0.5);
     });
   });
-  const sizes = new ResizeObserver(anchors.drop);
+  const sizes = new ResizeObserver(() => {
+    anchors.drop();
+    reseat();
+  });
   for (const el of [document.body, document.querySelector('nav'), ...stops]) if (el) sizes.observe(el);
   const anchor = (i: number) => anchors.get()[i];
   const nearest = () =>
@@ -66,6 +72,16 @@ export function createScroll(stops: HTMLElement[]): Scroll {
   const jump = (i: number) => {
     scrollTo({top: anchor(i), behavior: 'instant'});
     top = landed = scrollY;
+    tall = root.scrollHeight;
+    touched = false;
+  };
+  /* a turned phone may lay the page out again well after its resize event, and the browser then moves the page by
+     itself. Nobody asked for another stop: the page goes back to the one it was on. True if it did */
+  const reseat = () => {
+    if (observer || moving || touched || held !== null || landed === null || root.scrollHeight === tall) return false;
+    arrange();
+    goTo(current, true);
+    return true;
   };
   const paint = () => {
     /* the old scroll position means another stop in the new shape */
@@ -284,6 +300,14 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     },
     {signal},
   );
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const)
+    addEventListener(
+      type,
+      () => {
+        touched = true;
+      },
+      {passive: true, capture: true, signal},
+    );
   addEventListener('wheel', wheel, {passive: false, signal});
   addEventListener(
     'popstate',
@@ -302,6 +326,7 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       clearTimeout(idle);
       if (held !== null) return;
       if (!observer) {
+        if (reseat()) return;
         /* scrolling by hand only ever rewrites the address: a jump is what adds to the history */
         const was = store.get().current;
         paint();
