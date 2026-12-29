@@ -748,15 +748,18 @@ export async function createCity(
   const unwarm = warmUp({renderer, scene, camera});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
   async function furnish(loads: ReturnType<Extras[number]>[]) {
-    /* the stops that were left for later, before anything else: he may set off for the next one at any moment. Each
-       comes in where it cannot be watched, or when he is on his way to it */
-    if (light)
-      for (const i of nearest)
+    /* the stops that were left for later. Each comes in where it cannot be watched, or when he is on his way to it */
+    const raise = async (some: number[]) => {
+      for (const i of some)
         for (const piece of up.stops.has(i) ? [] : piecesOf(i)) {
           await calm();
           if (signal.aborted) return;
           void warmed(piece, false, () => Math.abs(motion.shown - i) < 0.985).then(casters);
         }
+    };
+    /* the next one before anything else: he may set off for it at any moment. The others after the season's and the
+       festival's things, which are looked for from the first stop on */
+    if (light) await raise(nearest.slice(0, 2));
     const putOut: Promise<unknown>[] = [];
     for (const load of loads)
       await load.then(
@@ -764,11 +767,25 @@ export async function createCity(
           if (primed) await calm();
           if (signal.aborted) return;
           /* made in their order at once, so that one still compiling does not hold up the next */
-          putOut.push(warmed(() => putOutOne(make)).then(casters));
+          /* they are spread over the whole city, so part of them is always in view: once the city is up they come in
+             while he rests, or they would never come in at all */
+          putOut.push(
+            warmed(
+              () => putOutOne(make),
+              false,
+              () => shared.resting,
+            ).then(casters),
+          );
         },
         () => console.warn('An extra did not load; the city works without it.'),
       );
     await Promise.all(putOut);
+    if (signal.aborted) return;
+    if (light) {
+      /* what they put out in a stop is missing from its copy */
+      far.renew();
+      await raise(nearest.slice(2));
+    }
     /* one stop after another, the nearest first. Once the city is up, only while he rests: put together during his
        entrance or a flight, they stopped the picture */
     for (const i of nearest) {
