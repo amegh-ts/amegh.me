@@ -23,6 +23,8 @@ export const live = {
   huts: [] as THREE.Vector3[],
   /** the city began light: the first picture waits for nothing it does not show */
   light: false,
+  /** every stop is put up: a light start leaves the far ones for later */
+  whole: true,
   /** builds and waits for what a first picture needs beyond the scene itself: see engine/core/post */
   prepare: null as null | (() => Promise<void>),
   /** he stands or hangs at a stop and nothing is asked of him: the time for work that would hold up a flight */

@@ -8,6 +8,8 @@ import {makeRandom} from '@/engine/lib/random';
 import {U} from '@/engine/sky/uniforms';
 import {pavementSpots, roofSpots, teamRoof, treeSpots, type Spot} from './places';
 import * as shape from './shapes';
+import {live} from '@/engine/core/shared';
+import {warmed} from '@/engine/core/warm';
 import {caught} from './caught';
 import {tank} from './tank';
 
@@ -210,21 +212,26 @@ export function dress(engine: Engine, weights: Weights) {
   for (const [id, w] of Object.entries(weights) as [SeasonId, number][]) {
     make[id](w);
     from += w;
-    const strewn = caught(engine, id, w);
-    for (const {mesh, into} of strewn) {
-      if (into) {
-        into.add(mesh);
-        owned.push(mesh);
-        continue;
-      }
-      root.add(mesh);
-    }
     if (first < 0) continue;
     const {position, azimuth} = engine.places[first],
       on = tank(id, w, new THREE.Vector3(...position), (azimuth * Math.PI) / 180);
     root.add(on.group);
     ticks.push(on.update);
   }
+
+  /** what the wind left on roofs and in the web, once every stop is there to be left on */
+  let strewed = false,
+    ended = false;
+  const strew = () => {
+    strewed = true;
+    if (ended) return;
+    for (const [id, w] of Object.entries(weights) as [SeasonId, number][])
+      for (const {mesh, into} of caught(engine, id, w)) {
+        (into ?? root).add(mesh);
+        if (into) owned.push(mesh);
+      }
+  };
+  if (live.whole) strew();
 
   /* the old trees go in the same frame the season's things are first shown: they may be held back until a flight */
   let sample: THREE.Object3D | null = null,
@@ -243,10 +250,15 @@ export function dress(engine: Engine, weights: Weights) {
   return {
     update(time: number) {
       if (!shown) appear();
+      if (!strewed && live.whole && live.resting) {
+        strewed = true;
+        void warmed(strew);
+      }
       dry.visible = U.uRain.value < 0.15;
       for (const f of ticks) f(time);
     },
     dispose() {
+      ended = true;
       scene.remove(root);
       for (const m of owned) {
         m.removeFromParent();

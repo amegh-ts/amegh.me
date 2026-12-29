@@ -58,7 +58,7 @@ import {type Finish, makePost} from './post';
 import {ABOVE, LEVEL, makeQuality} from './quality';
 import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
-import {admit, compiled, compiledShown, onShow, warmed, warmUp} from './warm';
+import {admit, compiled, compiledShown, onShow, softly, warmed, warmUp} from './warm';
 import {makeMotion, makeTrip, resetMotion} from './state';
 import {installTestHook} from './testHook';
 import {show, watched} from './watch';
@@ -66,6 +66,14 @@ import type {HeroPoints, Solid, StopDef, StopScene, ToScreen} from './types';
 
 /** how long the first picture waits, beyond the city itself, for what is put out in it and for the weather */
 const PATIENCE = 1200;
+/** a light start: once so many ms have gone into making the festival's, the season's and the street's things, no more
+    of them are put out before the first picture. That is the festival's on its days, and the season's on others: each
+    has programs of its own to compile, and all of them held the loader up for over a second. What is not there by then
+    comes in softly once the city is up */
+const DRESSING = 60,
+  /** ms since the page was opened: a device that has come only this far by then puts none of them out before */ PROMPT = 4500,
+  /** ms the first picture waits for their programs, beyond its own */ WAIT = 400,
+  /** ms such a late one takes to come in */ EASE = 1600;
 
 export interface Start {
   /** gives up on it: what is under way ends at the next pause */
@@ -77,7 +85,7 @@ export interface Start {
 }
 
 /** how much of the work before the first picture is done after each piece, as timed on a slowed-down phone page */
-const SHARE = {ground: 0.11, near: 0.2, hero: 0.22, rest: 0.29, copied: 0.3, compiled: 0.74, furnished: 0.78};
+const SHARE = {ground: 0.11, near: 0.2, hero: 0.22, rest: 0.29, copied: 0.3, compiled: 0.78, furnished: 0.8};
 
 /** `ready` resolves once the first picture is drawn. `settled`: the sky has been told what it will be.
     It is made in pieces, with a pause after each: the page goes on meanwhile, and it can be given up */
@@ -96,6 +104,10 @@ export async function createCity(
     root = document.documentElement,
     mobile = matchMedia('(max-width:820px),(pointer:coarse)').matches;
   shared.light = light;
+  shared.whole = !light;
+  /* asked for at once: nothing else is on its way by now, and they may then be ready with the first picture */
+  const loads = extras.map(load => load());
+  loads.forEach(load => load.catch(() => {}));
   const {renderer, scene, fog, camera, soft, key} = makeStage(canvas, mobile);
   const pause = async (share: number) => {
     begin.report(share);
@@ -153,6 +165,7 @@ export async function createCity(
   function raiseStop(i: number) {
     if (up.stops.has(i)) return;
     up.stops.add(i);
+    shared.whole = up.stops.size === stops.length;
     const stop = stops[i]!,
       group = groups[i]!,
       [x0, y0, z0] = stop.place.position,
@@ -524,6 +537,26 @@ export async function createCity(
   /** a moment when he rests, for work that would hold up a flight. One is given at a time */
   const calls: (() => void)[] = [];
   const calm = () => new Promise<void>(done => calls.push(done));
+  /** the picture as it was, laid over the city and melting away: what comes in under it comes in softly */
+  let melting: Animation | null = null;
+  function ease() {
+    const was = document.createElement('canvas'),
+      pen = was.getContext('2d');
+    if (!pen) return;
+    post.redraw();
+    draw();
+    was.width = canvas.width;
+    was.height = canvas.height;
+    pen.drawImage(canvas, 0, 0);
+    /* and again with what comes in: a device at rest on its last picture would never show it. On the next frame, as
+       the edges are smoothed only once in one */
+    requestAnimationFrame(() => post.redraw());
+    was.className = 'was';
+    was.setAttribute('aria-hidden', 'true');
+    canvas.after(was);
+    melting = was.animate([{opacity: 1}, {opacity: 0}], {duration: EASE, easing: 'ease-in-out', fill: 'forwards'});
+    melting.onfinish = () => was.remove();
+  }
   let still = 0;
   function atRest() {
     shared.resting = engine.settled() && trip.since > 0.5 && !trip.pull;
@@ -531,6 +564,8 @@ export async function createCity(
       beside = trip.at !== null && (wet(trip.at - 1) || wet(trip.at + 1));
     shared.rainAhead = shared.resting && skies.rains && trip.since > (beside ? 1 : 5);
     still = shared.resting ? still + 1 : 0;
+    /* he is off: what was may not hang over what is */
+    if (!still && melting) melting.playbackRate = 5;
     if (!still) return;
     /* the copies of what lies behind him, a little after each frame */
     if (still % 2) setTimeout(() => shared.resting && !signal.aborted && far.rest());
@@ -750,7 +785,46 @@ export async function createCity(
   if (!reduced && !late && !document.querySelector('#arrival, #still')) trip.wipe = 1;
   const unwarm = warmUp({renderer, scene, camera});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
-  async function furnish(loads: ReturnType<Extras[number]>[]) {
+  const putOut: Promise<unknown>[] = [],
+    /** what has not been put out yet, and how many are out but still being made ready */
+    later = new Set(loads);
+  let making = 0;
+  /** an extra joins the city. Before the first picture it is simply there. Later they come in together and softly, while
+      he rests: they are spread over the whole city, so part of them is always in view */
+  const welcome = (make: (e: Engine) => CityExtra) => {
+    making++;
+    putOut.push(
+      warmed(
+        () => putOutOne(make),
+        false,
+        () => shared.resting && melting?.playState !== 'running' && softly() >= making + later.size,
+        () => making--,
+        ease,
+      ).then(casters, () => {
+        /* one that cannot be made must not keep the others waiting */
+        making--;
+        missed();
+      }),
+    );
+  };
+  const missed = () => console.warn('An extra could not be put out; the city works without it.');
+  /** a light start puts out what it can beside the compiling of the city, the first in the list first, for as long as
+      `left` lasts. What it does not get to stays in `later` */
+  let left = DRESSING;
+  async function dress() {
+    for (const load of loads) {
+      const make = await load.catch(missed);
+      if (signal.aborted || primed || left <= 0) return;
+      later.delete(load);
+      if (!make) continue;
+      const began = performance.now();
+      welcome(make);
+      left -= performance.now() - began;
+      await new Promise(done => setTimeout(done));
+    }
+    await Promise.all(putOut);
+  }
+  async function furnish() {
     /* the stops that were left for later. Each comes in where it cannot be watched, or when he is on his way to it */
     const raise = async (some: number[]) => {
       for (const i of some)
@@ -760,28 +834,16 @@ export async function createCity(
           void warmed(piece, false, () => Math.abs(motion.shown - i) < 0.985).then(casters);
         }
     };
-    /* the next one before anything else: he may set off for it at any moment. The others after the season's and the
-       festival's things, which are looked for from the first stop on */
+    /* the next one before anything else: he may set off for it at any moment */
     if (light) await raise(nearest.slice(0, 2));
-    const putOut: Promise<unknown>[] = [];
-    for (const load of loads)
-      await load.then(
-        async make => {
-          if (primed) await calm();
-          if (signal.aborted) return;
-          /* made in their order at once, so that one still compiling does not hold up the next */
-          /* they are spread over the whole city, so part of them is always in view: once the city is up they come in
-             while he rests, or they would never come in at all */
-          putOut.push(
-            warmed(
-              () => putOutOne(make),
-              false,
-              () => shared.resting,
-            ).then(casters),
-          );
-        },
-        () => console.warn('An extra did not load; the city works without it.'),
-      );
+    for (const load of later) {
+      const make = await load.catch(missed);
+      if (primed) await calm();
+      if (signal.aborted) return;
+      later.delete(load);
+      /* made in their order at once, so that one still compiling does not hold up the next */
+      if (make) welcome(make);
+    }
     await Promise.all(putOut);
     if (signal.aborted) return;
     if (light) {
@@ -812,8 +874,6 @@ export async function createCity(
     if (!light) await far.build(trip.station, quality.level >= LEVEL.lazy);
     if (signal.aborted) return;
     await pause(SHARE.copied);
-    /* made before the first compile: added afterwards, every program would be made a second time, in view */
-    const loads = light ? [] : extras.map(load => load());
     if (rich()) {
       const heavy = await import('@/engine/look/kit');
       if (signal.aborted) return;
@@ -821,6 +881,7 @@ export async function createCity(
       if (shared.renderer?.hasInitialized()) heavy.makeKit(ground);
       else shared.ready.add(() => heavy.makeKit(ground));
     }
+    const dressed = light ? (performance.now() < PROMPT ? dress() : Promise.resolve()) : null;
     await Promise.all([
       compiledShown(renderer, scene, camera),
       post.warm(),
@@ -831,8 +892,8 @@ export async function createCity(
     await pause(SHARE.compiled);
     let timer = 0;
     await Promise.race([
-      Promise.all([light ? null : furnish(loads), settled]),
-      new Promise(done => (timer = window.setTimeout(done, PATIENCE))),
+      Promise.all([dressed ?? furnish(), settled]),
+      new Promise(done => (timer = window.setTimeout(done, light ? WAIT : PATIENCE))),
     ]);
     clearTimeout(timer);
     if (signal.aborted) return;
@@ -852,7 +913,7 @@ export async function createCity(
     /* an address may have opened a window before the city was built */
     rest();
     onShow();
-    if (light) void furnish(extras.map(load => load()));
+    if (light) void furnish();
   }
   const dispose = () => {
     unwarm();

@@ -84,7 +84,7 @@ export function warmUp(next: Stage) {
 const drawn = (o: THREE.Object3D) => 'material' in o;
 
 let shown = false,
-  waiting: {go: () => void; fresh: THREE.Object3D[]; wanted?: () => boolean}[] = [];
+  waiting: {go: () => void; fresh: THREE.Object3D[]; wanted?: () => boolean; ease?: () => void}[] = [];
 
 export function onShow() {
   shown = true;
@@ -93,16 +93,23 @@ export function onShow() {
 }
 let endAhead: (() => void) | null = null;
 
+/** how many wait for a good moment to come in softly */
+export const softly = () => waiting.filter(w => w.ease).length;
+
 export function admit(covered: boolean) {
   if (!waiting.length || !stage) return false;
-  const {camera} = stage;
-  const before = waiting.length;
-  waiting = waiting.filter(({go, fresh, wanted}) => {
-    if (!covered && !wanted?.() && !outOfSight(camera as THREE.PerspectiveCamera, fresh)) return true;
-    go();
-    return false;
-  });
-  return waiting.length < before;
+  const {camera} = stage,
+    /* settled for all of them before the first goes in: those of one moment come in together */
+    now = waiting.map(({fresh, wanted, ease}) => {
+      if (covered || outOfSight(camera as THREE.PerspectiveCamera, fresh)) return {goes: true, ease: undefined};
+      return {goes: !!wanted?.(), ease};
+    }),
+    going = waiting.filter((_, i) => now[i]!.goes);
+  if (!going.length) return false;
+  now.find(n => n.goes && n.ease)?.ease?.();
+  waiting = waiting.filter((_, i) => !now[i]!.goes);
+  going.forEach(w => w.go());
+  return true;
 }
 
 export async function warmed<T>(
@@ -110,6 +117,7 @@ export async function warmed<T>(
   atOnce = false,
   /** he is there waiting for it: it enters as soon as it is ready, in view or not */ wanted?: () => boolean,
   /** called as it is let in, before anything of it is drawn */ entered?: (made: T) => void,
+  /** called just before it comes in where it can be seen, for it to come in softly */ ease?: () => void,
 ): Promise<T> {
   const had = new Set<THREE.Object3D>();
   stage?.scene.traverse(o => had.add(o));
@@ -161,6 +169,7 @@ export async function warmed<T>(
         },
         fresh: hidden,
         wanted,
+        ease,
       }),
     );
   else reveal();
