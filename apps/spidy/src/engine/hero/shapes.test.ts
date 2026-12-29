@@ -25,7 +25,7 @@ const kit = {
   mask: new THREE.Texture(),
 } as Kit;
 
-/* the pleats, the sash and its tails hang free: a hand may go through them, as through his hair */
+/* the trousers are solid to a hand; the sash and knot hang free: a hand may go through them, as through his hair */
 const {kind, n: many} = kit.parts.cloth!,
   kinds = new Uint8Array(data, kit.base + kind!, many);
 

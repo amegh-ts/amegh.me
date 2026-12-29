@@ -17,7 +17,7 @@ python3 build.py ../src/assets          # hero.bin, the colours and the reliefs,
 | `muscle.py`                    | his muscles at rest, the shading between them, and what tightens when an arm moves          |
 | `arms.py`                      | `arms.npz`: how his skin moves over shoulder, armpit and elbow, on top of his bones         |
 | `body.py`                      | armlets and anklets                                                                         |
-| `dhoti.py`                     | dhoti, pleats, sash and its tails, and how far each point may swing                         |
+| `dhoti.py`                     | dhoti, sash and knot, and how far each point may swing                         |
 | `head.py`                      | the hair, locks made of strips with the strands painted on them (`hair.webp`), and the band |
 | `kit.py`                       | reads and writes `hero.bin`                                                                 |
 

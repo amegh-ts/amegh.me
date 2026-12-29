@@ -6,7 +6,7 @@ import {wind} from '@/engine/sky/wind';
 import type {Kit} from '@/engine/hero/suit';
 import {holds} from './collide.kit';
 import {box, distance, settle} from '@/engine/solids/shapes';
-import {makeDrape, OUTER, PLEATS, TAILS, TROUSERS} from './drape';
+import {makeDrape, OUTER, TROUSERS} from './drape';
 import {track} from './motion';
 import {POSES, type Pose} from './poses';
 import {makeRunner} from './skeleton';
@@ -147,7 +147,7 @@ describe('the dhoti', () => {
     30_000,
   );
 
-  /** stands him for `seconds`, and says how fast the pleats and tails then move, metres a second */
+  /** stands him for `seconds`, and says how fast the loose cloth then moves, metres a second */
   function stand(h: ReturnType<typeof hang>, seconds: number, strength: number) {
     Object.assign(wind, {x: 1, z: 0, strength});
     const {points, away, like} = h.drape,
@@ -160,7 +160,7 @@ describe('the dhoti', () => {
       /* the last second is measured */
       if (i < (seconds - 1) * 60) continue;
       for (let n = 0; n < away.length; n++) {
-        if (!away[n] || (like[n] !== PLEATS && like[n] !== TAILS)) continue;
+        if (!away[n] || like[n] !== TROUSERS) continue;
         point.fromArray(points, n * 3);
         sum += point.distanceTo(near.fromArray(was, n * 3)) * 60;
         count++;
@@ -173,7 +173,8 @@ describe('the dhoti', () => {
     const h = hang();
     h.rig.pose(POSES.stand, 0, look, holds(), 0, 0);
     expect(stand(h, 10, 0)).toBeLessThan(0.003);
-    expect(stand(h, 3, 0.3)).toBeGreaterThan(0.01);
+    /* the trousers are what is left to stir: they hold more than the pleats did */
+    expect(stand(h, 3, 0.3)).toBeGreaterThan(0.004);
     expect(h.look().inside).toBeLessThan(0.01);
     expect(h.look().pulled).toBeLessThan(0.01);
   }, 30_000);

@@ -1,4 +1,4 @@
-"""the dhoti: two loose legs gathered at the calf, a fan of pleats down the front, a sash with a knot and two tails.
+"""the dhoti: two loose legs gathered at the calf and a sash with a knot. (Kinds 1, pleats, and 3, tails, were taken away: they went through walls.)
 All of it but the sash hangs free: `far` says how many millimetres a point may leave the place his skin gives it"""
 import numpy as np
 M, IN = 32, 12           # columns from the middle of the front round to the back, and under him from back to front
@@ -121,22 +121,6 @@ def build():
         rows.append(row); m.grid(rows, s < 0)
     return m
 
-def panel(m):
-    """the pleats tucked in at the waist: cloth folded to and fro, opening like a fan"""
-    C, R = 25, 17; rows = []
-    for r in range(R):
-        t = r / (R - 1); y = 1.075 - .50 * t; wide = .052 + .050 * t; row = []
-        for c in range(C):
-            u = c / (C - 1) * 2 - 1
-            zig = [0, 1, 0, -1][c % 4]
-            z = .170 + .012 * np.sin(min(1, t * 1.6) * np.pi / 2) - .02 * t + zig * (.0050 + .0085 * t) - u * u * .022
-            x = u * wide + [0, .35, 0, -.35][c % 4] * wide / C
-            yy = y - .022 * np.cos(u * np.pi / 2) * t
-            w = {'hips': 1.} if t < .25 else {'hips': 1 - .3 * ss(.25, .8, t), 'thL': .15 * ss(.25, .8, t), 'thR': .15 * ss(.25, .8, t)}
-            row.append(m.add((x, yy, z), ((c + .5) / C, t), w, 0 if r < 2 else 30 + 330 * ss(0, .8, t), 1))
-        rows.append(row)
-    m.grid(rows)
-
 def sash(m):
     """wound twice round the waist: rigid, it goes with hips and spine"""
     C = 72
@@ -162,23 +146,11 @@ def sash(m):
             row.append(m.add(tuple(np.array([kx, ky, kz]) + d + n * .012), (j / 16, .2 + i / 8 * .5), {'hips': .85, 'spine': .15}, 0, 2))
         rows.append(row)
     m.grid(rows, True)
-    # its two tails
-    for k, (lean, l, w0) in enumerate(((.05, .36, .034), (-.035, .29, .031))):
-        C, R = 5, 15; rows = []
-        for r in range(R):
-            t = r / (R - 1); row = []
-            c0 = np.array([kx, ky - .012, kz]) + n * (.016 + .030 * t + k * .008) + side * (lean * t) + np.array([0, -l * t, 0])
-            for c in range(C):
-                u = c / (C - 1) * 2 - 1
-                p = c0 + side * u * w0 * (.45 + .65 * ss(0, .5, t)) + n * (.006 * np.cos(u * 4 + t * 3))
-                row.append(m.add(tuple(p), (c / (C - 1), t), {'hips': .9, 'spine': .1}, 0 if r < 2 else 40 + 420 * ss(0, .7, t), 3))
-            rows.append(row)
-        m.grid(rows)
 
 def part(names):
-    """everything as one part of hero.bin. The picture has the trousers in its left 3/4; right of them pleats, sash, tails"""
+    """everything as one part of hero.bin. The picture has the trousers in its left 3/4; right of them the sash (the spots once used by pleats and tails stay empty, kinds 1 and 3 are unused)"""
     import kit
-    m = build(); panel(m); sash(m)
+    m = build(); sash(m)
     pos = np.array(m.pos); uv = np.array(m.uv, float); kind = np.array(m.kind); idx = np.array(m.idx)
     box = {0: (0, 0, .70, 1), 1: (.71, 0, .28, .62), 2: (.71, .64, .28, .14), 3: (.71, .80, .28, .19)}
     out = np.zeros_like(uv)
@@ -193,7 +165,6 @@ def part(names):
         for j, (v, b) in enumerate(w): si[i, j] = b; sw[i, j] = q[j]
     nor = kit.normals(pos, idx)
     far = np.round(np.minimum(np.array(m.far), 510) / 2).astype('u1')
-    far[kind == 1] = np.round(far[kind == 1] * .72)
     return dict(pos=pos, nor=nor, uv=out, si=si, sw=sw, idx=idx, more=dict(far=far, kind=kind.astype('u1')))
 
 if __name__ == '__main__':

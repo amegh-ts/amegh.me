@@ -1,4 +1,4 @@
-/* The dhoti, its pleats and the tails of his sash: real cloth, not skin. Every point has a place his bones give it and
+/* The dhoti: real cloth, not skin. Every point has a place his bones give it and
    may leave that place by so many millimetres, less where the cloth is held (waist, calf), more where it hangs free.
    In between it keeps its length, falls, lags behind him, blows in his own wind and lies on his legs instead of
    cutting through them. All of it is worked out in his own space, in metres, on the processor: a few thousand points,
@@ -13,10 +13,9 @@ export interface Cut {
   kind: Uint8Array;
 }
 /* the kinds */
+/* 1 and 3 were a panel of pleats and the tails of the sash: they went through walls and are gone, but the numbers stay */
 export const TROUSERS = 0,
-  PLEATS = 1,
-  SASH = 2,
-  TAILS = 3;
+  SASH = 2;
 
 /** a leg or the trunk as the cloth feels it: from one end to the other in the bone's own space, thick there and here */
 type Round = {
@@ -171,87 +170,6 @@ export function makeDrape(
       }),
     giveA = share(0),
     giveB = share(1);
-
-  /* what hangs from the waist cannot grow longer than it was woven: each point of it knows where it is tied and how far
-     that is along the cloth. One turn of the edges at a time would let it stretch under its own weight */
-  const tied = new Uint16Array(N),
-    reach = new Float32Array(N).fill(Infinity);
-  for (let n = 0; n < N; n++)
-    if (!away[n] && (like[n] === PLEATS || like[n] === TAILS)) {
-      reach[n] = 0;
-      tied[n] = n;
-    }
-  for (let again = true; again;) {
-    again = false;
-    for (let i = 0; i < lengths.length; i++) {
-      if (stiff[i]! < 0) continue;
-      for (let end = 0; end < 2; end++) {
-        const a = pairs[i * 2 + end]!,
-          b = pairs[i * 2 + 1 - end]!;
-        if (reach[a]! + lengths[i]! < reach[b]! - 1e-6) {
-          reach[b] = reach[a]! + lengths[i]!;
-          tied[b] = tied[a]!;
-          again = true;
-        }
-      }
-    }
-  }
-  /* the trousers as what hangs over them meets them: their points, sorted into little boxes each time */
-  const BOX = 0.064,
-    head = new Int32Array(2048),
-    next = new Int32Array(N),
-    legCloth = Uint16Array.from([...like.keys()].filter(n => like[n] === TROUSERS)),
-    over = Uint16Array.from([...free].filter(n => like[n] !== TROUSERS));
-  const box = (i: number, j: number, k: number) => (i * 73 + j * 179 + k * 283) & 2047;
-
-  /** pleats and tails lie on the trousers, not through them */
-  function layOver() {
-    head.fill(-1);
-    for (let i = 0; i < legCloth.length; i++) {
-      const n = legCloth[i]!,
-        h = box(Math.floor(x[n * 3]! / BOX), Math.floor(x[n * 3 + 1]! / BOX), Math.floor(x[n * 3 + 2]! / BOX));
-      next[n] = head[h]!;
-      head[h] = n;
-    }
-    for (let m = 0; m < over.length; m++) {
-      const o = over[m]! * 3,
-        a = x[o]!,
-        b = x[o + 1]!,
-        c = x[o + 2]!,
-        /* the eight boxes nearest, which hold all that lies within half a box */
-        I = Math.floor(a / BOX - 0.5),
-        J = Math.floor(b / BOX - 0.5),
-        K = Math.floor(c / BOX - 0.5);
-      let near = -1,
-        best = (BOX * BOX) / 4;
-      for (let i = I; i <= I + 1; i++)
-        for (let j = J; j <= J + 1; j++)
-          for (let k = K; k <= K + 1; k++)
-            for (let n = head[box(i, j, k)]!; n >= 0; n = next[n]!) {
-              const d = (a - x[n * 3]!) ** 2 + (b - x[n * 3 + 1]!) ** 2 + (c - x[n * 3 + 2]!) ** 2;
-              if (d < best) {
-                best = d;
-                near = n * 3;
-              }
-            }
-      if (near < 0) continue;
-      const nx = normals[near]!,
-        ny = normals[near + 1]!,
-        nz = normals[near + 2]!,
-        by = 0.008 - ((a - x[near]!) * nx + (b - x[near + 1]!) * ny + (c - x[near + 2]!) * nz);
-      if (by <= 0) continue;
-      /* moved, not thrown */
-      x[o] = a + nx * by;
-      x[o + 1] = b + ny * by;
-      x[o + 2] = c + nz * by;
-      /* and it lies there: no speed into the cloth below, and little along it */
-      const into = Math.min(0, (a - old[o]!) * nx + (b - old[o + 1]!) * ny + (c - old[o + 2]!) * nz);
-      old[o] = old[o]! + nx * (by + into);
-      old[o + 1] = old[o + 1]! + ny * (by + into);
-      old[o + 2] = old[o + 2]! + nz * (by + into);
-      for (let k = o; k < o + 3; k++) old[k] = old[k]! + (x[k]! - old[k]!) * 0.3;
-    }
-  }
 
   /* the bones it hangs on, each as twelve numbers from his rest pose to where he is now */
   const used = names
@@ -422,20 +340,6 @@ export function makeDrape(
         x[o] = skin[o]! + dx * k;
         x[o + 1] = skin[o + 1]! + dy * k;
         x[o + 2] = skin[o + 2]! + dz * k;
-      }
-      if (reach[n]! < Infinity) {
-        const t = tied[n]! * 3,
-          tx = x[o]! - x[t]!,
-          ty = x[o + 1]! - x[t + 1]!,
-          tz = x[o + 2]! - x[t + 2]!,
-          l = tx * tx + ty * ty + tz * tz,
-          long = reach[n]! * 1.03;
-        if (l > long * long) {
-          const k = long / Math.sqrt(l);
-          x[o] = x[t]! + tx * k;
-          x[o + 1] = x[t + 1]! + ty * k;
-          x[o + 2] = x[t + 2]! + tz * k;
-        }
       }
       if (floor - x[o + 1]! > 0) x[o + 1] = floor;
       /* his legs before the ground: a knee on the ground is not to be pushed into */
@@ -687,7 +591,6 @@ export function makeDrape(
       shade();
       pace(1 / rate, true);
       for (let i = 0; i < SETTLE; i++) step(1 / rate, floor);
-      layOver();
       keepAll();
       old.set(x);
     } else {
@@ -742,7 +645,6 @@ export function makeDrape(
         }
         step(h / n, floor);
       }
-      layOver();
       keepAll();
     }
     fresh = false;
