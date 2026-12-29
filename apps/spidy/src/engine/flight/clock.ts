@@ -130,7 +130,7 @@ export function makeClock(e: Engine, page: Page) {
     const farOff = s.dir === want && (want > 0 ? lastLeg > s.leg : lastLeg < s.leg);
     if (farOff && phase > 0.2 && !s.pull && !s.wipe) {
       e.post.keep(e.scene, e.camera);
-      sound.zip();
+      sound.swish();
       s.pull = 1e-4;
       e.post.uniforms.uSide.value = want;
       e.post.uniforms.uPortal.value = jumps++ % 2;

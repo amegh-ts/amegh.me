@@ -91,7 +91,7 @@ export default function Powers(place: CardPlace) {
                     title={p.tools}
                     aria-label={`${p.name}: ${p.tools}`}
                     onClick={() => {
-                      sound.zip();
+                      sound.swish();
                       flyTo(p.id);
                     }}
                   >

@@ -62,7 +62,7 @@ function Pages({id, close, swap}: ReaderProps) {
     const box = stage.current!,
       el = paper.current!;
     const turned = () => {
-      sound.crackle();
+      sound.page();
       box.scrollTo({top: 0, behavior: reduced ? 'auto' : 'smooth'});
     };
     const surface = box.closest('dialog')!;

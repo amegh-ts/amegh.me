@@ -2,7 +2,7 @@ import {lazy, Suspense, useEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
 import {Loads} from '@/ui/Loads';
 import {fullHero} from '@/engine/lib/heroFiles';
-import {shutter} from './click';
+import {shutter} from '@/engine/audio/sound';
 import './photo.css';
 
 /* the printing press loads with the first photograph */
@@ -29,7 +29,7 @@ export function Photo() {
         aria-label="Take a photo"
         aria-haspopup="dialog"
         onClick={() => {
-          if (store.get().sound) shutter();
+          shutter();
           store.set({photo: true});
         }}
       >

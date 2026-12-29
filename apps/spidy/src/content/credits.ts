@@ -45,6 +45,13 @@ export const thanksTo = {
     'Barlow and Barlow Condensed, by The Barlow Project Authors',
     'Both under the SIL Open Font License',
   ],
+  sounds: {
+    text: 'Wind and rain: “Oculus Audio Pack 01” by Oculus VR, LLC, licensed under CC BY 4.0, shortened and levelled. The other sounds are CC0.',
+    links: [
+      {name: 'The pack', href: 'https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/'},
+      {name: 'Its licence', href: 'https://creativecommons.org/licenses/by/4.0/'},
+    ],
+  },
   weather: {text: 'Weather data by Open-Meteo.com', href: 'https://open-meteo.com/'},
 };
 

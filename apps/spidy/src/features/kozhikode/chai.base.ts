@@ -65,7 +65,7 @@ export function makeChai({scene, trip, pokes}: Engine): CityExtra {
         {
           /* the kettle comes to the boil: one long breath of steam */
           time: 1.4,
-          sound: sound.whistle,
+          sound: sound.steam,
           step(k) {
             puffs.forEach((p, i) => {
               const f = part(k, i * 0.11, 0.56 + i * 0.11);

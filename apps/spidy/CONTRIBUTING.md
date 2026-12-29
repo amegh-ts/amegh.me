@@ -10,6 +10,7 @@ The code is cut so that two people rarely touch the same file. One stop is one f
 | add or change a comic issue                      | words in `src/content/issues/`, drawings in `src/features/issues/art/`                     |
 | change what he says in his balloons              | `src/content/quips.ts`; when and where in `src/features/balloons/`                         |
 | change the photo and its front page              | `src/content/frontpage.ts`, `src/features/photo/`                                          |
+| change or add a sound                            | `src/engine/audio/`                                                                        |
 | change the end credits                           | `src/content/credits.ts`, `src/features/credits/`                                          |
 | change the live weather tint and its chip        | `src/features/weather/`, the sky in `src/engine/sky/weather.ts`                            |
 | change how walls and streets look                | `src/engine/city/surfaces.ts`, `walls.ts`; built pieces near the camera in `detail.ts`     |
@@ -110,7 +111,8 @@ A scene returns only the parts it needs: `update`, `performer` (he does somethin
 - `rnd()` is one seeded row of numbers for the whole city. A new call in the middle moves every building after it. Extras use `makeRandom(seed)` for a row of their own.
 - Every extra respects `calm` (visitor prefers no motion: draw a still) and is lighter on phones.
 - Heavy extras load when he comes near, never at start-up.
-- All art is drawn by us in code. No film stills, logos, ripped models or audio.
+- All art is drawn by us in code. No film stills, logos, ripped models or ripped audio.
+- The sounds are the exception: ready-made recordings, free to use and to keep in a public repository (`src/engine/audio/files/`). Each has a line in `SOURCES.md` there, and one that needs a credit is also named in `thanksTo` in `src/content/credits.ts`. Nothing is fetched before the visitor turns sound on, and the rain only with the first rain. No music: Amegh turned it down.
 - `src/engine/core/watch.ts` tells a feature where he is after every frame (`watchHero`) and what the visitor did (`watchDeeds`). `snapshot.ts` takes one picture of the present frame without moving the clock.
 - The corner controls (camera, Options, weather chip) stand at fixed places set in `src/features/options/dock.css` and never move. Cards are kept clear of them; balloons and captions yield to them.
 - A balloon never lies on his face or body. When there is no room beside his head it gets narrower, and only then stays silent (`src/features/balloons/place.ts`).

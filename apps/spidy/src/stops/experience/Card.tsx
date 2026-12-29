@@ -119,7 +119,7 @@ export default function Experience(place: CardPlace) {
                 type="button"
                 className="btn main"
                 onClick={() => {
-                  sound.zip();
+                  sound.swish();
                   flyTo(story.caseStudy!);
                 }}
               >
