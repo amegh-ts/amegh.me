@@ -24,7 +24,7 @@ export interface Move {
 }
 
 /** the flights of these stops, as `core/city.ts` makes them */
-const flights = (places: StopPlace[]) =>
+export const flights = (places: StopPlace[]) =>
   places.slice(0, -1).map((p, i) => {
     const next = places[i + 1];
     return makeLeg(p.position, next.position, i, p.wallRun, p.stance === 'cling', [arrival(p), arrival(next)]);

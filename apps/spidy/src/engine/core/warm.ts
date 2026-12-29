@@ -109,17 +109,24 @@ export async function warmed<T>(
   add: () => T | Promise<T>,
   atOnce = false,
   /** he is there waiting for it: it enters as soon as it is ready, in view or not */ wanted?: () => boolean,
+  /** called as it is let in, before anything of it is drawn */ entered?: (made: T) => void,
 ): Promise<T> {
   const had = new Set<THREE.Object3D>();
   stage?.scene.traverse(o => had.add(o));
   const made = await add();
-  if (!stage) return made;
+  if (!stage) {
+    entered?.(made);
+    return made;
+  }
   const {renderer, scene, camera} = stage,
     fresh: THREE.Object3D[] = [];
   scene.traverse(o => {
     if (drawn(o) && !had.has(o)) fresh.push(o);
   });
-  if (!fresh.length) return made;
+  if (!fresh.length) {
+    entered?.(made);
+    return made;
+  }
   const hidden = fresh.filter(o => o.visible);
   for (const o of hidden) {
     o.visible = false;
@@ -143,6 +150,7 @@ export async function warmed<T>(
       o.visible = true;
       delete o.userData.waiting;
     }
+    entered?.(made);
   };
   if (shown && !atOnce)
     await new Promise<void>(done =>

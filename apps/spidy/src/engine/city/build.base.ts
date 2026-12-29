@@ -3,6 +3,7 @@ import {makeDelta} from '@/engine/core/show';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {bridge} from '@/engine/city/bridge';
+import {clearEscapes} from '@/engine/city/escapes';
 import {clearLamps} from '@/engine/city/lamps';
 import {BUDGET, facadeMeshes, facades} from '@/engine/city/facade';
 import {AVE, BLOCK, GY, INLET, type Lot, SHORE_X, Z0} from '@/engine/city/layout';
@@ -148,14 +149,14 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
     tanks,
     ([x, y, z, s]) => M.compose(P.set(x, y, z), Q.identity(), S.setScalar(s)),
     1,
-  );
+  ).name = 'roof-tanks';
   inst(
     mergeGeometries([bx(1.8, 1.1, 1.4, 0, 0.55, 0, 0xa9adba), bx(1.2, 0.12, 1, 0, 1.12, 0, 0x4a4a58)]),
     vc,
     acs,
     ([x, y, z, s]) => M.compose(P.set(x, y, z), Q.identity(), S.setScalar(s)),
     0.8,
-  );
+  ).name = 'roof-units';
   const iron = 0x2a2230,
     esc = [
       bx(1.1, 0.1, 4.2, 0.55, 0, 0, iron),
@@ -163,11 +164,13 @@ export function build(scene: THREE.Scene, lots: Lot[], places: StopPlace[], mobi
       bx(0.07, 0.07, 4.2, 1.08, 0.5, 0, iron),
     ];
   for (let i = 0; i <= 5; i++) esc.push(bx(0.06, 0.95, 0.06, 1.08, 0.48, -2.1 + i * 0.84, iron));
+  /* none hangs where he flies past */
+  clearEscapes(escapes, places);
   const st = new THREE.BoxGeometry(0.12, 4.1, 0.5).rotateX(0.72).translate(0.55, 1.5, 0);
   esc.push(paintGeo(st, iron));
   inst(mergeGeometries(esc), vc, escapes, ([s, x, y, z]) =>
     M.compose(P.set(x, y, z), Q.setFromAxisAngle(up, s > 0 ? 0 : Math.PI), S.set(1, 1, 1)),
-  );
+  ).name = 'escapes';
   const names = [
     ['NIGHT MARKET', '#0f5a55', '#fff1d0'],
     ['MONSOON FM', '#7a1f3d', '#ffd23f'],

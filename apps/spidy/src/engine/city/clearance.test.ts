@@ -19,6 +19,9 @@ const places = stops.map(s => s.place),
 const BODY = 1.3,
   GROUND = 0.25;
 
+/** what stands on roofs and pavements or hangs on the walls, by name */
+const STANDING = ['sign', 'street-trees', 'escapes', 'roof-tanks', 'roof-units'];
+
 /** buildings, and the facade pieces, signs and trees on and beside them */
 function solids(mobile: boolean) {
   const scene = new THREE.Scene(),
@@ -28,7 +31,7 @@ function solids(mobile: boolean) {
   scene.updateMatrixWorld(true);
   scene.traverse(o => {
     const m = o as THREE.InstancedMesh;
-    if (!m.isInstancedMesh || (m.parent?.name !== 'facades' && m.name !== 'sign' && m.name !== 'street-trees')) return;
+    if (!m.isInstancedMesh || (m.parent?.name !== 'facades' && !STANDING.includes(m.name))) return;
     m.geometry.computeBoundingBox();
     for (let i = 0; i < m.count; i++) {
       m.getMatrixAt(i, M);

@@ -37,6 +37,11 @@ const ROOTS = [
 
 /** from where its two threads are tied to the middle of the schedule */
 const HANG = 11;
+/** while he is not on the beam the schedule hangs this far aside: he comes down with his arms flung wide. Then it swings
+    home, this fast and this well damped */
+const ASIDE_BY = 0.4 * SIZE,
+  SWAY = 3.2,
+  CALM = 0.55;
 
 /** `shapes`: what is solid on the beam, to which the claws and the schedule are added */
 export function docOck(group: THREE.Group, yaw: number, shapes: Shape[] = []): StopScene & {doctor: Shape[]} {
@@ -58,7 +63,7 @@ export function docOck(group: THREE.Group, yaw: number, shapes: Shape[] = []): S
     toLair = new THREE.Matrix4();
   shapes.push(schedule.shape, ...arms.map(a => a.shape));
   /* placed before anything is drawn: what enters late stands right from its first picture */
-  schedule.update(new THREE.Vector3(), 0, 0);
+  schedule.update(new THREE.Vector3(ASIDE_BY, 0, 0), 0, 0);
   lair.visible = web.visible = second.visible = false;
 
   doctor.root.scale.setScalar(BULK);
@@ -74,15 +79,23 @@ export function docOck(group: THREE.Group, yaw: number, shapes: Shape[] = []): S
     hand = V(),
     end = V(),
     goggles = V();
-  let last: number | null = null;
+  let last: number | null = null,
+    aside = ASIDE_BY,
+    drift = 0;
 
   return {
     /* for the act's test */
     doctor: doctor.shapes,
     performer: act.performer,
-    update({time, hero, calm, him}) {
+    update({time, hero, calm, near, him}) {
       const dt = calm || last === null ? 0 : Math.min(0.1, Math.max(0, time - last));
       last = time;
+      const rest = calm || near ? 0 : ASIDE_BY;
+      if (calm) aside = rest;
+      else {
+        drift += (SWAY * SWAY * (rest - aside) - 2 * CALM * SWAY * drift) * dt;
+        aside += drift * dt;
+      }
       const s = calm ? STILL : act.clock,
         t = calm ? 0 : time,
         up = ss(0, CUE.up, s) * (1 - ss(CUE.down, CUE.gone, s)),
@@ -98,7 +111,7 @@ export function docOck(group: THREE.Group, yaw: number, shapes: Shape[] = []): S
 
       /* the schedule: dragged off to the right, shaking while both pull, swinging once it is free */
       shift.set(
-        0.75 * SIZE * drag + 0.045 * fight * Math.sin(t * 47),
+        aside + 0.75 * SIZE * drag + 0.045 * fight * Math.sin(t * 47),
         /* the web drags it down as well; let go, it springs back up */
         -0.42 * (s > CUE.tear ? 0.55 * Math.exp(-after * 9) : pull) + 0.03 * fight * Math.sin(t * 39 + 1),
         /* forward, off the sling behind it */
