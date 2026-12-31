@@ -356,6 +356,12 @@ export function makePost(renderer_: unknown, mobile: boolean) {
   const make = (full: boolean, shaded = false) => {
     const scene = texture(now.texture),
       film = shaded && CINE;
+    /* the levels part here most of all: by night little else tells them from each other on a small screen */
+    const print = film
+      ? {glow: 0.85, reach: 0.75, from: 0.95, depth: 0.55, edge: 0.75}
+      : shaded
+        ? {glow: 0.65, reach: 0.5, from: 0.98, depth: 0.42, edge: 0.55}
+        : {glow: 0.06, reach: 0.4, from: 1.05, depth: 0.22, edge: 0.2};
     let shade: F | null = null;
     if (shaded) {
       const occlusion = held(ao(texture(now.depthTexture!), null as unknown as Node<'vec3'>, live.camera!));
@@ -385,10 +391,10 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       if (lens) hdr = lens.lay(hdr, distance as unknown as THREE.TextureNode);
       if (shade) hdr = hdr.mul(shade);
       if (beams) hdr = beams.apply(hdr);
-      if (full) hdr = hdr.add(held(bloom(scene, film ? 0.6 : mobile ? 0.25 : 0.32, film ? 0.75 : 0.5, film ? 0.95 : 1.05)).rgb.mul(u.uBloom));
+      if (full) hdr = hdr.add(held(bloom(scene, print.glow, print.reach, print.from)).rgb.mul(u.uBloom));
       /* tone map, then give back the contrast and colour that the soft curve takes */
       const shown = renderOutput(vec4(hdr, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb,
-        curved = mix(shown, shown.mul(shown).mul(vec3(3).sub(shown.mul(2))), film ? 0.55 : 0.3);
+        curved = mix(shown, shown.mul(shown).mul(vec3(3).sub(shown.mul(2))), print.depth);
       let c: V3 = mix(vec3(dot(curved, vec3(0.2126, 0.7152, 0.0722))), curved, 1.16);
       /* a film's print: cool in the shade, warm in the light */
       if (film) {
@@ -396,7 +402,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
         c = c.mul(mix(vec3(0.9, 1, 1.1), vec3(1.07, 1, 0.92), light));
       }
       const edge = upUV.sub(0.5);
-      c = c.mul(float(1).sub(dot(edge, edge).mul(film ? 0.75 : 0.34)));
+      c = c.mul(float(1).sub(dot(edge, edge).mul(print.edge)));
       /* the season's tone over the whole picture; strong reds keep their strength */
       c = max(c.sub(0.42).mul(u.uGrade.y).add(0.42).add(c.oneMinus().mul(u.uGrade.z)), vec3(0));
       const g = dot(c, vec3(0.3, 0.56, 0.14)),
