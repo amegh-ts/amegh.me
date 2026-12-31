@@ -5,6 +5,7 @@ import {gzipSync} from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type {Plugin} from 'vite';
 import {defineConfig} from 'vitest/config';
+import {pack} from './src/engine/lib/heroPack.ts';
 
 /** Tags that need the full public address are left out while VITE_SITE_URL is empty. */
 const addressTags = (): Plugin => {
@@ -28,7 +29,8 @@ const addressTags = (): Plugin => {
 };
 
 /** `file?gz` is the address of a gzip copy. Servers do not compress unknown kinds of file (hero.bin) themselves, so the
-    build does, and the browser unpacks it. Development serves the file as it is */
+    build does, and the browser unpacks it. `hero.bin?packed` is put in a better order first (heroPack.ts). Development
+    serves the file as it is */
 const gzipFile = (): Plugin => {
   let build = false;
   return {
@@ -38,13 +40,14 @@ const gzipFile = (): Plugin => {
       build = config.command === 'build';
     },
     load(id) {
-      if (!id.endsWith('?gz')) return;
-      const file = id.slice(0, -3);
+      const [file, how] = id.split('?') as [string, string?];
+      if (how !== 'gz' && how !== 'packed') return;
       if (!build) return `export {default} from ${JSON.stringify(file + '?url')};`;
       this.addWatchFile(file);
       /* not named .gz: some servers would then decode it for us, and others not */
-      const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.(\w+)$/, '.$1z'),
-        ref = this.emitFile({type: 'asset', name, source: gzipSync(readFileSync(file), {level: 9})});
+      const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.(\w+)$/, how === 'gz' ? '.$1z' : '-packed.$1z'),
+        source = readFileSync(file),
+        ref = this.emitFile({type: 'asset', name, source: gzipSync(how === 'gz' ? source : pack(source), {level: 9})});
       return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
     },
   };

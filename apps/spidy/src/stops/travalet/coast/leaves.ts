@@ -51,6 +51,8 @@ export function leafage(instanced = false) {
   const t = SKY.time,
     stir = sin(t.mul(2.3).add(dot(positionGeometry, vec3(1.7, 0.9, 2.3)))).mul(0.045);
   m.positionNode = positionLocal.add(vec3(stir.mul(0.6), stir, stir.mul(0.4)));
+  /* they stir by a finger's breadth: where a copy stands says whether it is in view (outside.ts) */
+  m.userData.stirs = true;
   const toward = normalize(positionWorld.sub(cameraPosition)),
     back = max(dot(toward, sunDir), 0).pow(3).mul(0.9).add(0.07),
     own = diffuseColor.rgb;

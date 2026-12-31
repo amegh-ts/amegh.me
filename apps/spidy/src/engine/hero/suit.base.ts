@@ -52,7 +52,7 @@ export async function loadKit(small = false): Promise<Kit> {
     return t;
   };
   const [data, a, b, c, d, e, f, g] = await Promise.all([
-    heroData(),
+    heroData(small),
     ...PICTURES[small ? 'small' : 'full'].map(picture),
   ] as const);
   if (small) {

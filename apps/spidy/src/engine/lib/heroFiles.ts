@@ -1,5 +1,6 @@
 /* the hero's files, each asked for once: main.tsx starts them before the city's code has arrived, and the loader in
    hero/suit.ts takes them from here. No three.js in this file, it travels in the first chunk */
+import tight from '@/assets/hero.bin?packed';
 import packed from '@/assets/hero.bin?gz';
 import plain from '@/assets/hero.bin?url';
 import strands from '@/assets/hair.webp?url';
@@ -15,6 +16,7 @@ import clothRelief from '@/assets/wrap-relief.webp?url';
 import clothReliefSmall from '@/assets/wrap-relief-1k.webp?url';
 import cloth from '@/assets/wrap.webp?url';
 import clothSmall from '@/assets/wrap-1k.webp?url';
+import {unpack as inFull} from './heroPack';
 
 /** skin, cloth, mask, the relief and gold thread of each, and the strands of his hair. The small ones are for phones, and are made from the full ones (see CONTRIBUTING.md) */
 export const PICTURES = {
@@ -48,13 +50,12 @@ export async function unpack(bytes: ArrayBuffer): Promise<ArrayBuffer> {
 
 const bytes = async (url: string) => (await get(url)).arrayBuffer();
 
-/** hero.bin: packed where the browser can unpack it, else (or if that goes wrong) as it is */
-export const heroData = () =>
+/** hero.bin: packed where the browser can unpack it, else (or if that goes wrong) as it is. `small`: a phone's comes
+    in the order that packs best, the same body in two fifths less */
+export const heroData = (small = false) =>
   once('data', () =>
     typeof DecompressionStream === 'function'
-      ? bytes(packed)
-          .then(unpack)
-          .catch(() => bytes(plain))
+      ? (small ? bytes(tight).then(unpack).then(inFull) : bytes(packed).then(unpack)).catch(() => bytes(plain))
       : bytes(plain),
   );
 
@@ -80,7 +81,7 @@ export const heroPicture = (url: string) =>
 /** starts everything the city will ask for */
 export function preloadHero(small: boolean) {
   const ignore = () => {};
-  heroData().catch(ignore);
+  heroData(small).catch(ignore);
   for (const url of PICTURES[small ? 'small' : 'full']) heroPicture(url).catch(ignore);
 }
 

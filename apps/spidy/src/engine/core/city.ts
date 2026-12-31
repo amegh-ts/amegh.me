@@ -81,6 +81,11 @@ const TOIL = 900,
       came unevenly and he moved in jerks */
   EVEN = 1000 / 30 - 4;
 
+/** a light start puts up the stops within this many of him: the haze hides what lies further off */
+const REACH = 3,
+  /** s of rest at one stop after which the others are put up too */ LULL = 20,
+  /** ms between two stops whose extra scenes are made ready */ PREPARING = 2500;
+
 export interface Start {
   /** gives up on it: what is under way ends at the next pause */
   signal: AbortSignal;
@@ -214,12 +219,11 @@ export async function createCity(
     );
     cranes[i].forEach(g => (g.userData.far = true));
   }
-  /** the stop at `i` as he finds it: its roof, its things, and the cranes on either side */
+  /** what is still missing of the stop at `i` as he finds it: its roof, its things, and the cranes on either side */
   const piecesOf = (i: number) => [
-    () => raiseRoof(i),
-    () => raiseStop(i),
-    () => raiseCranes(i),
-    () => raiseCranes(i - 1),
+    ...(up.roofs.has(i) ? [] : [() => raiseRoof(i)]),
+    ...(up.stops.has(i) ? [] : [() => raiseStop(i)]),
+    ...[i, i - 1].filter(l => legs[l] && !up.cranes.has(l)).map(l => () => raiseCranes(l)),
   ];
 
   /* waiting for him is not work */
@@ -534,13 +538,16 @@ export async function createCity(
 
   /** only what is near him is drawn */
   function surroundings() {
-    const {at, since, time} = trip,
+    const {at, goal, since, time} = trip,
       {shown} = motion;
     /* he is off to where nothing has been put up yet: it cannot wait for a quiet moment */
     /* not for his entrance: the stop he swings in from is far behind him, and making it held up the first picture for
        a second or more on a weak phone. It comes first once he rests */
     if (light && trip.intro === null && up.stops.size < stops.length)
-      for (const i of new Set([trip.goal, Math.round(shown)])) piecesOf(i).forEach(piece => piece());
+      if (at === null || goal === at)
+        for (const i of new Set([goal, Math.round(shown)])) piecesOf(i).forEach(piece => piece());
+      /* sent far off, he is still crouching: one piece a frame, for where he lands and for the stop he comes in from */ else
+        [goal, goal - Math.sign(goal - at)].flatMap(piecesOf).shift()?.();
     groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
     scenes.forEach((s, i) => {
@@ -860,7 +867,7 @@ export async function createCity(
     /* the stops that were left for later. Each comes in where it cannot be watched, or when he is on his way to it */
     const raise = async (some: number[]) => {
       for (const i of some)
-        for (const piece of up.stops.has(i) ? [] : piecesOf(i)) {
+        for (const piece of piecesOf(i)) {
           await calm();
           if (signal.aborted) return;
           void warmed(piece, false, () => Math.abs(motion.shown - i) < 0.985).then(casters);
@@ -881,7 +888,7 @@ export async function createCity(
     if (light) {
       /* what they put out in a stop is missing from its copy */
       far.renew();
-      await raise(nearest.slice(2));
+      return raiseRest(raise);
     }
     /* one stop after another, the nearest first. Once the city is up, only while he rests: put together during his
        entrance or a flight, they stopped the picture */
@@ -889,6 +896,28 @@ export async function createCity(
       if (primed) await calm();
       if (signal.aborted) return;
       await scenes[i].prepare?.();
+    }
+  }
+  /** a light start: the rest of the city comes as he gets near it, or once he has rested for long. A device that has
+      climbed to the full level gets all of it at once */
+  async function raiseRest(raise: (some: number[]) => Promise<void>) {
+    const ready = new Set<number>();
+    while (ready.size < stops.length) {
+      await calm();
+      if (signal.aborted) return;
+      const off = (i: number) => Math.abs(i - motion.shown),
+        all = shared.tier === 'full' || trip.since > LULL,
+        next = stops
+          .map((_, i) => i)
+          .filter(i => !ready.has(i) && (all || off(i) <= REACH))
+          .sort((a, b) => off(a) - off(b)),
+        missing = next.find(i => !up.stops.has(i));
+      if (missing !== undefined) await raise([missing]);
+      else if (next.length) {
+        ready.add(next[0]!);
+        /* it is done only once its things are let in, which may be when he gets there: the others do not wait for that */
+        await Promise.race([scenes[next[0]!]!.prepare?.(), new Promise(done => setTimeout(done, PREPARING))]);
+      }
     }
   }
   /* his pictures go to the card one at a time, the programs compile off the frame, and only then the first picture */

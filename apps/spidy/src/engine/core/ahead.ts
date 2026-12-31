@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type {WebGPURenderer} from 'three/webgpu';
 import {store} from '@/app/store';
 import {live} from '@/engine/core/shared';
+import {outside, turnView} from '@/engine/core/outside';
 
 /** main thread spent after one frame: no new thing is begun past this */
 const SLICE = 2.5;
@@ -102,6 +103,7 @@ export function watchPasses(renderer: WebGPURenderer) {
   const inner = renderer as unknown as Inner & {watched?: boolean};
   if (inner.watched) return;
   inner.watched = true;
+  live.before.add(turnView);
   const draw = inner._renderObjectDirect;
   inner._renderObjectDirect = function (object, material, scene, camera, node, group, clipping, passId) {
     const override = scene.overrideMaterial,
@@ -121,6 +123,7 @@ export function watchPasses(renderer: WebGPURenderer) {
         passes[kind] = {context, scene, camera, node, clipping, override, lights: node.getLights().slice()};
     }
     if (kind === 'main' && live.tier === 'low' && speck(object, material, live.camera!)) return;
+    if (kind === 'main' && live.tier !== 'full' && outside(object, material)) return;
     draw.call(this, object, material, scene, camera, node, group, clipping, passId);
   };
 }
