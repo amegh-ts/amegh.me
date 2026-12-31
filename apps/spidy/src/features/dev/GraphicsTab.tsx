@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from 'react';
+import {LEVELS as CHOICES} from '@/app/prefs';
 import {reduced, useStore} from '@/app/store';
 import {devPort} from '@/engine/core/devPort';
 import {sample, setSample, watch} from '@/engine/look/sample';
@@ -6,7 +7,6 @@ import {changes, chooseGraphics, dress, holdGraphics} from './actions';
 import {Btn, Row, Seg} from './parts';
 import {panel, usePanel} from './state';
 
-const CHOICES = ['auto', 'low', 'medium', 'high'] as const;
 const LEVELS = [0, 1, 2, 3, 4] as const;
 
 export function GraphicsTab() {
@@ -18,27 +18,18 @@ export function GraphicsTab() {
   return (
     <>
       <Row label="Quality" find="graphics tier">
-        <Seg cols={5}>
+        <Seg cols={CHOICES.length}>
           {CHOICES.map(level => (
             <Btn
               key={level}
               kind="choice"
               id={`gfx-${level}`}
-              on={held === null && graphics === level}
-              do={() => void chooseGraphics(level)}
+              on={graphics === level}
+              do={() => chooseGraphics(level)}
             >
               {level}
             </Btn>
           ))}
-          <Btn
-            kind="choice"
-            id="gfx-cine"
-            title="High, drawn sharper"
-            on={held === 'cine'}
-            do={() => void holdGraphics('cine')}
-          >
-            cine
-          </Btn>
         </Seg>
       </Row>
       <Row label="Hold one level (0 full, 4 lightest)" find="graphics quality">

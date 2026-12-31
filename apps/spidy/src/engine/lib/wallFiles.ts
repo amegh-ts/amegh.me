@@ -7,7 +7,7 @@ import colourSmall from '@/assets/walls/colour-small.webp?url';
 import meta from '@/assets/walls/maps.json';
 import normal from '@/assets/walls/normal.webp?url';
 import normalSmall from '@/assets/walls/normal-small.webp?url';
-import {graphics} from '@/app/prefs';
+import {grade} from '@/app/begin';
 import {smallHero} from '@/app/smallHero';
 import {heroPicture} from './heroFiles';
 
@@ -15,7 +15,7 @@ export const LAYERS = meta.layers.length;
 export const MEAN = meta.mean as [number, number, number][];
 
 /** phones and the low level get maps half the size */
-export const smallMaps = () => graphics() === 'low' || smallHero();
+export const smallMaps = () => grade() === 'low' || smallHero();
 export const mapSize = () => (smallMaps() ? 512 : 1024);
 
 export interface WallData {

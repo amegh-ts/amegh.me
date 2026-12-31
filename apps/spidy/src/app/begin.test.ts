@@ -35,11 +35,19 @@ describe('how the site begins', () => {
   it.each([
     ['a phone with 4 GB', {phone: true, cores: 8, memory: 4}, 'low'],
     ['a phone with four cores', {phone: true, cores: 4, memory: 8}, 'low'],
-    ['an iPhone, which says 4 cores and nothing of memory', {phone: true, cores: 4}, 'medium'],
-    ['a strong phone', {phone: true, cores: 8, memory: 8}, 'medium'],
+    ['a cheap phone with plenty of memory', {phone: true, cores: 8, memory: 8, gpu: 'Mali-G52 MC2'}, 'low'],
+    ['an iPhone, which says 4 cores and nothing of memory', {phone: true, cores: 4, gpu: 'Apple GPU'}, 'medium'],
+    ['a newer iPhone', {phone: true, cores: 4, gpu: 'Apple GPU', webgpu: true}, 'high'],
+    ['a phone whose chip is not known', {phone: true, cores: 8, memory: 8}, 'medium'],
+    ['a phone in the middle', {phone: true, cores: 8, memory: 8, gpu: 'Adreno (TM) 660'}, 'medium'],
+    ['a strong phone', {phone: true, cores: 8, memory: 8, gpu: 'ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2)'}, 'high'],
+    ['another strong phone', {phone: true, cores: 8, memory: 8, gpu: 'Mali-G715'}, 'high'],
     ['a modest computer', {phone: false, cores: 4, memory: 4}, 'medium'],
-    ['a computer', {phone: false, cores: 8}, 'high'],
-  ] as const)('gives Auto its first level on %s', (_, device, level) => {
+    ['an office computer', {phone: false, cores: 8, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620)'}, 'medium'],
+    ['a computer', {phone: false, cores: 8, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified)'}, 'high'],
+    ['a strong computer', {phone: false, cores: 16, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070)'}, 'cine'],
+    ['a strong laptop', {phone: false, cores: 10, gpu: 'ANGLE Metal Renderer: Apple M3 Pro'}, 'cine'],
+  ] as const)('picks the first level on %s', (_, device, level) => {
     expect(firstLevel(device, null, false)).toBe(level);
     expect(firstLevel(device, 'full', false)).toBe('low');
   });

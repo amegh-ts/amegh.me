@@ -9,7 +9,7 @@ interface Controls {
   start(): void;
   stop(): void;
   renderer: THREE.WebGLRenderer;
-  quality: {readonly level: number; readonly extras: boolean; readonly mode: string};
+  quality: {readonly level: number; readonly grade: string};
 }
 
 export function installTestHook(engine: Engine, {frame, start, stop, renderer, quality}: Controls) {
@@ -18,7 +18,7 @@ export function installTestHook(engine: Engine, {frame, start, stop, renderer, q
   const hook = {
     start,
     stop,
-    quality: () => ({level: quality.level, extras: quality.extras, mode: quality.mode}),
+    quality: () => ({level: quality.level, grade: quality.grade}),
     hero,
     camera,
     pokes: engine.pokes,

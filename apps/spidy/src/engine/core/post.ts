@@ -40,11 +40,13 @@ import {smoothShade} from '@/engine/core/occlusion';
 import {U} from '@/engine/sky/uniforms';
 import {compiled} from '@/engine/core/warm';
 import {makeShafts} from '@/engine/core/shafts';
+import {CINE, DEEP, PLAIN} from '@/engine/core/grade';
+import {softFar} from '@/engine/core/lens';
 import {live, look} from '@/engine/core/shared';
 import {sample} from '@/engine/look/sample';
 
 export type Post = ReturnType<typeof makePost>;
-export type Finish = 'full' | 'lite' | 'cine';
+export type Finish = 'full' | 'lite';
 
 type F = Node<'float'>;
 type V2 = Node<'vec2'>;
@@ -52,12 +54,12 @@ type V3 = Node<'vec3'>;
 
 export function makePost(renderer_: unknown, mobile: boolean) {
   const renderer = renderer_ as THREE.WebGPURenderer;
-  /* a desktop draws without multisampling, so that its depth can be read for ambient occlusion, and smooths edges in
-     the finished picture; a phone keeps multisampling and has no occlusion */
+  /* High and Cine draw without multisampling, so that the depth can be read for the corner shade, and smooth edges in
+     the finished picture. Low has only the multisampling: smoothing the finished picture costs it sharpness */
   const options = {
       type: THREE.HalfFloatType,
-      samples: mobile ? 2 : 0,
-      ...(!mobile && {depthTexture: new THREE.DepthTexture(4, 4)}),
+      samples: DEEP ? 0 : mobile ? 2 : PLAIN ? 4 : 0,
+      ...(DEEP && {depthTexture: new THREE.DepthTexture(4, 4)}),
     },
     now = new THREE.RenderTarget(4, 4, options),
     old = new THREE.RenderTarget(4, 4, {depthBuffer: false});
@@ -77,10 +79,11 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     uSplit: uniform(0),
     uTilt: uniform(0),
     uFocus: uniform(new THREE.Vector2(0.5, 0.5)),
-    uHead: uniform(new THREE.Vector3()),
     uGradeLow: uniform(new THREE.Color(1, 1, 1)),
     uGradeHigh: uniform(new THREE.Color(1, 1, 1)),
     uGrade: uniform(new THREE.Vector3(1, 1, 0)),
+    /** how far off he is: what is well beyond him is out of focus at the top level */ uAway: uniform(20),
+    /** how much of that there is */ uSoft: uniform(1),
     /** how much of the glow is kept: little when a low sun is in the picture */ uBloom: uniform(1),
   };
   const u = uniforms;
@@ -351,7 +354,8 @@ export function makePost(renderer_: unknown, mobile: boolean) {
   };
 
   const make = (full: boolean, shaded = false) => {
-    const scene = texture(now.texture);
+    const scene = texture(now.texture),
+      film = shaded && CINE;
     let shade: F | null = null;
     if (shaded) {
       const occlusion = held(ao(texture(now.depthTexture!), null as unknown as Node<'vec3'>, live.camera!));
@@ -364,6 +368,8 @@ export function makePost(renderer_: unknown, mobile: boolean) {
         smooth = soft.read(half);
       shade = mix(float(1), smooth.mul(smooth), 0.9);
     }
+    const lens = film ? softFar(live.camera!, scene, texture(now.depthTexture!), texel, u.uAway, u.uSoft) : null,
+      distance = lens && atScene(lens.blur, 0.5, THREE.HalfFloatType);
     /* taken now: the graph is built later, when `shafts` may be another */
     const beams = shaded ? shafts : null;
     const output = Fn(() => {
@@ -376,15 +382,21 @@ export function makePost(renderer_: unknown, mobile: boolean) {
           hdr.g,
           scene.sample(screenUV.sub(vec2(o.x, o.y.negate()))).b,
         );
+      if (lens) hdr = lens.lay(hdr, distance as unknown as THREE.TextureNode);
       if (shade) hdr = hdr.mul(shade);
       if (beams) hdr = beams.apply(hdr);
-      if (full) hdr = hdr.add(held(bloom(scene, mobile ? 0.25 : 0.32, 0.5, 1.05)).rgb.mul(u.uBloom));
+      if (full) hdr = hdr.add(held(bloom(scene, film ? 0.6 : mobile ? 0.25 : 0.32, film ? 0.75 : 0.5, film ? 0.95 : 1.05)).rgb.mul(u.uBloom));
       /* tone map, then give back the contrast and colour that the soft curve takes */
       const shown = renderOutput(vec4(hdr, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb,
-        curved = mix(shown, shown.mul(shown).mul(vec3(3).sub(shown.mul(2))), 0.3);
+        curved = mix(shown, shown.mul(shown).mul(vec3(3).sub(shown.mul(2))), film ? 0.55 : 0.3);
       let c: V3 = mix(vec3(dot(curved, vec3(0.2126, 0.7152, 0.0722))), curved, 1.16);
+      /* a film's print: cool in the shade, warm in the light */
+      if (film) {
+        const light = smoothstep(0.1, 0.75, dot(c, vec3(0.3, 0.56, 0.14)));
+        c = c.mul(mix(vec3(0.9, 1, 1.1), vec3(1.07, 1, 0.92), light));
+      }
       const edge = upUV.sub(0.5);
-      c = c.mul(float(1).sub(dot(edge, edge).mul(0.34)));
+      c = c.mul(float(1).sub(dot(edge, edge).mul(film ? 0.75 : 0.34)));
       /* the season's tone over the whole picture; strong reds keep their strength */
       c = max(c.sub(0.42).mul(u.uGrade.y).add(0.42).add(c.oneMinus().mul(u.uGrade.z)), vec3(0));
       const g = dot(c, vec3(0.3, 0.56, 0.14)),
@@ -416,7 +428,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     /* graded and edge smoothed at the scene's size, then brought to the screen's own pixels along its edges and
        sharpened. The grain goes on after, so that it is as fine as the screen and is not sharpened */
     const graded = atScene(output()),
-      smooth = atScene(fxaa(graded)),
+      smooth = PLAIN ? graded : atScene(fxaa(graded)),
       /* no film grain: only enough to keep the sky from banding, under one step of the screen's colour, and still */
       grain = h(screenCoordinate.xy).sub(0.5).div(255);
     pipeline.outputNode = vec4(crisp(smooth, texel).add(grain), 1);
@@ -440,6 +452,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     /* the season's tone and the hour's tints are let in a little: the light itself is already the hour's */
     u.uGradeLow.value.setScalar(1).lerp(U.uGradeLow.value, 0.05);
     u.uGradeHigh.value.setScalar(1).lerp(U.uGradeHigh.value, 0.15);
+    u.uAway.value = Math.max(6, live.camera!.position.distanceTo(live.focus));
     const ahead = live.camera!.getWorldDirection(facing),
       into = THREE.MathUtils.smoothstep(ahead.dot(look.sunDir), 0.55, 0.9) * look.golden;
     u.uBloom.value = 1 - 0.8 * into;
@@ -550,7 +563,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
       /* on a light start only the one that is shown: the other is made if the level ever asks for it */
       for (const pipeline of live.light ? passes.slice(1) : passes) pipeline.render();
       /* and the deepest, for a desktop that starts at the full level: nothing of it comes in after the city is shown */
-      if (!mobile && live.tier === 'full') {
+      if (DEEP && live.tier === 'full') {
         const {beams, pass} = deepen(scene, camera);
         beams?.render(renderer, now.width, now.height, true);
         renderer.setRenderTarget(null);
@@ -613,7 +626,7 @@ export function makePost(renderer_: unknown, mobile: boolean) {
     /* the low level takes the plain pass, but the wipe and the pull live in the whole one */
     const moving = u.uWipe.value > 0 || u.uPull.value > 0;
     let shown = kind === 'lite' || (live.tier === 'low' && !moving) ? lite : full;
-    if (!mobile && into === null && shown === full && live.tier === 'full' && (drawn > 100 || prepared)) {
+    if (DEEP && into === null && shown === full && live.tier === 'full' && (drawn > 100 || prepared)) {
       const {beams, pass} = deepen(scene, camera);
       warming ||= performance.now();
       /* made ahead with the rest, it is used from the first picture */

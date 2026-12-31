@@ -2,6 +2,7 @@
    their sills and bars and the rest plain. Beyond them the box's own painted windows stand in the same places. Not a swap
    itself */
 import * as THREE from 'three/webgpu';
+import {CINE, DEEP} from '@/engine/core/grade';
 import {live} from '@/engine/core/shared';
 import {FLOOR} from './walls';
 
@@ -12,12 +13,12 @@ export interface Cells {
 
 const EACH = 12;
 /** how far bays are drawn, and how far in full, by level: desktop, then phone */
-const REACH = {full: [150, 40], medium: [90, 28]},
-  PHONE = {full: [34, 15], medium: [26, 12]};
+const REACH = {full: CINE ? [210, 80] : [150, 40], medium: [50, 16]},
+  PHONE = {full: CINE ? [90, 40] : [60, 24], medium: [0, 0]};
 /** a box whose bays are left out, because something else stands there: see `look/kit.ts` */
 export const dropped = {box: -1};
 /** buildings a phone draws in full */
-const NEAREST = 3;
+const NEAREST = DEEP ? 6 : 3;
 
 export function cellCull(
   cells: Cells,

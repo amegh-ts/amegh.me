@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {force, unforce} from './forced';
-import {graphics, knownLevel, mayGoAbove, refuseAbove, reloadWith, wantsCalm, wantsPlain} from './prefs';
+import {known, learn, pick, picked, reloadWith, wantsCalm, wantsPlain} from './prefs';
 
 function visit(forced: Record<string, string> = {}, kept: Record<string, string> = {}, calm = false) {
   unforce();
@@ -49,33 +49,37 @@ describe('prefs', () => {
   });
   it('takes graphics from the developer panel before the stored choice', () => {
     visit({}, {'spidy-quality': 'low'});
-    expect(graphics()).toBe('low');
-    visit({quality: 'high'}, {'spidy-quality': 'low'});
-    expect(graphics()).toBe('high');
+    expect(picked()).toBe('low');
+    visit({quality: 'cine'}, {'spidy-quality': 'low'});
+    expect(picked()).toBe('cine');
     visit({quality: 'nonsense'}, {'spidy-quality': 'low'});
-    expect(graphics()).toBe('auto');
+    expect(picked()).toBeNull();
   });
-  it('takes medium like the others', () => {
-    visit({}, {'spidy-quality': 'medium'});
-    expect(graphics()).toBe('medium');
+  it('leaves the level to the device where Auto was once chosen, or nothing', () => {
+    visit({}, {'spidy-quality': 'auto'});
+    expect(picked()).toBeNull();
+    visit();
+    expect(picked()).toBeNull();
+    pick('high');
+    expect(picked()).toBe('high');
+    pick(null);
+    expect(picked()).toBeNull();
   });
-  it('tells a level kept at 0 from none, and remembers for a week that more was too much', () => {
+  it('keeps what the frames said for the next visit, and does not climb for a week after a fall', () => {
     const kept = visit();
-    expect(knownLevel()).toBeNull();
-    kept['spidy-level'] = '0';
-    expect(knownLevel()).toBe(0);
-    kept['spidy-level'] = '-1';
-    expect(knownLevel()).toBe(-1);
-    expect(mayGoAbove()).toBe(true);
-    refuseAbove();
-    expect(mayGoAbove()).toBe(false);
-    kept['spidy-above'] = String(Date.now() - 8 * 24 * 3600 * 1000);
-    expect(mayGoAbove()).toBe(true);
-  });
-  it('takes cine from the stored choice only, never from the panel words', () => {
-    visit({}, {'spidy-quality': 'cine'});
-    expect(graphics()).toBe('cine');
-    visit({quality: 'cine'}, {'spidy-quality': 'cine'});
-    expect(graphics()).toBe('auto');
+    expect(known()).toBeNull();
+    learn('medium', true, 'high');
+    expect(known()).toBe('high');
+    learn('high', true, 'high');
+    expect(known()).toBe('high');
+    learn('high', false, 'high');
+    expect(known()).toBe('medium');
+    learn('medium', true, 'high');
+    expect(known()).toBe('medium');
+    kept['spidy-fell'] = String(Date.now() - 8 * 24 * 3600 * 1000);
+    learn('medium', true, 'high');
+    expect(known()).toBe('high');
+    learn('low', false, 'high');
+    expect(known()).toBe('low');
   });
 });

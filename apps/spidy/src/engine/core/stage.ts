@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import {cameraPosition, exp, float, fog as fogOf, positionWorld, uniform} from 'three/tsl';
 import {phaseNow} from '@/engine/sky/day';
 import {U} from '@/engine/sky/uniforms';
+import {CINE, DEEP} from '@/engine/core/grade';
 import {live, look, setLook} from '@/engine/core/shared';
 import {sample, turnSun} from '@/engine/look/sample';
 import {drawPoints} from '@/engine/lib/points';
@@ -51,7 +52,7 @@ export function makeStage(canvas: HTMLCanvasElement, mobile: boolean) {
   renderer.shadowMap.enabled = sun.castShadow = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const {shadow} = sun;
-  shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+  shadow.mapSize.setScalar((CINE ? 4096 : DEEP ? 2048 : 1024) / (CINE && mobile ? 2 : 1));
   shadow.bias = -0.0005;
   shadow.radius = 1.2;
   shadow.normalBias = 0.035;

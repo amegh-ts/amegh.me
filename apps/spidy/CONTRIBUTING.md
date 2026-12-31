@@ -56,7 +56,20 @@ The city is drawn by three's `WebGPURenderer`, which falls back to WebGL 2 by it
 
 ### Levels
 
-`engine/core/quality.ts` turns the site's graphics setting into a device level: full, medium, low or still. `firstLevel` in `app/begin.ts` says where Auto begins on a device it does not know: low on a weak phone (4 GB or less, or four cores) and after a visit that failed, medium on other phones and modest computers, full on computers. What a phone says of itself is not to be trusted, so `createCity` also times its own building (`TOIL` in `city.ts`): a phone that needed too long begins at low too. One found far too slow later goes straight to low, not through every level. From there it goes by the frames, down when they are slow and up, only while he rests, when there is time to spare. After 20 such seconds at the top it tries one step more: High on a phone, Cine on a computer. If frames then come slower, it goes back and does not try again for a week (`spidy-above` in local storage). A choice by hand is never changed. Cine is High drawn sharper (`finerRatio`). A visitor saving data is low, and a machine too slow even for low falls to still: the last picture stays and the cards go on working. The level sets the pixel budget, the built fronts, shadows and how often a picture is drawn. Ambient occlusion runs on the full level on a desktop only.
+The site has four graphics levels, and there is no Auto: `app/begin.ts` picks one for the device before the city is made, Options shows it as chosen, and it stays the same until the page is left. Choosing another in Options loads the same stop again, and picking the device's own level forgets the choice. `grade()` gives the level; in the engine read it from `engine/core/grade.ts` (`PLAIN` is low, `DEEP` is high or cinematic, `CINE`).
+
+| Level | What it looks like | What it is for |
+| --- | --- | --- |
+| Low | flat colours, simple shadows, no season or city-life things, small things left out | weak devices |
+| Medium | textures, wet streets, shadows, outlines | most phones, office computers |
+| High | deeper corners, shafts of light, built windows, finer shadows, reflections | strong phones and computers |
+| Cinematic | High with a film look: soft distance (`lens.ts`), more glow, warm and cool print, 4K shadows | strong computers, or by choice |
+
+Low is simpler, never blurred: every level has its own sharpness in `SHARP` (`quality.ts`), and Low on a phone is drawn at 1.5 pixels to one of the page. If Low must cost less, take things away; don't take pixels.
+
+`firstLevel` in `begin.ts` picks by the graphics chip's name, memory and cores; a phone goes to High at most, and saving data or a visit that failed means Low. What a phone says of itself is not to be trusted, so `createCity` also times its own building (`TOIL` in `city.ts`). `learn()` in `prefs.ts` keeps what the frames said for the next visit (`spidy-grade` in local storage), and a device that fell is not raised again for a week (`spidy-fell`).
+
+Within a visit `engine/core/quality.ts` only sheds cost where frames are slow, step by step, and goes back up, while he rests, no further than the level the page was made at. A level chosen by hand is never changed. A machine too slow even for low falls to still: the last picture stays and the cards go on working. After a change to the look, compare all four levels side by side, on a phone and a computer: each must differ clearly from the next.
 
 On a weak device the processor is what runs out, not the graphics chip, and each thing drawn costs it about the same however small it is. So the low level (`weak()` in `city.ts`):
 
@@ -66,7 +79,7 @@ On a weak device the processor is what runs out, not the graphics chip, and each
 
 Below the full level a drawing of many copies is left out while none of them is in view (`engine/core/outside.ts`). What a shader puts in its place is always drawn; if its paint only stirs it a little, say so with `userData.stirs`.
 
-`bare` below it draws fewer pixels and is only for Auto. A device that climbed and had to come back is slower to try again for a week (`spidy-fell` in local storage).
+`bare` below it draws fewer pixels and is only for a level the site picked itself.
 
 Paint made for the villains and stops (`villains/kit.ts`, `villains/stuff.ts`) shares one node graph for each kind, and what differs is read off the material with `materialReference`. A new graph for each material means a new program for each, built while he flies: put a new number or colour in `userData.look`.
 
@@ -96,7 +109,7 @@ In development `__quality.force('full' | 'medium' | 'low' | 'still' | null)` hol
 - Nothing heavy is put together during his entrance or a flight. `live.resting` (`engine/core/shared.ts`) says when he rests; the copies for far off (`engine/core/far.ts`) are taken a few milliseconds at a time then, and a thing without its copy stays in the picture whole until it has one.
 - Rain is made ready while he rests near a stop that has rain, one piece at a time (`engine/sky/rain.ts`). Building it in the flight there held up a dozen frames.
 - `engine/city/clearance.test.ts` checks every flight, both ways and at both screen sizes, against the buildings, signs, trees, fire escapes and roof tanks. Fire escapes that a flight would touch are left out (`engine/city/escapes.ts`). Something new that stands where he flies: name its instanced mesh and add it to the list there.
-- The level Auto came to rest at is kept (`spidy-level` in local storage), so a slow phone starts there next time.
+- The level a device turned out to manage is kept (`spidy-grade` in local storage), so a slow phone starts there next time.
 - `engine/core/still.ts` shows a picture of the cover while the city loads, except where his entrance plays (every opening on the first stop) and on links to other places. The pictures in `engine/core/stills/` are taken from the live site; take them again after the look changes.
 
 ## The page for wrong addresses
@@ -162,7 +175,7 @@ Under it, five tabs (keys 1 to 5 while the panel has focus, arrows on the tab ba
 
 - **Go**: stops, replaying the last flight, case studies, windows and pages, the plain version.
 - **World**: preset scenes, hour, weather, season, festival, GitHub headlines, and the animation clock (pause, step, speed).
-- **Graphics**: Auto, Low, High, Cine, or one level 0 to 4 held; less motion; debug overlays.
+- **Graphics**: the device's own level, Low, Medium, High, Cinematic (each loads the page again), or one step 0 to 4 held; less motion; debug overlays.
 - **Actions**: web shots, flip, lines, props, and the villain scenes (each plays once per load, so these load the page again).
 - **Inspect**: copy a plain link to the stop, read-out, console errors, events, forget saved preferences.
 

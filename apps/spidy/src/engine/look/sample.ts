@@ -2,6 +2,7 @@
    shadows that reach across the city, long beams, and at Experience one tower built in full. The developer panel can
    switch it off, to compare */
 import * as THREE from 'three/webgpu';
+import {DEEP} from '@/engine/core/grade';
 import {live, look} from '@/engine/core/shared';
 import {U} from '@/engine/sky/uniforms';
 
@@ -37,7 +38,7 @@ export const sample = {
   /** where he is along the stops: 2.5 is half way from the third to the fourth */ at: 0,
   /** 0 to 1: how much of it is seen */ weight: off ? 0 : 1,
   /** how much of the sun's direction is this one's: none by night, the moon stays */ sun: 0,
-  /** what the light's colours are changed by: nothing on a phone or a low level, or under cloud */ noon: 0,
+  /** what the light's colours are changed by: nothing below the high level, or under cloud */ noon: 0,
   dusk: 0,
   beams: 1,
   edge: 1,
@@ -65,8 +66,8 @@ export function setSample(on: boolean) {
   watching.forEach(f => f());
 }
 
-/** whether this device gets more than the sun's direction */
-export const rich = () => !!ground && !ground.phone && (live.tier === 'full' || live.tier === 'medium');
+/** whether this level gets more than the sun's direction */
+export const rich = () => DEEP && !!ground && (live.tier === 'full' || live.tier === 'medium');
 
 const ramp = THREE.MathUtils.smoothstep,
   RAD = Math.PI / 180;

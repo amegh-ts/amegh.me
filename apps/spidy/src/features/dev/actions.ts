@@ -1,6 +1,6 @@
 /* what the panel's buttons do to the site, through the same doors the site uses */
 import {force, query, unforce} from '@/app/forced';
-import {graphics, reloadWith} from '@/app/prefs';
+import {type Graphics, reloadWith} from '@/app/prefs';
 import {bridge, reduced, rethinkCalm, store} from '@/app/store';
 import type {StopId} from '@/content/types';
 import type {Quip} from '@/content/quips';
@@ -164,7 +164,6 @@ function change(write: () => void, {seconds = 1.5, rebuild = false} = {}) {
         write();
         told();
         rethinkCalm();
-        store.set({graphics: graphics()});
         const port = devPort();
         await port?.refresh(rebuild);
         const weather = await loadWeather();
@@ -195,23 +194,16 @@ export const reset = () =>
     {rebuild: true},
   );
 
-/** a choice of graphics, as Options makes it: whatever was held is let go */
-export const chooseGraphics = (level: 'auto' | 'low' | 'medium' | 'high') =>
-  change(
-    () => {
-      devPort()?.quality.hold?.(null);
-      force({quality: level === 'auto' ? null : level});
-    },
-    {seconds: 0.5},
-  );
+/** a graphics level, null for the device's own. The city is made anew for it, as Options does */
+export function chooseGraphics(level: Graphics | null) {
+  force({quality: level});
+  location.reload();
+}
 
-/** holds one level or the top tier, whatever the frames say */
+/** holds one step of the ladder, whatever the frames say */
 export const holdGraphics = (held: Held) =>
   change(
     () => {
-      force({quality: null});
-      /* a change of choice lets go of what is held, so the choice goes first */
-      store.set({graphics: graphics()});
       devPort()?.quality.hold?.(held);
     },
     {seconds: 0.5},
@@ -238,7 +230,7 @@ export async function setHour(hour: number) {
 
 /** takes one forced value off, as its mark in the status strip does */
 export function release(word: Word) {
-  if (word === 'graphics') return chooseGraphics('auto');
+  if (word === 'graphics') return chooseGraphics(null);
   if (word === 'clock') return panel.set({paused: false, speed: 1});
   if (word === 'overlays') return panel.set({areas: false, markers: false, box: false});
   if (word === 'weather') return apply({weather: null, hour: null});
@@ -249,7 +241,9 @@ export function release(word: Word) {
 /** everything back to live and automatic */
 export function resetAll() {
   panel.set({paused: false, speed: 1, areas: false, markers: false, box: false});
-  return reset();
+  /* the graphics level is made into the city */
+  const again = new URLSearchParams(query()).has('quality');
+  return reset().then(() => again && location.reload());
 }
 
 /* a villain's scene plays once each time the page loads, so seeing it again takes a fresh load */

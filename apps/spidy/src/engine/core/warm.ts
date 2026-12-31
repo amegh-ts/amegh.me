@@ -37,14 +37,18 @@ function linkTogether(renderer: WebGPURenderer) {
       createRenderPipeline(object: object, waits: unknown[] | null): void;
       _completeCompile(object: object, pipeline: object): void;
       draw(object: {pipeline: object}, info: unknown): void;
-      get(of: object): {pipeline?: unknown};
+      get(of: object): {pipeline?: unknown; programGPU?: unknown};
     },
     {createRenderPipeline: make, _completeCompile: complete, draw: paint} = backend,
     asked: [object, object][] = [];
   if (backend.isWebGPUBackend) return () => {};
   /* one that is made on the spot is needed on the spot */
   let onTheSpot = false;
-  const answer = () => asked.splice(0).forEach(([object, pipeline]) => complete.call(backend, object, pipeline));
+  /* a light that was given new shadows meanwhile has thrown its programs away: nothing is left to ask those */
+  const answer = () =>
+    asked
+      .splice(0)
+      .forEach(([object, pipeline]) => backend.get(pipeline).programGPU && complete.call(backend, object, pipeline));
   backend.createRenderPipeline = (object, waits) => {
     onTheSpot = !waits;
     try {

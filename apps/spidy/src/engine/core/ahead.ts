@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type {WebGPURenderer} from 'three/webgpu';
 import {store} from '@/app/store';
+import {PLAIN} from '@/engine/core/grade';
 import {live} from '@/engine/core/shared';
 import {outside, turnView} from '@/engine/core/outside';
 
@@ -77,14 +78,14 @@ interface Inner {
 /** share of the picture's height: on a weak device what is smaller is left out. That is under six points of the picture
     it draws, and a third of all it was asked to draw while he swings. Each thing costs the processor the same, however
     small it is, and that is what such a device has least of */
-const SPECK = 0.01;
+const SPECK = PLAIN ? 0.02 : 0.01;
 const middle = new THREE.Vector3();
 function speck(object: THREE.Object3D, material: THREE.Material, camera: THREE.PerspectiveCamera) {
   const {geometry} = object as THREE.Mesh,
     placed = material as {positionNode?: unknown; vertexNode?: unknown},
     many = object as {isInstancedMesh?: boolean; count?: number; isBatchedMesh?: boolean};
-  /* where these are is not known here, or they are many in one */
-  if (!geometry || !object.frustumCulled || placed.positionNode || placed.vertexNode) return false;
+  /* where these are is not known here, or they are many in one, or they are on him */
+  if (!geometry || !object.frustumCulled || object.userData.his || placed.positionNode || placed.vertexNode) return false;
   /* a street with no car in it, a web not yet shot */
   if (geometry.drawRange.count === 0 || (many.isInstancedMesh && many.count === 0)) return true;
   if (many.isInstancedMesh || many.isBatchedMesh) return false;

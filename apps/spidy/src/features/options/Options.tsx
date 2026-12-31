@@ -1,6 +1,6 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react';
-import {tryCity} from '@/app/begin';
-import {type Graphics, reloadWith, save, systemCalm} from '@/app/prefs';
+import {ownGrade, tryCity} from '@/app/begin';
+import {type Graphics, pick, reloadWith, systemCalm} from '@/app/prefs';
 import {reduced, store, useStore} from '@/app/store';
 import {isLive, setLive} from '@/content/weather';
 import {toggle} from '@/engine/audio/sound';
@@ -9,18 +9,16 @@ import './options.css';
 import './dock.css';
 
 const LEVELS: [Graphics, string][] = [
-  ['auto', 'Auto'],
   ['low', 'Low'],
   ['medium', 'Medium'],
   ['high', 'High'],
-  ['cine', 'Cine'],
+  ['cine', 'Cinematic'],
 ];
 const GRAPHICS: Record<Graphics, string> = {
-  auto: 'Picks what this device can run smoothly, from Low up to Cine.',
-  low: 'Softer picture, lighter effects, easier on the battery.',
-  medium: 'All the shadows, with fewer pixels and less detail.',
-  high: 'Full detail, even if it stutters.',
-  cine: 'High, drawn sharper still. For strong machines.',
+  low: 'A plain city in flat colours. The smoothest, and easy on the battery.',
+  medium: 'Brick, stone and worn streets, with shadows and glow.',
+  high: 'Built windows, deep shade and light in the air.',
+  cine: 'Like a film: long shadows, glowing lights and a soft distance. For strong devices.',
 };
 
 interface RowProps {
@@ -55,6 +53,7 @@ export function Options() {
   const open = useStore(s => s.options),
     sound = useStore(s => s.sound),
     quality = useStore(s => s.graphics),
+    own = ownGrade(),
     box = useRef<HTMLDialogElement>(null),
     tilt = useTilt(),
     [weather, setWeather] = useState(isLive),
@@ -201,7 +200,9 @@ export function Options() {
               <li className="op-graphics">
                 <div>
                   <b id="op-graphics">Graphics</b>
-                  <p>{GRAPHICS[quality]}</p>
+                  <p>
+                    {GRAPHICS[quality]} {quality === own ? 'Picked for this device.' : 'Another level loads the city again.'}
+                  </p>
                 </div>
                 <div role="group" aria-labelledby="op-graphics">
                   {LEVELS.map(([value, text]) => (
@@ -209,10 +210,7 @@ export function Options() {
                       key={value}
                       type="button"
                       aria-pressed={quality === value}
-                      onClick={() => {
-                        save('quality', value);
-                        store.set({graphics: value});
-                      }}
+                      onClick={() => value !== quality && pick(value === own ? null : value)}
                     >
                       {text}
                     </button>

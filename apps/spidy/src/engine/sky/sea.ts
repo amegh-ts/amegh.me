@@ -37,6 +37,7 @@ import {U} from '@/engine/sky/uniforms';
 import {WATER} from '@/engine/sky/water';
 import {swell} from '@/engine/sky/waves';
 import {mirrors} from '@/engine/core/ahead';
+import {CINE, DEEP} from '@/engine/core/grade';
 import {linear, live, look, NOISE} from '@/engine/core/shared';
 
 export const SHORE = -62;
@@ -122,7 +123,8 @@ function grid(nx: number, nz: number) {
 
 function weakMachine(mobile: boolean) {
   const nav = navigator as Navigator & {gpu?: unknown; deviceMemory?: number};
-  return mobile || !nav.gpu || (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4;
+  /* the sea mirrors the city, which is then drawn twice */
+  return !DEEP || (mobile && !CINE) || !nav.gpu || (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4;
 }
 
 export function makeSea(scene: THREE.Scene, mobile: boolean) {

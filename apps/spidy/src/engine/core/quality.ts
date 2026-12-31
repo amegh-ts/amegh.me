@@ -1,18 +1,23 @@
-/* the site's own quality setting, joined with the four device levels of the sample: full, medium, low, still. The
-   original still judges the frames and says which of its own levels the machine is at; this says what that means here.
-   In Auto a phone is at medium, or full once it has shown speed to spare; a computer is at full, or full with the extras.
-   A visitor saving data gets low, and a machine too slow even for the last level keeps the last picture and its working
-   cards */
-import {makeQuality as make} from '@/engine/core/quality.base';
+/* the four graphics levels of the site, joined with the four device tiers of the sample: full, medium, low, still. The
+   level is settled before the city is made (`grade` in app/begin.ts) and stays for the visit. The ladder (quality.base)
+   judges the frames, and sheds what costs most while a device cannot keep up; a machine too slow even for the last step
+   keeps the last picture and its working cards */
+import type {Graphics} from '@/app/prefs';
+import {LEVEL, makeQuality as make} from '@/engine/core/quality.base';
 import {live, setTier, type Tier} from '@/engine/core/shared';
 
-export {ABOVE, LEVEL, type Held, type Mode} from '@/engine/core/quality.base';
+export {LEVEL, type Held} from '@/engine/core/quality.base';
 
-/** pixels drawn at most, per level: a large or dense screen is drawn smaller and scaled up */
-const BUDGET = {full: 2.8e6, medium: 1.6e6, low: 0.7e6, still: 0.7e6};
-const PHONE = 0.6;
-/** the extras: a sharper picture, up to this many pixels and this much finer than the sharpest of the full level */
-const FINER = {budget: 5.2e6, by: 1.4};
+/** the sharpest each level is drawn, in pixels to one of the page's, and the most pixels in all: on a computer, then on
+    a phone. Low has the plainest paint and nothing drawn twice, so it can afford to be sharp */
+const SHARP: Record<Graphics, readonly [ratio: number, budget: number, phoneRatio: number, phoneBudget: number]> = {
+  low: [1.25, 1.7e6, 1.5, 0.75e6],
+  medium: [1.5, 2.3e6, 1.5, 0.85e6],
+  high: [1.75, 3e6, 2, 1.35e6],
+  cine: [2, 5.2e6, 2.5, 1.8e6],
+};
+/** on a coarse screen the top level is drawn this much finer than the screen, which smooths the edges */
+const FINER = 1.4;
 /** no sharpness is taken below this, unless the screen is so large that the level's budget asks for less */
 const FLOOR = 0.55;
 
@@ -23,24 +28,23 @@ const STRETCH = 1000,
   STRETCHES = 5,
   REST = 60_000;
 
-/** the ratio drawn at with the extras: past the screen's own pixels on a coarse screen, which smooths the edges */
-export const finerRatio = (sharp: number, area: number, phone: boolean) =>
-  Math.min(sharp * FINER.by, Math.max(FLOOR, Math.sqrt((FINER.budget * (phone ? PHONE : 1)) / Math.max(1, area))));
+/** the sharpest a level is drawn on a screen of this density */
+export const sharpest = (level: Graphics, density: number, phone: boolean) =>
+  Math.min(level === 'cine' && !phone ? density * FINER : density, SHARP[level][phone ? 2 : 0]);
 
 /** the ratio drawn at. `stepped` is the ladder's share of `sharp`: it is taken of what a full picture would be drawn
-    at on this screen, and the tier's own budget caps it. `area` is in CSS pixels, 0 when there is no window */
-export function drawnRatio(sharp: number, stepped: number, area: number, tier: Tier, phone: boolean) {
-  const fit = (t: Tier) => Math.sqrt((BUDGET[t] * (phone ? PHONE : 1)) / Math.max(1, area)),
-    want = Math.min(sharp, fit('full')) * (stepped / sharp);
-  return Math.max(Math.min(FLOOR, fit(tier)), Math.min(want, fit(tier)));
+    at on this screen. `area` is in CSS pixels, 0 when there is no window */
+export function drawnRatio(sharp: number, stepped: number, area: number, level: Graphics, phone: boolean) {
+  const most = Math.sqrt(SHARP[level][phone ? 3 : 1] / Math.max(1, area));
+  return Math.max(Math.min(FLOOR, most), Math.min(sharp, most) * (stepped / sharp));
 }
 
-export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof make> {
-  const [sharp, changed, options] = args,
-    phone = matchMedia('(max-width:820px),(pointer:coarse)').matches,
-    nav = navigator as {connection?: {saveData?: boolean}},
-    saving = !!nav.connection?.saveData;
-  let sharpest = sharp,
+type Options = Omit<NonNullable<Parameters<typeof make>[2]>, 'top'>;
+
+export function makeQuality(sharp: number, changed: () => void, grade: Graphics, options: Options = {}) {
+  const phone = matchMedia('(max-width:820px),(pointer:coarse)').matches,
+    top = grade === 'low' ? LEVEL.lazy : 0;
+  let most = sharp,
     ratio = sharp,
     stuck = false,
     rested = 0,
@@ -48,20 +52,14 @@ export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof
     frames = 0,
     slow = 0,
     wait = 0;
-  const quality = make(sharp, changed, saving ? {...options, best: 0} : options);
-  /* on a phone the step above is High: only a choice by hand takes a phone further */
-  const finer = () => quality.extras && !(phone && quality.above) && live.tier === 'full';
-  /* in development a level can be held from the console or a test: __quality.force('still'), and null lets go */
+  const quality = Object.assign(make(sharp, changed, {...options, top}), {grade});
+  /* in development a tier can be held from the console or a test: __quality.force('still'), and null lets go */
   let held: Tier | null = null;
   const tier = (): Tier => {
     if (held) return held;
-    if (quality.mode === 'high' || quality.mode === 'cine') return 'full';
-    if (quality.mode === 'medium') return 'medium';
-    if (quality.mode === 'low' || saving) return 'low';
     if (stuck) return 'still';
-    if (quality.level >= 4) return 'low';
-    if (quality.above) return 'full';
-    return phone || quality.level >= 1 ? 'medium' : 'full';
+    if (quality.level >= LEVEL.lazy) return 'low';
+    return grade === 'medium' || quality.level > 0 ? 'medium' : 'full';
   };
   /** forgets how slow it has been, and the standing still */
   const unstick = () => {
@@ -76,32 +74,21 @@ export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof
       setTier(tier());
       /* no window, as in tests: there is nothing to fit, so nothing is limited */
       const area = typeof innerWidth === 'number' ? innerWidth * innerHeight : 0;
-      if (finer() && area) return finerRatio(sharpest, area, phone);
-      return drawnRatio(sharpest, ratio, area, live.tier, phone);
+      return drawnRatio(most, ratio, area, grade, phone);
     },
     set(v: number) {
       ratio = v;
     },
   });
-  const {sharpen, pause, set, hold} = quality;
+  const {sharpen, pause, hold} = quality;
   quality.sharpen = next => {
-    sharpest = next;
+    most = next;
     sharpen(next);
   };
   quality.pause = (milliseconds = 1000) => {
     wait = Math.max(wait, milliseconds);
     sum = frames = 0;
     pause(milliseconds);
-  };
-  quality.set = next => {
-    if (next === quality.mode) return;
-    unstick();
-    const {level, extras} = quality,
-      was = live.tier;
-    set(next);
-    setTier(tier());
-    /* medium and high are one level of the ladder: only the size of the picture tells them apart */
-    if (live.tier !== was && quality.level === level && quality.extras === extras) changed();
   };
   if (hold)
     quality.hold = next => {
@@ -111,7 +98,7 @@ export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof
   const measure = quality.measure.bind(quality);
   /** `milliseconds` since the last picture was drawn, or since the last frame while standing still */
   quality.measure = (milliseconds: number, work?: number) => {
-    if (stuck && quality.mode === 'auto') {
+    if (stuck) {
       rested += milliseconds;
       if (rested < REST) return;
       unstick();
@@ -131,7 +118,7 @@ export function makeQuality(...args: Parameters<typeof make>): ReturnType<typeof
       return;
     }
     /* five seconds too slow even for the last level: stop drawing */
-    if (live.tier !== 'low' || quality.mode !== 'auto' || milliseconds > 1000) return;
+    if (live.tier !== 'low' || quality.fixed || milliseconds > 1000) return;
     sum += milliseconds;
     frames++;
     if (sum < STRETCH) return;

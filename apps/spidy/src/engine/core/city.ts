@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import {footing} from '@/engine/solids/footing';
 import {himShapes} from '@/engine/solids/him';
-import {startLevel} from '@/app/begin';
-import {hasFallen, knownLevel, mayGoAbove, noteFall, refuseAbove, save} from '@/app/prefs';
+import {topGrade} from '@/app/begin';
+import {learn, picked} from '@/app/prefs';
 import {reduced, store} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import {makeFollow} from '@/engine/camera/follow';
@@ -55,7 +55,8 @@ import {makePokes} from './pokes';
 import {live as shared} from './shared';
 import {playingIn} from './show';
 import {type Finish, makePost} from './post';
-import {ABOVE, LEVEL, makeQuality} from './quality';
+import {CINE, GRADE, PLAIN} from './grade';
+import {LEVEL, makeQuality, sharpest} from './quality';
 import {installSnapshot} from './snapshot';
 import {makeStage} from './stage';
 import {admit, compiled, compiledShown, drawnAhead, onShow, softly, warmed, warmUp} from './warm';
@@ -81,6 +82,8 @@ const TOIL = 900,
       came unevenly and he moved in jerks */
   EVEN = 1000 / 30 - 4;
 
+/** a stop is drawn whole within so many legs of him, and further off by its copy */
+const WHOLE = PLAIN ? 0.6 : 0.985;
 /** a light start puts up the stops within this many of him: the haze hides what lies further off */
 const REACH = 3,
   /** s of rest at one stop after which the others are put up too */ LULL = 20,
@@ -242,6 +245,8 @@ export async function createCity(
   shaded(threads.bangles.L.root);
   shaded(threads.bangles.R.root);
   shaded(hero.root);
+  /* what he wears is never too small to draw */
+  for (const o of [hero.root, threads.bangles.L.root, threads.bangles.R.root]) o.traverse(c => (c.userData.his = true));
   const dust = makeDust(scene),
     words = makeWords(scene),
     tingle = makeTingle(scene),
@@ -270,7 +275,7 @@ export async function createCity(
     home: root => {
       const i = groups.indexOf(root as THREE.Group);
       /* as `surroundings` has it: a stop within one of him, a crane within its reach */
-      return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, 1] : [i, 0.985, 0.985];
+      return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, PLAIN ? 0.49 : 1] : [i, 0.985, WHOLE];
     },
   });
   const him = himShapes(hero.bones);
@@ -319,26 +324,22 @@ export async function createCity(
   engine.pokes = makePokes(engine, walls);
 
   /** the sharpest this screen is drawn: read again when the window moves to another */
-  const sharpest = () => Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.75);
-  let sharp = sharpest();
+  const sharpestHere = () => sharpest(GRADE, devicePixelRatio || 1, mobile);
+  let sharp = sharpestHere();
   /** the canvas has the screen's own pixels; the scene is drawn with fewer and brought up in the finishing pass */
-  const canvasRatio = () => Math.min(devicePixelRatio || 1, weak() ? 1.5 : 2);
-  /* a phone's full level is medium: see `quality.ts` */
-  const starts = startLevel(),
-    slow = mobile && worked > TOIL,
-    begins = {low: LEVEL.lazy, medium: mobile ? 0 : LEVEL.soft, high: 0};
+  const canvasRatio = () => Math.min(devicePixelRatio || 1, 2);
+  const slow = mobile && worked > TOIL,
+    fixed = picked() !== null;
+  /* it has shown what it is before the first picture: what is made is made, but the next visit begins lower */
+  if (slow && !fixed && !PLAIN) learn(GRADE, false, topGrade());
   /** the levels a weak device lives at: thirty even pictures a second, and nothing worked out in between */
   const weak = () => quality.level >= LEVEL.lazy;
-  const quality = makeQuality(sharp, relayout, {
-    mode: store.get().graphics,
-    start: slow ? LEVEL.lazy : begins[starts.level],
+  const quality = makeQuality(sharp, relayout, GRADE, {
+    fixed,
+    ...(slow && !fixed && {start: LEVEL.lazy}),
     patient: !mobile,
-    known: starts.sure ? null : knownLevel(),
-    best: mayGoAbove() ? ABOVE : 0,
     free: () => shared.resting,
-    refused: refuseAbove,
-    wary: hasFallen(),
-    fell: noteFall,
+    learnt: up => learn(GRADE, up, topGrade()),
   });
   let beat = 0,
     programs = 0,
@@ -371,11 +372,9 @@ export async function createCity(
     walk(scene);
   }
   /** how far, in legs, a crane may be and still be drawn */
-  const reach = () => (weak() ? 1 : 1.6);
+  const reach = () => (PLAIN ? 0.49 : weak() ? 1 : 1.6);
   /* a new level, while running or resting behind a window */
   function relayout() {
-    /* what Auto found out about this machine, for the next visit */
-    if (quality.mode === 'auto') save('level', String(quality.own));
     post.keepOnly(finish());
     layout();
     thin();
@@ -411,7 +410,7 @@ export async function createCity(
     stops: stops.map(s => ({position: s.place.position, azimuth: s.place.azimuth, sun: s.light.sun ?? SUN})),
     tower: stops.findIndex(s => s.id === 'experience'),
     boxes: city.boxes,
-    phone: mobile || light,
+    phone: mobile,
     movers: () => [
       hero.root,
       threads.bangles.L.root,
@@ -548,7 +547,7 @@ export async function createCity(
         for (const i of new Set([goal, Math.round(shown)])) piecesOf(i).forEach(piece => piece());
       /* sent far off, he is still crouching: one piece a frame, for where he lands and for the stop he comes in from */ else
         [goal, goal - Math.sign(goal - at)].flatMap(piecesOf).shift()?.();
-    groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < 0.985));
+    groups.forEach((g, i) => (g.visible = Math.abs(i - shown) < WHOLE));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - shown) < reach())));
     scenes.forEach((s, i) => {
       if (groups[i].visible) s.update?.({time, hero: points, him, calm: reduced, near: at === i && since > 0.15});
@@ -607,17 +606,9 @@ export async function createCity(
     if (still % 8 === 0) calls.shift()?.();
   }
 
+  const atWeb = stops.findIndex(s => s.id === 'skills');
   /** the finishing pass this tier gets */
-  const finish = (): Finish => (quality.level >= LEVEL.flat ? 'lite' : quality.extras ? 'cine' : 'full');
-
-  /* the top tier shades corners, but not on his face */
-  function face() {
-    const {uniforms: u} = post,
-      far = -spot.copy(motion.center).applyMatrix4(camera.matrixWorldInverse).z,
-      [x, y] = toScreen(points.head),
-      tall = (hero.root.scale.y * 0.2) / (Math.tan(rad(camera.fov / 2)) * far * 2);
-    u.uHead.value.set(x / view.width, 1 - y / view.height, tall);
-  }
+  const finish = (): Finish => (quality.level >= LEVEL.flat ? 'lite' : 'full');
 
   function draw() {
     const {uniforms: u} = post,
@@ -631,10 +622,11 @@ export async function createCity(
       : (motion.hit ? 9 * Math.exp(-since * 6) : 0) + motion.sense * (motion.senseFor > 0 ? 1.6 : 0);
     u.uSpeed.value = reduced ? 0 : motion.air * clamp((motion.speed - 20) / 14) * 0.5;
     u.uFocus.value.set(x / view.width, 1 - y / view.height);
+    /* the great web leaves no depth behind, and would go soft with what is seen through it */
+    u.uSoft.value = clamp(Math.abs(motion.shown - atWeb) * 2.5 - 0.5);
     let kind = finish();
     /* the two transitions live in the whole pass */
     if (kind === 'lite' && (wipe > 0 || pull > 0)) kind = 'full';
-    if (kind === 'cine') face();
     return post.draw(scene, camera, null, kind);
   }
 
@@ -763,10 +755,6 @@ export async function createCity(
     rest = () => (document.hidden || busy() ? stop() : start()),
     quiet = store.subscribe(() => {
       rest();
-      const before = quality.mode;
-      quality.set(store.get().graphics);
-      /* resting behind the Options window: draw once, so the new picture shows */
-      if (!running && quality.mode !== before) frame(performance.now(), 1 / 60);
     });
   document.addEventListener('visibilitychange', rest, {signal});
   canvas.addEventListener(
@@ -783,7 +771,7 @@ export async function createCity(
   addEventListener(
     'resize',
     () => {
-      const now = sharpest();
+      const now = sharpestHere();
       if (
         now === sharp &&
         renderer.getPixelRatio() === canvasRatio() &&
@@ -929,13 +917,14 @@ export async function createCity(
       if (signal.aborted) return;
     }
     /* only the stop he starts at is waited for */
-    groups.forEach((g, i) => (g.visible = Math.abs(i - trip.station) < 0.985));
+    groups.forEach((g, i) => (g.visible = Math.abs(i - trip.station) < WHOLE));
     cranes.forEach((c, i) => c.forEach(g => (g.visible = Math.abs(i + 0.5 - trip.station) < reach())));
     /* what is away is drawn whole until he rests, where the copies would hold up the first picture */
     if (!light) await far.build(trip.station, quality.level >= LEVEL.lazy);
     if (signal.aborted) return;
     await pause(SHARE.copied);
-    if (rich()) {
+    /* a phone gets the long shadows and the built tower at the top level only: they are a second city to draw */
+    if (rich() && (!mobile || CINE)) {
       const heavy = await import('@/engine/look/kit');
       if (signal.aborted) return;
       sample.at = trip.station;

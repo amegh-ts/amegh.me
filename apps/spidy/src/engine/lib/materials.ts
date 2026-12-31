@@ -29,6 +29,7 @@ import {
 } from 'three/tsl';
 import {reduced} from '@/app/store';
 import {air} from '@/engine/sky/wind';
+import {PLAIN} from '@/engine/core/grade';
 import {live, NOISE} from '@/engine/core/shared';
 
 export const PAL = {
@@ -111,6 +112,7 @@ export function toon(color: THREE.ColorRepresentation, o: ToonLook = {}) {
   /* none at all would count as another kind of material, with a program of its own */
   m.metalness ||= 1e-4;
   m.envMapIntensity = surface === 'glass' ? 1.4 : 1;
+  if (PLAIN) return m as never;
   m.colorNode =
     made === 'stone'
       ? STONE

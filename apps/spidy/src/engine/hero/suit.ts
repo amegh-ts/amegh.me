@@ -26,6 +26,7 @@ import {U} from '@/engine/sky/uniforms';
 import {makeDrape, type Drape} from '@/engine/hero/drape';
 import {LENS, lens} from '@/engine/hero/lens';
 import {wetten} from '@/realistic/rain';
+import {PLAIN} from '@/engine/core/grade';
 import {live, NOISE} from '@/engine/core/shared';
 
 export type {Kit};
@@ -114,6 +115,13 @@ interface Cloth {
 const golden = (relief?: THREE.Texture) => (relief ? texture(relief).g.smoothstep(0.35, 0.75) : float(0));
 function fabric(map: THREE.Texture, {relief, side = THREE.FrontSide, rough, sheen}: Cloth) {
   const m = new THREE.MeshPhysicalNodeMaterial({side});
+  if (PLAIN) {
+    const p = new THREE.MeshStandardNodeMaterial({side, roughness: rough}),
+      c = texture(map).rgb.pow(1.08);
+    p.colorNode = c;
+    p.emissiveNode = c.mul(night);
+    return p as THREE.MeshPhysicalNodeMaterial;
+  }
   const gold = golden(relief),
     base = texture(map).rgb.pow(1.08).mul(worn());
   m.colorNode = mix(base, base.mul(1.25), gold);
@@ -143,6 +151,11 @@ function locks(map?: THREE.Texture) {
     cloth = mix(color(0x174f86), color(0x2f7fba), at.y.smoothstep(0.958, 0.972)).mul(dye(5).r.mul(0.4).add(0.8));
   m.colorNode = vec4(mix(hair, cloth, band), mix(float(1), strand.g, strip));
   m.alphaTest = 0.42;
+  if (PLAIN) {
+    m.normalNode = transformNormalToView(normalLocal).normalize();
+    m.roughness = 0.6;
+    return m;
+  }
   m.roughnessNode = mix(mix(float(0.58), float(0.34), strand.r), float(0.8), band);
   m.anisotropyNode = vec2(0.85, 0).mul(band.oneMinus());
   m.specularIntensityNode = mix(strand.r.mul(1.5).add(0.1).min(1).mul(root), float(0.45), band);
@@ -264,7 +277,7 @@ export function dress(kit: Kit, bones: Record<string, THREE.Object3D>, root: THR
     gold: new THREE.MeshPhysicalNodeMaterial({color: 0xe0a640, metalness: 1, roughness: 0.28}),
     hair: locks(kit.hair),
   };
-  for (const k of ['mask', 'body', 'cloth']) wetten(mats[k] as THREE.MeshPhysicalNodeMaterial, {porosity: 0.6});
+  if (!PLAIN) for (const k of ['mask', 'body', 'cloth']) wetten(mats[k] as THREE.MeshPhysicalNodeMaterial, {porosity: 0.6});
   /* the original adds each part followed by its ink outline, in the order of the parts */
   const names = Object.keys(kit.parts);
   added.forEach((o, i) => {

@@ -29,6 +29,7 @@ import {
 import type {StopPlace} from '@/engine/core/types';
 import {BLOCK, Z0} from '@/engine/city/layout';
 import {wetten} from '@/realistic/rain';
+import {PLAIN} from '@/engine/core/grade';
 import {live, NOISE} from '@/engine/core/shared';
 import {makeDetail} from './detail';
 import {LAYER, sample, TILE} from './maps';
@@ -90,6 +91,22 @@ export function wallMat(places: StopPlace[]) {
   wall = mix(wall, stone.trim, max(max(frame, step(f.y, 0.035).mul(curtain)), floors));
   wall = mix(wall, rgb(0x3f5232), s.moss.mul(smoothstep(0.6, 0.85, texture(NOISE, uvw.mul(0.05)).r)).mul(0.5));
 
+  if (PLAIN) {
+    const tone = h(vec2(floor(seed.mul(97)), 5)),
+      base = mix(mix(rgb(0x8a5a45), rgb(0xb79a76), step(0.4, tone)), rgb(0x8d8f94), step(0.72, tone)),
+      wallP = mix(base.mul(low).mul(foot), rgb(0x3c4652), curtain),
+      share = glass.mul(far.oneMinus()).add(mix(float(0.3), float(0.75), curtain).mul(far).mul(roof.oneMinus())),
+      lit = step(0.62, h(id.add(seed)));
+    m.colorNode = mix(mix(mix(wallP, wallP.mul(1.25), frame), rgb(0x232b36), share), rgb(0x6d6963), roof);
+    m.roughness = 0.8;
+    m.emissiveNode = rgb(0xffb870)
+      .mul(lit)
+      .mul(mix(glass, float(0.12), far))
+      .mul(0.55)
+      .mul(s.night)
+      .mul(roof.oneMinus());
+    return m as never;
+  }
   /* a flat roof: felt in sheets, with small stains only: broad ones read as holes from above */
   const flat = at.xz,
     stain = texture(NOISE, flat.mul(0.31)),
@@ -181,6 +198,12 @@ export function groundMat(_mobile: boolean) {
     zebra = band(abs(cz).sub(6.4), 1.1, w.y)
       .mul(step(0.5, fract(x.div(1.2))))
       .mul(avenue);
+  if (PLAIN) {
+    m.colorNode = mix(mix(mix(rgb(0x89857e), rgb(0x434345), asphalt), rgb(0x9d9a93), kerb), rgb(0xbfbaa9), max(line, zebra).mul(0.8));
+    m.emissiveNode = (m.colorNode as V3).mul(s.pool(normalWorld)).mul(1.9);
+    m.roughness = 0.9;
+    return m as unknown as THREE.MeshStandardMaterial;
+  }
   const fine = texture(NOISE, at.xz.mul(0.53)),
     mid = texture(NOISE, at.xz.mul(0.071)),
     broad = texture(NOISE, at.xz.mul(0.013)),

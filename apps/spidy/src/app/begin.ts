@@ -1,7 +1,7 @@
 /* how the site begins on this device: the whole city, the light one, or pictures of it. Judged before anything 3D is
    asked for, so this file imports no three.js. A guess can be wrong: `patience.ts` watches the loading itself, and
    what it found out is kept here for the next visit */
-import {type Graphics, graphics} from './prefs';
+import {type Graphics, known, picked} from './prefs';
 
 export type Begin = 'full' | 'light' | 'pictures';
 
@@ -27,29 +27,45 @@ export interface Device {
   saving?: boolean;
   /** as the browser puts it: '4g', '3g', '2g', 'slow-2g' */
   network?: string;
+  /** the graphics chip, as the browser names it */
+  gpu?: string;
   /** WebGL is there, but drawn by the processor */
   software?: boolean;
 }
 
 /** `failed`: what the last visit began with, if it never got to the city. `asked`: the visitor wants 3D whatever the
-    device says. `picked`: the level chosen in Options */
-export function judge(d: Device, failed: Begin | null, asked: boolean, picked: Graphics = 'auto'): Begin {
+    device says. `at`: the graphics level it is to have */
+export function judge(d: Device, failed: Begin | null, asked: boolean, at: Graphics = 'high'): Begin {
   if (asked) return 'light';
   if (failed === 'light' || d.software || few(d.memory, 1) || few(d.cores, 2)) return 'pictures';
   if (d.saving || /2g/.test(d.network ?? '')) return 'pictures';
-  return failed || d.phone || modest(d) || picked === 'low' ? 'light' : 'full';
+  return failed || d.phone || modest(d) || at === 'low' ? 'light' : 'full';
 }
 
 const few = (v: number | undefined, n: number) => v !== undefined && v <= n,
   modest = (d: Device) => few(d.memory, 4) && few(d.cores, 4);
 
-/** the level Auto begins at on a device it does not know yet; the frames say the rest. A phone's cores count only
-    beside its memory: Safari says 4 on every iPhone, however strong */
-export type Start = 'low' | 'medium' | 'high';
-export function firstLevel(d: Device, failed: Begin | null, asked: boolean): Start {
-  if (failed || asked || d.saving) return 'low';
-  if (d.phone) return few(d.memory, 4) || (d.memory !== undefined && few(d.cores, 4)) ? 'low' : 'medium';
-  return modest(d) ? 'medium' : 'high';
+/* chips by name, newest names last. A phone's says more than its memory: cheap phones now have plenty of that */
+const WEAK =
+    /Mali-(4|T|G31|G5[127]|G61)|Adreno \(TM\) ([2-5]|6[01])\d|PowerVR|VideoCore|Vivante|IMG |Intel.*(HD Graphics|UHD|Iris|GMA)/i,
+  STRONG = /Adreno \(TM\) (7[3-9]|8)\d|Mali-G(7[1-9]|9)\d|Immortalis|Xclipse/i,
+  GREAT = /RTX|GTX 1[06][678]0|Radeon (RX [5-9]\d{3}|Pro)|Arc.*[AB][57]\d\d|Apple M\d+ (Pro|Max|Ultra)/i;
+
+/** the most a device gets without asking */
+export const topOf = (d: Pick<Device, 'phone'>): Graphics => (d.phone ? 'high' : 'cine');
+/** the graphics level of a device that has not been here: a guess from its chip, or failing that its memory. A phone's
+    cores count only beside its memory: Safari says 4 on every iPhone, however strong. That browser hides the chip too,
+    and offers WebGPU only on phones that are strong enough */
+export function firstLevel(d: Device & {webgpu?: boolean}, failed: Begin | null, asked: boolean): Graphics {
+  const gpu = d.gpu ?? '';
+  if (failed || asked || d.saving || d.software) return 'low';
+  if (d.phone) {
+    if (WEAK.test(gpu) || few(d.memory, 3) || (d.memory !== undefined && few(d.cores, 4))) return 'low';
+    if (STRONG.test(gpu) || (/Apple/.test(gpu) && d.webgpu)) return 'high';
+    return few(d.memory, 4) ? 'low' : 'medium';
+  }
+  if (modest(d) || WEAK.test(gpu)) return 'medium';
+  return GREAT.test(gpu) ? 'cine' : 'high';
 }
 
 function lastFailed(): Begin | null {
@@ -79,33 +95,61 @@ function takeAsked() {
   }
 }
 
-let chosen: Begin | undefined,
-  level: Start = 'medium',
-  failed: Begin | null = null,
-  asked = false;
-/** the visitor pressed the button: the clock is more patient */
-export const wasAsked = () => asked;
-/** whether the last visit failed, which is more recent news than the level kept from one that did not */
-export const startLevel = () => ({level, sure: failed !== null || asked});
-export function howToBegin(software = false): Begin {
-  if (chosen) return chosen;
-  const n = navigator as {
+/** the chip's name, from a picture of no size that is given back at once */
+function chip() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return '';
+    const more = gl.getExtension('WEBGL_debug_renderer_info'),
+      name = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch {
+    return '';
+  }
+}
+
+interface Found {
+  device: Device;
+  failed: Begin | null;
+  asked: boolean;
+  /** the level this device gets by itself */ own: Graphics;
+  /** the one it has: the visitor's pick, or its own */ grade: Graphics;
+}
+let found: Found | undefined, chosen: Begin | undefined;
+function look(): Found {
+  if (found) return found;
+  const n = (globalThis.navigator ?? {}) as {
       hardwareConcurrency?: number;
       deviceMemory?: number;
       connection?: {saveData?: boolean; effectiveType?: string};
+      gpu?: unknown;
     },
-    device: Device = {
-      phone: matchMedia('(max-width:820px),(pointer:coarse)').matches,
+    device = {
+      phone: !!globalThis.matchMedia?.('(max-width:820px),(pointer:coarse)').matches,
       cores: n.hardwareConcurrency,
       memory: n.deviceMemory,
       saving: n.connection?.saveData,
       network: n.connection?.effectiveType,
-      software,
-    };
-  failed = lastFailed();
-  asked = takeAsked();
-  level = firstLevel(device, failed, asked);
-  return (chosen = judge(device, failed, asked, graphics()));
+      webgpu: !!n.gpu,
+      gpu: chip(),
+    },
+    failed = lastFailed(),
+    asked = takeAsked(),
+    /* a visit that failed is more recent news than the level learnt from one that did not */
+    own = (failed || asked || device.saving ? null : known()) ?? firstLevel(device, failed, asked);
+  return (found = {device, failed, asked, own, grade: picked() ?? own});
+}
+/** the graphics level of this visit */
+export const grade = () => look().grade;
+/** the one the site picks for this device */
+export const ownGrade = () => look().own;
+export const topGrade = () => topOf(look().device);
+/** the visitor pressed the button: the clock is more patient */
+export const wasAsked = () => look().asked;
+export function howToBegin(software = false): Begin {
+  const {device, failed, asked, grade: at} = look();
+  return (chosen ??= judge({...device, software}, failed, asked, at));
 }
 
 /** loading begins: a page that dies on the way leaves this behind. Returns what to call once that is over, with whether

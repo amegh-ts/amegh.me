@@ -30,6 +30,7 @@ import {
 } from 'three/tsl';
 import type {Node} from 'three/webgpu';
 import {U} from '@/engine/sky/uniforms';
+import {CINE} from '@/engine/core/grade';
 import {look} from '@/engine/core/shared';
 import {sample} from '@/engine/look/sample';
 
@@ -205,6 +206,7 @@ export function makeShafts(
     (1 - ramp(U.uCover.value, 0.3, 0.7)) *
     (1 - ramp(U.uRain.value, 0.1, 0.5)) *
     (1 - ramp(U.uDarkness.value, 0.62, 0.78)) *
+    (CINE ? 1.6 : 1) *
     test.scale;
 
   return {
