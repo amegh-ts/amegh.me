@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from 'react';
-import {type Graphics, graphics, wantsCalm} from './prefs';
+import {grade} from './begin';
+import {type Graphics, wantsCalm} from './prefs';
 
 /** less motion: chosen in Options, or asked by the system. Read once: a change loads the page again, except in
  * development, where the panel changes it in place */
@@ -28,6 +29,9 @@ export interface State {
   photo: boolean;
   /** the Options window is open */
   options: boolean;
+  /** the résumé lies over the city */
+  resume: boolean;
+  /** the level of this visit: a choice of another loads the page again */
   graphics: Graphics;
 }
 
@@ -43,7 +47,8 @@ let state: State = {
   credits: false,
   photo: false,
   options: false,
-  graphics: graphics(),
+  resume: false,
+  graphics: grade(),
 };
 const listeners = new Set<() => void>();
 

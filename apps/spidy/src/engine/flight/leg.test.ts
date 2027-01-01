@@ -81,6 +81,38 @@ describe('every flight', () => {
   });
 });
 
+describe('a great climb', () => {
+  it('is leapt and swung, not hauled up by a line', () => {
+    const steep = legs.filter(leg => leg.B.y - leg.A.y > leg.D * 0.15);
+    expect(steep.length).toBeGreaterThan(0);
+    for (const leg of steep) {
+      expect(leg.ends[0]).toBeLessThan(1.8);
+      expect(leg.pulls[0]).toBeLessThan(30);
+      expect(leg.ends[4] - leg.ends[3]).toBeGreaterThan(0.45);
+    }
+  });
+});
+
+describe('a great drop', () => {
+  it('is stepped off and swung low, with no long fall at the end of it', () => {
+    const steep = legs.filter(leg => leg.A.y - leg.B.y > leg.D * 0.15);
+    expect(steep.length).toBeGreaterThan(0);
+    for (const leg of steep) {
+      expect(leg.ends[0]).toBeLessThan(1.4);
+      expect(leg.ends[4] - leg.ends[3]).toBeLessThan(1.15);
+      expect(leg.pulls[1]).toBeLessThan(10);
+      /* and the leap only ever goes down */
+      const p = V();
+      let was = Infinity;
+      for (let t = 0; t <= leg.ends[0]; t += 0.02) {
+        leg.at(t, p);
+        expect(p.y).toBeLessThanOrEqual(was);
+        was = p.y;
+      }
+    }
+  });
+});
+
 describe('the physics of a flight', () => {
   legs.forEach((leg, i) => {
     const name = `${stops[i].id} to ${stops[i + 1].id}`,

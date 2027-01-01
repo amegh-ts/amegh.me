@@ -196,19 +196,16 @@ export function installSnapshot(engine: Engine) {
     inkK.value = (4 * half) / 900;
     lens.value = half / Math.tan(rad(20));
     /* after dark the photographer brings a lamp: he is lit, the city stays night */
-    const dark = darkness(),
-      lamps = scene.children.filter(o => (o as THREE.Light).isLight) as THREE.Light[],
-      was = lamps.map(l => l.intensity);
-    for (const l of lamps) l.intensity *= 1 + 1.3 * dark;
-    const picture = post.read(scene, eye, width, height),
+    const light = 1 + 1.3 * darkness();
+    const picture = post.read(scene, eye, width, height, light),
       /* the same picture without him: whatever changed is him */
       seen = hero.root.visible;
     hero.root.visible = false;
-    const empty = post.read(scene, eye, width, height).data;
+    const empty = post.read(scene, eye, width, height, light).data;
     hero.root.visible = seen;
-    lamps.forEach((l, i) => (l.intensity = was[i]));
     inkK.value = ink;
     lens.value = long;
+    post.again();
     const him = new Uint8Array(width * height);
     for (let p = 0, i = 0; p < him.length; p++, i += 4) {
       const changed =

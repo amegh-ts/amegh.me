@@ -11,10 +11,14 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', (name: string, f: (event: unknown) => void) =>
     heard.set(name, [...(heard.get(name) ?? []), f]),
   );
+  portal.up = false;
+  vi.stubGlobal('document', {getElementById: () => (portal.up ? {} : null)});
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 800);
 });
 afterEach(() => void vi.unstubAllGlobals());
+
+const portal = {up: false};
 
 /* a city where one scene of 4 seconds plays; he stands in the middle of the picture */
 function city() {
@@ -24,7 +28,7 @@ function city() {
     press = vi.fn(),
     thing = {at: V(), web: true, go: vi.fn(), wait: vi.fn()},
     hit = {thing: false, own: null as number | null},
-    trip = {at: 0, trick: 0, pointer: {x: 0, y: 0}},
+    trip = {at: 0, trick: 0, hurry: false, pointer: {x: 0, y: 0}},
     motion = {senseFor: 0};
   listen({
     trip,
@@ -32,11 +36,13 @@ function city() {
     view: {width: 1000, height: 800, narrow: false},
     camera: new THREE.PerspectiveCamera(),
     places: [{stance: 'stand'}],
-    points: {chest: V()},
+    points: {chest: V(0, 1, 0)},
+    hero: {root: {position: V()}},
     scenes: [{pick: () => hit.own, press}],
     webs,
     pokes: {find: () => (hit.thing ? thing : null), onHover: () => {}, move: () => {}},
-    toScreen: () => [500, 400],
+    /* his chest in the middle of the picture, his feet 250 under it */
+    toScreen: (p: THREE.Vector3) => [500, 650 - p.y * 250],
     stopYaw: () => 0,
     settled: () => trip.trick === 0,
     scripted: () => state.playing,
@@ -104,6 +110,24 @@ it('shoots and flips again once he is handed back', () => {
   expect(c.trip.trick).toBeGreaterThan(0);
 });
 
+it('flips for a click on his hip or his feet too, and not for one beside his legs', () => {
+  for (const [x, y] of [
+    [520, 560],
+    [480, 660],
+  ]) {
+    const c = city();
+    c.run(6);
+    c.click(x, y);
+    expect(c.trip.trick).toBeGreaterThan(0);
+    expect(c.webs.shoot).not.toHaveBeenCalled();
+  }
+  const c = city();
+  c.run(6);
+  c.click(640, 640);
+  expect(c.trip.trick).toBe(0);
+  expect(c.webs.shoot).toHaveBeenCalledTimes(1);
+});
+
 it('drops a press begun in the last moment of a scene instead of keeping it', () => {
   const c = city();
   c.run(3.9);
@@ -113,4 +137,14 @@ it('drops a press begun in the last moment of a scene instead of keeping it', ()
   expect(c.webs.shoot).not.toHaveBeenCalled();
   c.run(1);
   expect(c.webs.shoot).not.toHaveBeenCalled();
+});
+
+it('hurries the entrance for a touch on the city, not for one on the portal over it', () => {
+  const c = city();
+  portal.up = true;
+  c.down();
+  expect(c.trip.hurry).toBe(false);
+  portal.up = false;
+  c.down();
+  expect(c.trip.hurry).toBe(true);
 });

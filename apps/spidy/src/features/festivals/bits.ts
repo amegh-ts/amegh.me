@@ -49,11 +49,17 @@ export function plain(stage: Stage, key: Zone, parts: THREE.BufferGeometry[], fr
 
 /** a hanging cloth, its top edge at y 0, front to +z. `draw` paints it; it keeps its folds */
 export function cloth(w: number, h: number, draw: Draw, px = 256, folds = 0.05, waves = 3) {
-  const geo = new THREE.PlaneGeometry(w, h, waves * 6, 3).translate(0, -h / 2, 0),
+  const geo = new THREE.PlaneGeometry(w, h, Math.min(48, waves * 10), 6).translate(0, -h / 2, 0),
     p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const down = -p.getY(i) / h;
-    p.setZ(i, Math.sin((p.getX(i) / w + 0.5) * waves * Math.PI * 2) * folds * (0.35 + 0.65 * down));
+    const x = p.getX(i) / w + 0.5,
+      a = x * waves * Math.PI * 2;
+    /* folds that run a little askew and are never quite alike */
+    p.setZ(
+      i,
+      (Math.sin(a + down * 0.9) + 0.45 * Math.sin(a * 1.7 + 1.3 - down * 1.4)) * folds * (0.3 + 0.7 * down) * 0.8,
+    );
   }
   geo.computeVertexNormals();
   const tex = canvasTex(px, Math.max(16, Math.round((px * h) / w)), draw);

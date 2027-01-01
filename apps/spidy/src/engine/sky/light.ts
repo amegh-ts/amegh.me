@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {Sun} from '@/engine/look/sample';
 import {U} from '@/engine/sky/uniforms';
 
 /* Every stop has its own colour mood of daytime; between two stops it changes with the flight. The time of day, the
@@ -25,6 +26,7 @@ export interface Light {
   key: C;
   hard: number;
   /** 0 to 1: it rains here without a weather reading */ rain: number;
+  /** where the sun stands for this stop, if not where it stands for most */ sun?: Sun;
 }
 /** plain daylight; a stop changes what it needs */
 export const DAY: Light = {

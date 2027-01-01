@@ -1,6 +1,6 @@
 # Spidy (`apps/spidy`)
 
-A comic-book version of the portfolio: a masked hero swings through a 3D city, one stop per project. Vite, React, TypeScript, Three.js and GSAP. It is its own site, next to the main site in `apps/profile`.
+A comic-book version of the portfolio: a masked hero swings through a realistic, cinematic 3D city, one stop per project. The pages, cards and issues are drawn as a comic; the city is lit physically, with rain and wet streets. Vite, React, TypeScript, Three.js (`WebGPURenderer`, with its WebGL 2 fallback where there is no WebGPU) and GSAP. It is its own site, next to the main site in `apps/profile`.
 
 ## Run locally
 
@@ -19,8 +19,8 @@ src/content/          all text: one file per project, plus skills, experience, c
                       issues/, quips.ts, frontpage.ts, credits.ts, weather.ts, festivals.ts, github.ts,
                       usage.ts (where each skill was used), stories.ts (a short story for each job)
 src/stops/<id>/       one folder per stop: Card.tsx (text), scene.ts (3D), light.ts, its props,
-                      and the scene that plays there (doc-ock, electro, ferry, goblin, symbiote, train)
-src/features/         things that stand on their own: arrival (through the portal on amegh.me), cover-maker, captions, city-life, kozhikode,
+                      and the scene that plays there (doc-ock, electro, ferry, goblin, train)
+src/features/         things that stand on their own: arrival (the portal that loads the page), cover-maker, captions, city-life, kozhikode,
                       issues (case studies as comics), balloons (what he says), photo (a picture for a front page),
                       credits (end credits), weather (live Kozhikode weather), festivals (dressings by date),
                       pokes (small things that answer a touch), options (the Options window)
@@ -34,11 +34,13 @@ src/engine/           the 3D city; knows no stop by name. `villains/` holds the 
   city/  sky/         buildings, bridge, cranes; sky, sea, rain, light
   effects/  audio/    dust, words, shade, spider-sense; sound
   lib/                small helpers everybody may use
+src/realistic/        rain and wet surfaces (rain/), roof pieces (roof.ts), noise, shared types (world.ts)
 src/ui/  src/styles/  menu, rail, card; css by part
 src/app/              start-up, store, one gesture one stop, the visitor's choices (prefs.ts)
 worker/index.ts       Cloudflare Worker: http to https redirect
 public/               copied as-is: _headers, link preview picture, icon
-hero-source/          files the hero was made from; ignored by git
+hero-build/           makes the hero's model, cloth and pictures
+hero-source/          files the first hero was made from; ignored by git
 ```
 
 A comic issue opens at `#issue-<id>` and the end credits at `#credits`. The city rests while either is open, and while the cover desk or photo desk is.
@@ -68,8 +70,10 @@ Update the festival dates in `src/content/festivals.ts` from the Kerala governme
 
 Adding or changing something? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-The hero's body is "Superhero Male" from the Universal Base Characters by Quaternius (CC0), repainted.
+The hero's body is made from the MakeHuman base mesh (CC0), with the bone weights of "Superhero Male" by Quaternius (CC0). His costume and hair are made by the scripts in [hero-build](hero-build/README.md).
 
 ## Release and deploy
 
 Worker `amegh-spidy`, custom domain `spidy.amegh.me` (`wrangler.jsonc`); the address in the head tags is `VITE_SITE_URL` in `.env`. Bump `version` in `package.json` and merge `develop` into `main`; see [docs/releasing.md](../../docs/releasing.md).
+
+**Preview:** every push to `develop` that changes Spidy also deploys Worker `amegh-spidy-preview` (`wrangler.preview.jsonc`, `.github/workflows/preview-spidy.yml`) on its own `workers.dev` address, hidden from search engines. Anyone with the link can open it. Merging Spidy into `main` removes it; the next push to `develop` makes it again.

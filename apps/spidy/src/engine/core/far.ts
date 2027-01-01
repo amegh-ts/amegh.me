@@ -1,29 +1,24 @@
 /* nothing may appear in front of the visitor. What is only drawn near him (marked `userData.far`) has a still copy
    for the rest of the time, so switching between the two changes nothing seen. All the copies together are joined
-   into a handful of drawing calls: what differs in their paint is carried on their points */
+   into a handful of drawing calls: what differs in their paint is carried on their points.
+   A copy is a lot of work, so it is taken a little at a time, while the city loads or while he rests. Until a thing has
+   its copy it is simply left in the picture whole: nothing is ever copied in the middle of a swing */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {clearOfPicture, HAZED, seen} from './unseen';
-import {makeSheets} from './sheets';
-import {seenFrom, type Eyes} from './farSeen';
-import {farInk, farPaint} from './farPaint';
-import {billboard, cut, facing, fill, lean, ribbons, set} from './farShape';
+import {clearOfPicture, type Gentle, GONE, HAZED, seen} from '@/engine/core/unseen';
+import {makeSheets} from '@/engine/core/sheets';
+import {live} from '@/engine/core/shared';
+import {pixelAt, seenFrom, type Eyes} from './farSeen';
+import {farPaint} from '@/engine/core/farPaint';
+import {cut, facing, fill, lean, set, thin} from './farShape';
 
-/** sprites under this width are comic words and labels, lost from far off */
-const SPRITE = 1;
+/** main thread spent on copies at a time, ms: after a frame, and while the city loads behind its cover */
+const SLICE = 2.5,
+  LOADING = 30;
 /** frames between two looks for newcomers */
 const EVERY = 20;
 
 const PAINTED = ['MeshToonMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial'];
-/** how the paints we know take the light: dimmed at night, turning with the season. Others stay on their own */
-const KNOWN: Record<string, [dim: number, leaf: number]> = {
-  toon: [1, 0],
-  rim: [1, 0],
-  'rim-by-point': [0, 0],
-  foliage: [1, 1],
-  'foliage-street': [1, 1],
-};
-const PLAIN = new THREE.MeshBasicMaterial().customProgramCacheKey();
 
 type Geo = THREE.BufferGeometry;
 type Sheets = ReturnType<typeof makeSheets>;
@@ -37,7 +32,7 @@ function painted(
   matrix: THREE.Matrix4,
   tint: THREE.Color,
 ) {
-  const known = KNOWN[material.customProgramCacheKey()] ?? [0, 0],
+  const leaf = material.userData.leaf ? 1 : 0,
     on = material.map ? sheets.place(material.map, from.attributes.uv as THREE.BufferAttribute) : sheets.white();
   if (!on) return null;
   const geo = cut(from, ['position', 'normal', 'uv']);
@@ -45,29 +40,14 @@ function painted(
   if (!geo.attributes.uv) fill(geo, 'uv', 2, [0, 0]);
   on.move(geo.attributes.uv as THREE.BufferAttribute);
   const own = material.vertexColors ? from.attributes.color : null,
-    points = from.attributes.aRim,
-    rim = material.userData.rim,
-    lit = material.type === 'MeshBasicMaterial' ? 0 : material.type === 'MeshToonMaterial' ? 1 : 2,
+    lit = material.type === 'MeshBasicMaterial' ? 0 : 1,
     glow = lit ? material.emissive.clone().multiplyScalar(material.emissiveIntensity) : new THREE.Color(0),
     {r, g, b} = material.color.clone().multiply(tint),
     alpha = material.transparent ? material.opacity : 1;
   fill(geo, 'color', 4, i => [r * (own?.getX(i) ?? 1), g * (own?.getY(i) ?? 1), b * (own?.getZ(i) ?? 1), alpha]);
   fill(geo, 'aEmit', 3, glow.toArray());
-  const edge = rim ? [...rim.uRimC.value.toArray(), rim.uRim.value] : [0, 0, 0, 0];
-  fill(geo, 'aRim', 4, points ? i => [points.getX(i), points.getY(i), points.getZ(i), points.getW(i)] : edge);
-  fill(geo, 'aLook', 4, [lit, known[0], known[1], material.fog ? 1 : 0]);
-  fill(geo, 'aOff', 4, [0, 0, 0, 0]);
+  fill(geo, 'aLook', 2, [lit, leaf]);
   return {geo: facing(set(geo, matrix), material.side), sheet: on.sheet};
-}
-
-/** an outline, its width and colour on its points */
-function inked(from: Geo, {uniforms}: THREE.ShaderMaterial, matrix: THREE.Matrix4) {
-  const geo = cut(from, ['position', 'normal']),
-    width = from.attributes.aW;
-  if (!geo.attributes.normal) geo.computeVertexNormals();
-  fill(geo, 'aW', 1, width ? i => [width.getX(i)] : [uniforms.uW.value]);
-  fill(geo, 'aC', 3, (uniforms.uC.value as THREE.Color).toArray());
-  return set(geo, matrix);
 }
 
 /** what of one copy goes into one joined drawing */
@@ -107,15 +87,18 @@ interface Pair {
   still: Still | null;
   parts: number;
   around: THREE.Sphere;
+  /** asked to be taken again, though nothing has joined it */
+  stale: boolean;
+  /** away, and drawn whole all the same, as it has no copy yet */
+  held: boolean;
 }
-
-/** unlit, one colour all over: what sprites and lines are */
-function flatten(geo: Geo, {r, g, b}: THREE.Color, alpha: number, fog: boolean) {
-  fill(geo, 'color', 4, [r, g, b, alpha]);
-  fill(geo, 'aEmit', 3, [0, 0, 0]);
-  fill(geo, 'aRim', 4, [0, 0, 0, 0]);
-  fill(geo, 'aLook', 4, [0, 0, 0, fog ? 1 : 0]);
-  if (!geo.attributes.aOff) fill(geo, 'aOff', 4, [0, 0, 0, 0]);
+/** a copy being taken */
+interface Work {
+  pair: Pair;
+  parts: number;
+  steps: Generator<void, Still>;
+  /** all of it is made, and waits for a moment to come in softly */ done: boolean;
+  /** its pieces so far, to be thrown away if he comes back to the thing meanwhile */ still: Still;
 }
 
 /** what has joined `root` since its copy was taken */
@@ -138,25 +121,32 @@ const size = (root: THREE.Object3D) => {
   return n;
 };
 
+/** on the card now, rather than in the middle of the next frame. Before the engine has started, the first frame does it */
+const upload = (texture: THREE.Texture) => {
+  const renderer = live.renderer;
+  if (renderer?.hasInitialized()) renderer.initTexture(texture);
+};
+
 /** `pose` puts a thing as it rests, before a copy is taken of it */
 export function makeFar(
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
   mobile: boolean,
   pose: (root: THREE.Object3D) => void,
-  eyes: Eyes,
+  {gentle, ...eyes}: Eyes & {gentle?: Gentle},
 ) {
   const pairs = new Map<THREE.Object3D, Pair>(),
     batches = new Map<string, Batch>(),
     paints = new Map<string, THREE.Material>(),
     sheets = makeSheets(mobile ? 1024 : 2048, mobile ? 128 : 256),
     box = new THREE.Box3(),
-    at = new THREE.Vector3(),
     white = new THREE.Color(1, 1, 1),
     sphere = new THREE.Sphere();
   let beat = 0,
     /* something was let in under the loading cover */
     under = false,
+    work: Work | null = null,
+    idle = 0,
     /* the bit that is asked of a piece's mask: the stop he is at, or the one he is nearest to */
     bit = 0;
 
@@ -166,23 +156,26 @@ export function makeFar(
     return m;
   };
 
-  function copy(root: THREE.Object3D): Still {
+  /** takes a copy, stopping after each part. Nothing of it shows before it is whole */
+  function* copy(root: THREE.Object3D, still: Still): Generator<void, Still> {
     THREE.Object3D.prototype.updateMatrixWorld.call(root, true);
     const home = eyes.home(root);
-    const still: Still = {pieces: [], loose: [], from: []},
-      shares = new Map<string, Share>();
+    const shares = new Map<string, Share>();
     const keep = (o: THREE.Object3D, twin: THREE.Object3D) => {
       twin.matrix.copy(o.matrixWorld);
       twin.matrixAutoUpdate = false;
+      /* a matrix that is not remade does not say it has changed: without this the copy stands at the world's origin */
+      twin.matrixWorldNeedsUpdate = true;
       twin.layers.mask = o.layers.mask;
       twin.renderOrder = o.renderOrder;
       twin.userData.standsFor = [o.uuid];
+      twin.visible = false;
       still.loose.push(twin);
       scene.add(twin);
     };
     const share = (o: THREE.Object3D, kind: string, material: () => THREE.Material, geo: Geo) => {
       if (!geo.boundingSphere) geo.computeBoundingSphere();
-      const mask = seenFrom(eyes, home, geo.boundingSphere!, kind === 'ink');
+      const mask = seenFrom(eyes, home, geo.boundingSphere!, false);
       if (!mask) return geo.dispose();
       const key = `${kind}/${o.layers.mask}/${o.renderOrder}`;
       let into = shares.get(`${key}|${mask}`);
@@ -207,28 +200,28 @@ export function makeFar(
       share(o, kind, () => farPaint(sheet, {...how, ...lift}), geo);
     };
     function part(o: THREE.Mesh, material: THREE.Material, matrix: THREE.Matrix4, tint: THREE.Color) {
-      const own = material as THREE.ShaderMaterial,
-        shape = lean(o.geometry, () => {
-          const {radius} = (o.geometry as THREE.IcosahedronGeometry).parameters;
-          sphere.center.setFromMatrixPosition(matrix);
-          sphere.radius = radius * matrix.getMaxScaleOnAxis();
-          /* a ball under this many pixels across loses nothing by having few faces */
-          return !(seenFrom(eyes, home, sphere, false, 40) >> eyes.stops.length);
-        });
-      if (own.uniforms?.uW !== undefined) return (share(o, 'ink', farInk, inked(shape, own, matrix)), true);
-      if (PAINTED.includes(material.type)) {
-        const key = material.customProgramCacheKey();
-        if (!(key in KNOWN) && key !== PLAIN) return false;
-        const done = painted(sheets, shape, material as THREE.MeshToonMaterial, matrix, tint);
-        if (done) coat(o, material, done.sheet, done.geo);
-        return !!done;
+      const shape = lean(o.geometry, () => {
+        const {radius} = (o.geometry as THREE.IcosahedronGeometry).parameters;
+        sphere.center.setFromMatrixPosition(matrix);
+        sphere.radius = radius * matrix.getMaxScaleOnAxis();
+        /* a ball under this many pixels across loses nothing by having few faces */
+        return !(seenFrom(eyes, home, sphere, false, 40) >> eyes.stops.length);
+      });
+      /* a material with nodes of its own cannot be baked onto points */
+      const node = material as unknown as {outputNode?: unknown; positionNode?: unknown; opacityNode?: unknown};
+      if (!PAINTED.includes(material.type) || node.outputNode || node.opacityNode) return false;
+      const done = painted(sheets, shape, material as THREE.MeshToonMaterial, matrix, tint);
+      if (done) {
+        done.geo.computeBoundingSphere();
+        /* what has no index or no faces left is left as it is */
+        const cell = 1.8 * pixelAt(eyes, home, done.geo.boundingSphere!),
+          less = thin(done.geo, cell);
+        if (less.index!.count) coat(o, material, done.sheet, less);
+        else less.dispose();
       }
-      /* a shader of its own that works from where a point is in the city can share one drawing with its like */
-      if (!own.vertexShader?.includes('modelMatrix') || (o as THREE.InstancedMesh).isInstancedMesh) return false;
-      share(o, `own ${own.uuid}`, () => own, set(cut(o.geometry, Object.keys(o.geometry.attributes)), matrix));
-      return true;
+      return !!done;
     }
-    function mesh(o: THREE.Mesh, material: THREE.Material) {
+    function* mesh(o: THREE.Mesh, material: THREE.Material) {
       if (!(o instanceof THREE.InstancedMesh)) {
         if (!part(o, material, o.matrixWorld, white)) keep(o, new THREE.Mesh(o.geometry, material));
         return;
@@ -240,7 +233,10 @@ export function makeFar(
         if (matrix.determinant() === 0) continue;
         if (o.instanceColor) o.getColorAt(i, tint);
         else tint.copy(white);
-        if (part(o, material, matrix.premultiply(o.matrixWorld), tint)) continue;
+        if (part(o, material, matrix.premultiply(o.matrixWorld), tint)) {
+          yield;
+          continue;
+        }
         /* all copies go the same way, so the first one settles it */
         const twin = new THREE.InstancedMesh(o.geometry, material, o.count);
         twin.instanceMatrix = o.instanceMatrix;
@@ -249,23 +245,8 @@ export function makeFar(
         return keep(o, twin);
       }
     }
-    function sprite(o: THREE.Sprite) {
-      if (o.getWorldScale(at).x <= SPRITE) return;
-      const m = o.material,
-        geo = billboard(o),
-        on = m.map ? sheets.place(m.map, geo.attributes.uv as THREE.BufferAttribute) : sheets.white();
-      if (!on) return keep(o, new THREE.Sprite(m));
-      on.move(geo.attributes.uv as THREE.BufferAttribute);
-      flatten(geo, m.color, m.opacity, m.fog);
-      coat(o, m, on.sheet, geo);
-    }
-    function lines(o: THREE.LineSegments, m: THREE.LineBasicMaterial) {
-      const geo = ribbons(o),
-        on = sheets.white();
-      on.move(geo.attributes.uv as THREE.BufferAttribute);
-      flatten(geo, m.color, m.transparent ? m.opacity : 1, m.fog);
-      coat(o, m, on.sheet, geo);
-    }
+    /* gathered at once, as it stands now, then worked through */
+    const all: [THREE.Mesh, THREE.Material][] = [];
     const walk = (o: THREE.Object3D) => {
       if (o !== root && !o.visible) return;
       still.from.push(o.uuid);
@@ -276,17 +257,21 @@ export function makeFar(
         material.visible &&
         !(material.transparent && material.opacity < 0.03)
       ) {
-        if (o instanceof THREE.Sprite) sprite(o);
-        else if (o instanceof THREE.LineSegments) lines(o, material as THREE.LineBasicMaterial);
-        else if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) mesh(o, material);
+        if (o instanceof THREE.Mesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) all.push([o, material]);
       }
       o.children.forEach(walk);
     };
     walk(root);
+    for (const [o, material] of all) {
+      yield* mesh(o, material);
+      yield;
+    }
+    yield* sheets.send(upload);
     for (const {key, material, layers, order, geos, from, mask} of shares.values()) {
       const geo = mergeGeometries(geos);
       geos.forEach(g => g.dispose());
       if (geo) still.pieces.push({...join(key, material, layers, order, geo), from, mask});
+      yield;
     }
     return still;
   }
@@ -319,15 +304,111 @@ export function makeFar(
     if (mesh.instanceCount >= batch.instances) mesh.setInstanceCount((batch.instances *= 2));
     const geometry = mesh.addGeometry(geo),
       instance = mesh.addInstance(geometry);
+    mesh.setVisibleAt(instance, false);
     geo.dispose();
     return {batch, geometry, instance};
   }
 
+  const erase = ({pieces, loose}: Still) => {
+    for (const {batch, geometry} of pieces) batch.mesh.deleteGeometry(geometry);
+    scene.remove(...loose);
+  };
   function drop(pair: Pair) {
-    if (!pair.still) return;
-    for (const {batch, geometry} of pair.still.pieces) batch.mesh.deleteGeometry(geometry);
-    scene.remove(...pair.still.loose);
+    if (pair.still) erase(pair.still);
     pair.still = null;
+  }
+
+  /** what has joined it since goes into the copy only where that cannot be watched. The rest of it may be in view while
+      what is new is not */
+  const unwatched = ({root, still, around}: Pair) =>
+    !still ||
+    !seen(camera, around) ||
+    camera.position.distanceTo(around.center) > HAZED ||
+    clearOfPicture(camera, newcomers(root, still));
+  /** what has joined it can still be made out, small in the haze: the new copy comes in softly */
+  const faint = ({root, still}: Pair) => !!gentle && !!still && !clearOfPicture(camera, newcomers(root, still), GONE);
+  /** he is not at it: it is away, or only still whole because it has no copy yet */
+  const left = ({root, held}: Pair) => !root.visible || held;
+
+  function look() {
+    for (const o of scene.children)
+      if (o.userData.far && !o.userData.empty && !pairs.has(o))
+        pairs.set(o, {
+          root: o,
+          still: null,
+          parts: -1,
+          around: new THREE.Sphere(),
+          stale: false,
+          held: false,
+        });
+  }
+
+  /** the next one that needs a copy: first those with none, which are drawn whole meanwhile */
+  function next(covered: boolean) {
+    let found: Pair | null = null,
+      parts = 0;
+    for (const pair of pairs.values()) {
+      if (!pair.root.parent || !left(pair) || (found && pair.still)) continue;
+      const now = size(pair.root);
+      if (pair.still && now === pair.parts && !pair.stale) continue;
+      if (!covered && !unwatched(pair)) continue;
+      found = pair;
+      parts = now;
+      if (!pair.still) break;
+    }
+    if (!found) return null;
+    /* what joined it late has not been put in place yet */
+    pose(found.root);
+    const still: Still = {pieces: [], loose: [], from: []};
+    return {pair: found, parts, still, steps: copy(found.root, still), done: false};
+  }
+
+  /** goes on with the copies for `most` ms. False when there is nothing left to do */
+  function advance(most: number, covered: boolean) {
+    const began = performance.now();
+    do {
+      if (work && (!work.pair.root.parent || !left(work.pair))) {
+        /* he came back to it: begun again when he has left */
+        erase(work.still);
+        work = null;
+      }
+      work ??= next(covered);
+      if (!work) return false;
+      const {pair, parts, steps, still} = work;
+      if (!work.done && !(work.done = !!steps.next().done)) continue;
+      if (!covered && faint(pair)) {
+        if (!gentle!.ready()) return false;
+        gentle!.ease(newcomers(pair.root, pair.still!));
+      }
+      work = null;
+      drop(pair);
+      pair.still = still;
+      pair.parts = parts;
+      pair.stale = false;
+      box.setFromObject(pair.root).getBoundingSphere(pair.around);
+      if (pair.held) {
+        pair.held = false;
+        pair.root.visible = false;
+      }
+      show(pair, !pair.root.visible);
+    } while (performance.now() - began < most);
+    return true;
+  }
+
+  /** the copies of all that is away now, while the city loads. The page goes on between two slices */
+  async function build(station: number, weak: boolean) {
+    bit = Math.round(station) + (weak ? eyes.stops.length : 0);
+    look();
+    while (advance(LOADING, true)) await new Promise(done => setTimeout(done));
+    for (const pair of pairs.values()) show(pair, !pair.root.visible);
+    /* room for each copy to be taken once more: making room later means sending the whole of a drawing to the card */
+    for (const batch of batches.values()) {
+      const {mesh} = batch,
+        vertices = batch.vertices - mesh.unusedVertexCount,
+        indices = batch.indices - mesh.unusedIndexCount;
+      if (mesh.unusedVertexCount >= vertices && mesh.unusedIndexCount >= indices) continue;
+      mesh.setGeometrySize((batch.vertices = vertices * 2), (batch.indices = indices * 2));
+    }
   }
 
   function show({still}: Pair, on: boolean) {
@@ -341,11 +422,7 @@ export function makeFar(
     bit = Math.round(station) + (weak ? eyes.stops.length : 0);
     covered ||= under;
     under = false;
-    const look = covered || beat++ % EVERY === 0;
-    if (look)
-      for (const o of scene.children)
-        if (o.userData.far && !pairs.has(o))
-          pairs.set(o, {root: o, still: null, parts: -1, around: new THREE.Sphere()});
+    if (covered || beat++ % EVERY === 0) look();
     for (const pair of pairs.values()) {
       const {root} = pair;
       if (!root.parent) {
@@ -353,36 +430,30 @@ export function makeFar(
         pairs.delete(root);
         continue;
       }
-      if (!root.visible && (look || !pair.still)) {
-        const parts = size(root);
-        /* what has joined it since goes into the copy only where that cannot be watched */
-        const hidden =
-          !pair.still ||
-          covered ||
-          !seen(camera, pair.around) ||
-          camera.position.distanceTo(pair.around.center) > HAZED;
-        /* the rest of it may be in view while what is new is not */
-        if (parts !== pair.parts && (hidden || clearOfPicture(camera, newcomers(root, pair.still!)))) {
-          drop(pair);
-          /* what joined it late has not been put in place yet */
-          pose(root);
-          pair.still = copy(root);
-          pair.parts = parts;
-          box.setFromObject(root).getBoundingSphere(pair.around);
-        }
-      }
+      pair.held = !root.visible && !pair.still;
+      if (pair.held) root.visible = true;
       show(pair, !root.visible);
     }
   }
 
+  /** after a frame, while he rests: goes on with what still needs a copy, or a new one */
+  const rest = () => {
+    /* with nothing left to do it only looks now and then */
+    if (idle > 0) return void idle--;
+    if (!advance(SLICE, false)) idle = EVERY;
+  };
+
   /** something has been let into the city: looked for at the next frame */
   function soon(covered: boolean) {
-    beat = 0;
+    beat = idle = 0;
     under ||= covered;
   }
 
   /** every copy is taken again when next looked at */
-  const renew = () => pairs.forEach(p => (p.parts = -1));
+  const renew = () => {
+    idle = 0;
+    pairs.forEach(p => (p.stale = !!p.still));
+  };
 
   /** the things the copies on show stand for, for the tests: what is left out is not among them */
   scene.userData.standing = () =>
@@ -396,10 +467,11 @@ export function makeFar(
     );
 
   function dispose() {
+    if (work) erase(work.still);
     pairs.forEach(drop);
     batches.forEach(b => b.mesh.dispose());
     paints.forEach(p => p.dispose());
     sheets.dispose();
   }
-  return {sync, soon, renew, dispose};
+  return {sync, build, rest, soon, renew, dispose};
 }

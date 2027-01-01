@@ -97,6 +97,8 @@ const AIR: Record<string, [number, number]> = {
   webR: [8, 1],
   clasp: [6, 1],
   claspL: [6, 1],
+  soleL: [6, 1],
+  soleR: [6, 1],
   palms: [5, 1],
 };
 export function springs() {
@@ -265,6 +267,52 @@ export function footing(scale: number) {
         out[toe][1] += (turn(f.yaw - yaw) / D - out[toe][1]) * w;
         out[toe][0] += lift * 190;
       });
+    },
+  };
+}
+
+/** Takes the jump out of a hand-over: when something else begins to say where his feet are (the floor, or the pose
+    again), they go there from where they are, at the speed they have, and settle without a jolt */
+export function handover(channels: readonly (keyof Pose)[]) {
+  const size = channels.length * 3,
+    shown = new Float64Array(size),
+    speed = new Float64Array(size),
+    left = new Float64Array(size),
+    push = new Float64Array(size);
+  let t = 0,
+    /** how quickly it fades, 0 when there is nothing left */ quick = 0,
+    known = false;
+  return {
+    clear() {
+      known = false;
+      quick = 0;
+    },
+    /** `over`: seconds the feet take, when they change hands in this picture */
+    update(out: Pose, dt: number, over: number | null) {
+      if (over !== null && known) {
+        t = 0;
+        quick = 5 / over;
+        channels.forEach((k, n) => {
+          for (let i = 0; i < 3; i++) {
+            const c = n * 3 + i;
+            left[c] = shown[c] - (out[k] as number[])[i]!;
+            push[c] = Math.max(-6, Math.min(6, speed[c]!)) + quick * left[c];
+          }
+        });
+      }
+      t += dt;
+      if (quick * t > 9) quick = 0;
+      const now = quick ? Math.exp(-quick * t) : 0;
+      channels.forEach((k, n) => {
+        const p = out[k] as number[];
+        for (let i = 0; i < 3; i++) {
+          const c = n * 3 + i;
+          if (now) p[i] += (left[c] + push[c] * t) * now;
+          speed[c] = known ? (p[i] - shown[c]) / dt : 0;
+          shown[c] = p[i];
+        }
+      });
+      known = true;
     },
   };
 }

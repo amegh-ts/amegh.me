@@ -12,9 +12,6 @@ export const seaHeight = (x: number, z: number, time: number) =>
   LEVEL +
   swell.high * (Math.sin(x * A.x + time * A.rate) * A.high + Math.sin(z * B.z + x * B.x + time * B.rate) * B.high);
 
-/** the same, for the vertex shader: `p` is the point in the world */
-export const SEA_GLSL = `uSwell*(sin(p.x*${A.x}+uTime*${A.rate})*${A.high}+sin(p.z*${B.z}+p.x*${B.x}+uTime*${B.rate})*${B.high})+(${LEVEL})`;
-
 /** how a hull lies on the water: its long axis is its own +x, turned by `heading`. Set the angles in 'YXZ' order */
 export function afloat(x: number, z: number, heading: number, long: number, beam: number, time: number) {
   const c = Math.cos(heading),

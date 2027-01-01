@@ -1,12 +1,14 @@
 /* a small facade kit: rules say what a front of a building carries, and the fronts the stop cameras see get it. Three
    shapes, scaled per copy, so the whole city's kit is three drawing calls and their outlines */
 import * as THREE from 'three';
+import type {MeshStandardNodeMaterial} from 'three/webgpu';
+import {float, mix, normalViewGeometry, normalize, vec3, vec4} from 'three/tsl';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {StopPlace} from '@/engine/core/types';
-import {inkMat, toon} from '@/engine/lib/materials';
-import {FINE} from '@/engine/lib/merge';
+import {toon} from '@/engine/lib/materials';
 import {makeRandom} from '@/engine/lib/random';
-import {HASH} from '@/engine/shaders';
+import {LAYER, onFaces} from './maps';
+import {WALLS} from './walls';
 
 export type Kind = 'cornice' | 'parapet' | 'course' | 'hood' | 'fin' | 'balcony' | 'awning';
 
@@ -28,7 +30,7 @@ export interface Front {
   /** stands on the street */ ground: boolean;
 }
 
-/* the painted windows of each style, as building.frag.glsl has them: cell width and height, then the pane from and to */
+/* the painted windows of each style, as the old painted shader had them: cell width and height, then the pane from and to */
 const CELLS = [
   [2, 3.1, 0.26, 0.74, 0.2, 0.78],
   [1.75, 3.3, 0.27, 0.73, 0.1, 0.86],
@@ -235,35 +237,16 @@ function shapes() {
   return {box: block(), balcony: mergeGeometries(rails), awning: slope};
 }
 
-/* the same wall colours as building.frag.glsl, worked out from the same seed: a darker or a lighter step of them */
-const PAINT = `attribute vec3 aWall;varying vec3 vKit;
-${HASH}
-void kit(float y){float k=h(vec2(floor(aWall.x*61.),3.)),type=aWall.y;vec3 base,trim;
-  if(type<.5){base=k<.35?vec3(.62,.27,.21):k<.6?vec3(.50,.25,.23):k<.8?vec3(.70,.40,.27):vec3(.45,.31,.31);trim=vec3(.88,.78,.64);}
-  else if(type<1.5){base=k<.5?vec3(.80,.71,.57):vec3(.70,.65,.60);trim=vec3(.93,.87,.74);}
-  else if(type<2.5){base=k<.5?vec3(.20,.36,.50):vec3(.17,.40,.45);trim=vec3(.62,.78,.86);}
-  else{base=k<.5?vec3(.36,.37,.46):vec3(.55,.50,.52);trim=vec3(.75,.74,.78);}
-  vKit=(aWall.z>.5?mix(base,trim,.62):base*.68)*mix(vec3(.56,.55,.74),vec3(1.),smoothstep(-6.,34.,y));}
-`;
-
-function paint() {
-  const m = toon(0xffffff),
-    before = m.onBeforeCompile.bind(m);
-  m.onBeforeCompile = (s, renderer) => {
-    before(s, renderer);
-    s.vertexShader =
-      PAINT +
-      s.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        kit((instanceMatrix*vec4(transformed,1.)).y);`,
-      );
-    s.fragmentShader =
-      'varying vec3 vKit;\n' +
-      s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vKit;');
-  };
-  m.customProgramCacheKey = () => 'facade';
-  return m;
+/* the same wall colours as the walls, from the same seed: a darker or a lighter step of them */
+function colour(out: THREE.Color, seed: number, type: number, light: boolean, y: number) {
+  const x = Math.sin(Math.floor(seed * 61) * 12.9898 + 3 * 78.233) * 43758.5453,
+    base = WALLS[type]![Math.floor((x - Math.floor(x)) * 6)]!,
+    trim = type === 2 ? 0x9fb4c4 : 0xd8c3a0,
+    low = 1 - THREE.MathUtils.smoothstep(y, -6, 34);
+  out.set(base);
+  if (light) out.lerp(new THREE.Color(trim), 0.62);
+  else out.multiplyScalar(0.55);
+  return out.multiplyScalar(1 - 0.28 * low);
 }
 
 const SHAPE: Record<Kind, 'box' | 'balcony' | 'awning'> = {
@@ -276,38 +259,43 @@ const SHAPE: Record<Kind, 'box' | 'balcony' | 'awning'> = {
   awning: 'awning',
 };
 
+/** the trims are dressed stone: the concrete scan under each one's own colour */
+function trimPaint() {
+  const mat = toon(0xffffff, {surface: 'stone'} as object),
+    node = mat as unknown as MeshStandardNodeMaterial,
+    scan = onFaces(LAYER.concrete);
+  node.colorNode = vec4(mix(vec3(1), scan.ratio, 1.2).mul(mix(float(1), scan.ao, 0.7)), 1);
+  node.roughnessNode = scan.rough.add(0.1).clamp(0.55, 0.95);
+  node.normalNode = normalize(normalViewGeometry.add(scan.tilt));
+  return mat;
+}
+
 /** one group, so the copies are not taken for things standing on roofs */
-export function facadeMeshes(list: Placed[], mobile: boolean) {
+export function facadeMeshes(list: Placed[], _mobile: boolean) {
   const group = new THREE.Group(),
     geos = shapes(),
-    mat = paint(),
+    mat = trimPaint(),
     M = new THREE.Matrix4(),
     P = new THREE.Vector3(),
     Q = new THREE.Quaternion(),
     S = new THREE.Vector3(),
+    C = new THREE.Color(),
     up = new THREE.Vector3(0, 1, 0);
   group.name = 'facades';
   for (const name of ['box', 'balcony', 'awning'] as const) {
     const own = list.filter(p => SHAPE[p.kind] === name);
     if (!own.length) continue;
     const geo = geos[name],
-      wall = new Float32Array(own.length * 3),
       m = new THREE.InstancedMesh(geo, mat, own.length);
     own.forEach((p, i) => {
-      wall.set([p.seed, p.style, p.kind === 'balcony' || p.kind === 'awning' ? 0 : 1], i * 3);
       const [x, y, z] = p.at;
+      const light = !(p.kind === 'balcony' || p.kind === 'awning');
+      m.setColorAt(i, colour(C, p.seed, p.style, light, y));
       P.set(x - Math.sin(p.yaw) * p.inset, y, z - Math.cos(p.yaw) * p.inset);
       m.setMatrixAt(i, M.compose(P, Q.setFromAxisAngle(up, p.yaw), S.set(p.w, p.h, p.out + p.inset)));
     });
-    geo.setAttribute('aWall', new THREE.InstancedBufferAttribute(wall, 3));
     m.frustumCulled = false;
     group.add(m);
-    if (mobile) continue;
-    const edge = new THREE.InstancedMesh(geo, inkMat(0.9), own.length);
-    edge.instanceMatrix = m.instanceMatrix;
-    edge.frustumCulled = false;
-    edge.layers.set(FINE);
-    group.add(edge);
   }
   return group;
 }

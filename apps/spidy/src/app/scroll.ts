@@ -21,8 +21,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     life = new AbortController(),
     {signal} = life;
   const clamp = (i: number) => Math.max(0, Math.min(last, i));
-  /* a window is open over the city: the cover maker or the photo desk */
-  const busy = () => store.get().cover || store.get().photo || store.get().options || !!store.get().issue;
+  /* a window is open over the city: the cover maker, the photo desk, the résumé */
+  const busy = () =>
+    store.get().cover || store.get().photo || store.get().options || !!store.get().issue || store.get().resume;
   /* a comic issue's address counts as the stop it was opened from */
   const stopHash = () => location.hash.replace('#issue-', '#');
   let current = 0,
@@ -38,6 +39,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     /* where the last jump left the page: until it is scrolled away from there, the stop asked for is the one it is
        at, although two stops may share one place at the foot of the plain page */
     landed: number | null = null,
+    /* how tall the page was then, and whether the visitor has touched it since */
+    tall = 0,
+    touched = false,
     width = innerWidth,
     height = innerHeight;
 
@@ -54,7 +58,10 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       return Math.min(max, s.offsetTop + Math.max(0, s.offsetHeight - innerHeight) * 0.5);
     });
   });
-  const sizes = new ResizeObserver(anchors.drop);
+  const sizes = new ResizeObserver(() => {
+    anchors.drop();
+    reseat();
+  });
   for (const el of [document.body, document.querySelector('nav'), ...stops]) if (el) sizes.observe(el);
   const anchor = (i: number) => anchors.get()[i];
   const nearest = () =>
@@ -65,6 +72,16 @@ export function createScroll(stops: HTMLElement[]): Scroll {
   const jump = (i: number) => {
     scrollTo({top: anchor(i), behavior: 'instant'});
     top = landed = scrollY;
+    tall = root.scrollHeight;
+    touched = false;
+  };
+  /* a turned phone may lay the page out again well after its resize event, and the browser then moves the page by
+     itself. Nobody asked for another stop: the page goes back to the one it was on. True if it did */
+  const reseat = () => {
+    if (observer || moving || touched || held !== null || landed === null || root.scrollHeight === tall) return false;
+    arrange();
+    goTo(current, true);
+    return true;
   };
   const paint = () => {
     /* the old scroll position means another stop in the new shape */
@@ -76,7 +93,9 @@ export function createScroll(stops: HTMLElement[]): Scroll {
 
   /* the address always names the stop, so reload, Back and shared links return to it */
   const address = (i: number, push = false) => {
-    /* a comic issue or the credits own the address while they are open: a resize must leave their entry alone */
+    /* a comic issue, the credits or the résumé own the address while they are open: a resize must leave their entry
+       alone */
+    if (store.get().resume) return;
     if (location.hash.startsWith('#issue-') || location.hash === '#credits') return;
     const url = location.pathname + location.search + (i ? '#' + stops[i].id : '');
     if (url === location.pathname + location.search + location.hash) return;
@@ -281,6 +300,14 @@ export function createScroll(stops: HTMLElement[]): Scroll {
     },
     {signal},
   );
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const)
+    addEventListener(
+      type,
+      () => {
+        touched = true;
+      },
+      {passive: true, capture: true, signal},
+    );
   addEventListener('wheel', wheel, {passive: false, signal});
   addEventListener(
     'popstate',
@@ -299,6 +326,8 @@ export function createScroll(stops: HTMLElement[]): Scroll {
       clearTimeout(idle);
       if (held !== null) return;
       if (!observer) {
+        /* the window has changed shape and its resize event is still on the way: nobody scrolled */
+        if (innerWidth !== width || reseat()) return;
         /* scrolling by hand only ever rewrites the address: a jump is what adds to the history */
         const was = store.get().current;
         paint();

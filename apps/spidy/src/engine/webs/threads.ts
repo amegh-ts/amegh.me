@@ -1,21 +1,25 @@
-/* the threads that carry him, and the bangles on his wrists. A thread let go of falls as rope (loose.ts) */
+/* the threads that carry him, and the bangles on his wrists. A thread let go of falls as the same line (loose.ts) */
 import * as THREE from 'three';
-import {reduced, store} from '@/app/store';
+import {reduced} from '@/app/store';
+import {crane} from '@/engine/city/crane';
 import type {Engine} from '@/engine/core/engine';
+import {hangs} from '@/engine/core/state';
 import type {Side} from '@/engine/core/types';
 import {makeBangle} from '@/engine/hero/bangle';
 import {SCALE} from '@/engine/hero/body';
-import {makeLine} from '@/engine/lib/line';
-import {V} from '@/engine/lib/math';
-import {ROPE_GRAVITY} from '@/engine/lib/rope';
+import {HANG_LENGTH} from '@/engine/hero/grounded';
+import {HIP, type Leg} from '@/engine/flight/leg';
+import {smoothstep as ss, V} from '@/engine/lib/math';
+import {makeSpool} from '@/engine/webs/spool';
+import {makeHeld} from './held';
+import {makeKnots} from './knot';
 import {looseOf} from './loose';
-import {makeSpool} from './spool';
+import {RADIUS} from './silk';
 
 export interface Use {
   /** hand that holds it, or null once it is let go */ hand: Side | null;
   end: THREE.Vector3;
   /** how much of it is out, 0 to 1 */ f: number;
-  slack?: number;
   /** seconds, roughly, since it was let go */ fall?: number;
 }
 export type Threads = ReturnType<typeof makeThreads>;
@@ -23,73 +27,115 @@ export type Threads = ReturnType<typeof makeThreads>;
 export function makeThreads(scene: THREE.Scene) {
   const bangles = {L: makeBangle(scene, SCALE), R: makeBangle(scene, SCALE)},
     spool = makeSpool(scene, bangles.R),
-    lines = [makeLine(scene), makeLine(scene)];
+    lines = [makeHeld(scene), makeHeld(scene)];
   const loose = looseOf(scene);
   const wanted: (Use | null)[] = [null, null],
     ends = [V(), V()],
-    /* what each thread was when a hand last held it, so that it can be dropped from there */
-    held = [0, 1].map(() => ({on: false, hand: V(), end: V(), velocity: V()}));
+    /* where the hand had each line when it was last drawn */
+    last = [V(), V()],
+    knots = makeKnots(scene);
+  /* how many times as thick each line is drawn */
+  const thick = [1, 1],
+    /* a line passed to the other thread, and so to his other hand: how far that hand still is from where the line was,
+       and how much of the way across it has come, 0 to 1 */
+    off = [V(), V()],
+    across = [1, 1];
   const axis = {L: V(0, 1, 0), R: V(0, 1, 0)};
   const hand = V(),
     a = V(),
     b = V(),
-    moved = V(),
     turn = new THREE.Quaternion();
 
-  /** fastest a dropped end starts, units a second: a pose may snap the hand further in one frame than any arm moves */
-  const FASTEST = 45;
+  /** seconds a passed line takes to reach the new hand */
+  const PASS = 0.15;
+  /** seconds a dropped line is seen for */
+  const FALLS = 2.2;
 
-  /** a hand let go of it, or it was caught somewhere else: what was there falls */
-  function drop(e: Engine, n: number) {
-    const was = held[n],
-      use = wanted[n];
-    if (!was.on) return;
-    if (use && use.fall === undefined && use.end.distanceTo(was.end) < 1) return;
-    was.on = false;
-    /* the other hand took over the same line, as when a flight turns back */
-    if (wanted.some(o => o && o.fall === undefined && o.end.distanceTo(was.end) < 1)) return;
-    loose.spawn({
-      pin: was.end,
-      end: was.hand,
-      velocity: was.velocity.clampLength(0, FASTEST),
-      /* about the time a line that long takes to swing down */
-      life: Math.max(0.8, Math.min(1.6, 1.5 * Math.sqrt(was.end.distanceTo(was.hand) / ROPE_GRAVITY))),
-      points: e.mobile || store.get().graphics === 'low' ? 10 : 14,
-    });
+  const held = (n: number) => wanted[n] !== null && wanted[n]!.fall === undefined,
+    same = (n: number, line: number) =>
+      lines[line]!.on && held(n) && wanted[n]!.end.distanceToSquared(lines[line]!.anchor) < 1;
+  /** a flight turned back: what one hand held the other holds now. The line itself changes places, with its thickness,
+      and is eased across from where the first hand had it */
+  function pass() {
+    const [to0, to1] = [same(0, 1) && !same(0, 0), same(1, 0) && !same(1, 1)];
+    if (!to0 && !to1) return;
+    lines[0]!.swap(lines[1]!);
+    thick.reverse();
+    a.copy(last[0]!);
+    last[0]!.copy(last[1]!);
+    last[1]!.copy(a);
+    for (const [n, to] of [to0, to1].entries())
+      if (to) {
+        off[n]!.copy(last[n]!);
+        across[n] = 0;
+      }
+  }
+
+  /** a hand let go of it, or caught another: what was there falls */
+  function drop(n: number) {
+    if (!lines[n]!.on || same(n, n)) return;
+    lines[n]!.release({life: FALLS, wide: thick[n]!});
+  }
+
+  /* where he hangs at a stop, the line needs something to be tied to: a crane, as over the flights */
+  let rigged = false;
+  function rig(e: Engine) {
+    rigged = true;
+    for (const place of e.places) {
+      if (!hangs(place)) continue;
+      const [x, y, z] = place.position as [number, number, number],
+        at = V(x, y + HIP + HANG_LENGTH, z),
+        leg = {anchors: [at, at], sides: [1, 1], left: V(Math.sign(x) || 1, 0, 0), wall: null};
+      crane(scene, leg as unknown as Leg, 0, loose.solids as number[][]);
+    }
+  }
+
+  /** the line that swings him is thickened as the camera stands off, so that far away it is still a round strand */
+  function thicken(e: Engine, n: number, use: Use) {
+    const {trip: s, camera, view} = e;
+    /* not the line he hangs from at a stop, nor a tapped web */
+    if (!e.legs[s.leg]?.anchors.some(at => at.distanceToSquared(use.end) < 0.01)) return (thick[n] = 1);
+    const far = a.lerpVectors(hand, b, 0.5).distanceTo(camera.position),
+      pixel = (2 * far * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (view.height || innerHeight),
+      target = Math.min(3.5, Math.max(1, (1 * pixel) / RADIUS));
+    /* eased, 12% of the way in a sixtieth of a second */
+    thick[n] = s.snap || s.reframe ? target : thick[n]! + (target - thick[n]!) * (1 - Math.exp(-7.7 * s.dt));
+    return thick[n]!;
   }
 
   function draw(e: Engine) {
-    const {trip: s, points, camera} = e,
-      eye = camera.position;
+    if (!rigged) rig(e);
+    const {trip: s, points, camera} = e;
     /* he was put somewhere else at once: nothing is left hanging */
     if (s.snap) {
       loose.clear();
-      held.forEach(h => (h.on = false));
+      knots.clear();
+      lines.forEach(l => l.drop());
+      across.fill(1);
     }
+    pass();
 
     lines.forEach((line, n) => {
-      drop(e, n);
+      drop(n);
       const use = wanted[n];
-      /* a dropped line is drawn by the loose ones */
-      if (!use || use.fall !== undefined) return line.hide();
-      hand.copy(use.hand === 'L' ? points.handL : points.handR);
-      b.copy(use.end);
-      b.lerpVectors(hand, b, use.f);
-      const slack = use.slack || 0,
-        short = Math.min(1, hand.distanceTo(b) / 9);
-      /* fired, it goes straight from hand to hold; what slack is left once it has arrived hangs, and is taken up */
-      line.set(hand, b, eye, {sag: use.f < 1 ? 0 : slack * 0.5 * short});
-      /* only a line that has reached its end can be dropped. The hand's speed, lightly averaged */
-      const was = held[n];
-      if (use.f < 1) was.on = false;
-      else {
-        if (!was.on) was.velocity.set(0, 0, 0);
-        else if (s.dt > 0) was.velocity.lerp(moved.subVectors(hand, was.hand).divideScalar(s.dt), 0.6);
-        was.on = true;
-        was.hand.copy(hand);
-        was.end.copy(use.end);
+      if (!use || use.fall !== undefined) {
+        thick[n] = 1;
+        return;
       }
+      hand.copy(use.hand === 'L' ? points.handL : points.handR);
+      if (across[n]! < 1) {
+        /* on the first frame `off` is still the place itself */
+        if (!across[n]) off[n]!.sub(hand);
+        across[n] = Math.min(1, across[n]! + s.dt / PASS);
+        hand.addScaledVector(off[n]!, 1 - ss(0, 1, across[n]!));
+      }
+      b.copy(use.end);
+      /* he keeps the line the flight gave him to its end: the path is drawn round that anchor, and a line changed for
+         one on a nearer wall bends away from the way he really swings */
+      if (line.draw(hand, b, use.f, s.dt, s.snap, {wide: thicken(e, n, use)})) knots.add(b, hand);
+      last[n]!.copy(hand);
     });
+    knots.update(s.dt, camera.position);
   }
 
   /** on his wrists as long as he flies. Thrown out on a shot, where the web bends round them,
@@ -99,7 +145,7 @@ export function makeThreads(scene: THREE.Scene) {
       {dt, snap} = s,
       thrown = webs.head();
     for (const k of ['L', 'R'] as const) {
-      const wrist = hero.bones['fore' + k].localToWorld(a.set(0, -0.228, 0)),
+      const wrist = hero.bones['fore' + k].localToWorld(a.set(0, -0.212, 0)),
         palm = k === 'L' ? points.handL : points.handR;
       hero.bones['tw' + k].getWorldQuaternion(turn);
       if (k === 'R' && spool.update(e, wrist, turn)) continue;
@@ -123,7 +169,7 @@ export function makeThreads(scene: THREE.Scene) {
     },
     used: (n: number) => wanted[n],
     /** held by a hand, not falling */
-    live: (n: number) => wanted[n] !== null && wanted[n]!.fall === undefined,
+    live: held,
     draw,
     wear,
   };

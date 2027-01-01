@@ -9,16 +9,16 @@ interface Controls {
   start(): void;
   stop(): void;
   renderer: THREE.WebGLRenderer;
-  quality: {readonly level: number; readonly extras: boolean; readonly mode: string};
+  quality: {readonly level: number; readonly grade: string};
 }
 
 export function installTestHook(engine: Engine, {frame, start, stop, renderer, quality}: Controls) {
   const {trip, motion, legs, hero, points, camera, webs, post, scene, toScreen} = engine,
-    next = () => frame(performance.now(), 1 / 60);
+    next = (seconds = 1 / 60) => frame(performance.now(), seconds);
   const hook = {
     start,
     stop,
-    quality: () => ({level: quality.level, extras: quality.extras, mode: quality.mode}),
+    quality: () => ({level: quality.level, grade: quality.grade}),
     hero,
     camera,
     pokes: engine.pokes,
@@ -48,8 +48,9 @@ export function installTestHook(engine: Engine, {frame, start, stop, renderer, q
       trip.wipe = 1;
       next();
     },
-    step(n = 1) {
-      for (let i = 0; i < n; i++) next();
+    /** `seconds`: of one frame, shorter for slow motion */
+    step(n = 1, seconds = 1 / 60) {
+      for (let i = 0; i < n; i++) next(seconds);
     },
     trick: () => (trip.trick = 0.001),
     /** starts one of his little acts */ act: engine.idle.play,

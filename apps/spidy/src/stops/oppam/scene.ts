@@ -36,8 +36,10 @@ export default {
       ride = new THREE.Group();
     ride.rotation.y = group.rotation.y;
     group.add(ride);
+    const shapes = [...slung.shapes];
     return withExtra(
       {
+        shapes,
         solids: [[p[0], p[2], 1, 1, 30.3, 31]],
         update: ({time, calm}) => slung.update(time, calm, ride),
         impact: (velocity, _, late) => slung.impact(velocity, late),
@@ -47,7 +49,7 @@ export default {
           U.uPower.value = clamp(1 - away * 1.6);
         },
       },
-      () => import('./doc-ock').then(m => m.docOck(ride, rad(turn) - group.rotation.y)),
+      () => import('./doc-ock').then(m => m.docOck(ride, rad(turn) - group.rotation.y, shapes)),
     );
   },
 } satisfies StopDef;

@@ -1,9 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import cutout from '@/assets/art/hero-cut.webp';
 import night from '@/assets/art/city-night.webp';
 import {reduced, store} from '@/app/store';
 import {titleCard} from '@/content/credits';
-import {tick} from '@/engine/audio/sound';
+import {sprocket} from '@/engine/audio/sound';
 import {SpiderMark} from '@/ui/SpiderMark';
 import {Roll} from './Roll';
 import {Scene} from './Scene';
@@ -78,6 +78,11 @@ function Cinema({close}: {close: () => void}) {
     return end;
   };
 
+  /* in its place before the roll is first seen, not a picture later */
+  useLayoutEffect(() => {
+    if (phase === 'roll') place();
+  }, [phase]);
+
   useEffect(() => {
     if (phase === 'end') return;
     let frame = 0,
@@ -99,7 +104,7 @@ function Cinema({close}: {close: () => void}) {
         clicks += dt;
         if (clicks > 1 / 6 && run.current < end) {
           clicks = 0;
-          if (store.get().sound) tick();
+          if (store.get().sound) sprocket();
         }
         return;
       }

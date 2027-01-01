@@ -53,9 +53,10 @@ interface PickProps {
   now: number;
   set(index: number): void;
   className?: string;
+  /** nothing to choose for now. It keeps its place, so what is under it does not move */ off?: boolean;
 }
-export const Pick = ({legend, names, chips, now, set, className}: PickProps) => (
-  <fieldset className={className}>
+export const Pick = ({legend, names, chips, now, set, className, off}: PickProps) => (
+  <fieldset className={className} disabled={off}>
     <legend>{legend}</legend>
     <div className="row">
       {names.map((n, i) => (

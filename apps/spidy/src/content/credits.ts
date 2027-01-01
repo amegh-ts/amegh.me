@@ -38,13 +38,20 @@ export const tools: {name: string; job: string}[] = [
 ];
 
 export const thanksTo = {
-  body: 'Hero body: “Superhero Male” from the Universal Base Characters by Quaternius (CC0), repainted.',
+  body: 'Hero body: made from the MakeHuman base mesh and “Superhero Male” by Quaternius (both CC0), reshaped and repainted.',
   /* the names are the ones the licence files of the fonts give */
   fonts: [
     'Bangers, by The Bangers Project Authors',
     'Barlow and Barlow Condensed, by The Barlow Project Authors',
     'Both under the SIL Open Font License',
   ],
+  sounds: {
+    text: 'Wind and rain: “Oculus Audio Pack 01” by Oculus VR, LLC, licensed under CC BY 4.0, shortened and levelled. The other sounds are CC0.',
+    links: [
+      {name: 'The pack', href: 'https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/'},
+      {name: 'Its licence', href: 'https://creativecommons.org/licenses/by/4.0/'},
+    ],
+  },
   weather: {text: 'Weather data by Open-Meteo.com', href: 'https://open-meteo.com/'},
 };
 

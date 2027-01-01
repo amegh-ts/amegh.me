@@ -1,13 +1,14 @@
-/* what the world does around him: dust, shadow, sound words and sound cues */
+/* what the world does around him: dust, shadow, sound words and sound cues. The one change from the original: the dust
+   is told how high above the ledge he is, so it lies on the ledge and not inside it */
 import type * as THREE from 'three';
 import {reduced} from '@/app/store';
 import * as sound from '@/engine/audio/sound';
 import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
 import {HIP} from '@/engine/flight/leg';
-import type {makeDust} from './dust';
-import type {makeShade} from './shade';
-import type {makeWords} from './words';
+import type {makeDust} from '@/engine/effects/dust';
+import type {makeShade} from '@/engine/effects/shade';
+import type {makeWords} from '@/engine/effects/words';
 
 export interface Effects {
   dust: ReturnType<typeof makeDust>;
@@ -15,9 +16,15 @@ export interface Effects {
   words: ReturnType<typeof makeWords>;
 }
 
+/** the speed from which a swing is heard */
+const RUSH = 18;
+
 export function makeCues(e: Engine, {dust, shade, words}: Effects) {
   const {trip: s, motion: m, view, camera, places, legs, points, threads, toScreen} = e;
   let lastSince = 9,
+    before = 0,
+    rising = false,
+    rested = 0,
     spoken = -1,
     webPhase = '';
   const wasLive = [false, false];
@@ -29,13 +36,27 @@ export function makeCues(e: Engine, {dust, shade, words}: Effects) {
     shade.update(places[close].stance === 'stand' ? m.center : null, places[close].position, HIP);
     sound.setWind(m.speed);
     if (solid && since < lastSince) sound.thump();
+    /* the air is loudest just as he starts to slow down again, at the bottom of a swing */
+    rested += s.dt;
+    if (at === null && rising && m.speed < before && before > RUSH && rested > 0.7) {
+      sound.swing();
+      rested = 0;
+    }
+    if (m.speed !== before) rising = m.speed > before;
+    before = m.speed;
     lastSince = since;
     for (const n of [0, 1]) {
       const live = threads.live(n);
       if (live && !wasLive[n] && at === null) sound.zip();
       wasLive[n] = live;
     }
-    dust.update(at !== null && places[at].stance === 'stand' && !reduced ? since : 9, m.center, HIP);
+    const landed = at !== null && places[at].stance === 'stand' ? at : null;
+    /* a place says where its ledge is */
+    dust.update(
+      landed !== null && !reduced ? since : 9,
+      m.center,
+      landed === null ? HIP : m.center.y - places[landed].position[1],
+    );
   }
 
   /** a word on the way to where the web goes */

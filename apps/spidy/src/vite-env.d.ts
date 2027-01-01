@@ -3,3 +3,7 @@ declare module '*?gz' {
   const url: string;
   export default url;
 }
+declare module '*?packed' {
+  const url: string;
+  export default url;
+}

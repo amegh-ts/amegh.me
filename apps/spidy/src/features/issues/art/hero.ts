@@ -66,7 +66,7 @@ async function take(shots: Record<string, Shot>): Promise<Pictures> {
   return out;
 }
 
-const has3d = () => document.documentElement.classList.contains('gl');
+const has3d = () => document.documentElement.matches('.gl:not(.pictures)');
 
 /** takes the pictures of one issue, once. Also called ahead of time, when the visitor is about to open it */
 export function warm(id: IssueId, shots: Record<string, Shot>): Promise<Pictures | null> {

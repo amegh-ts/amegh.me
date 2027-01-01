@@ -3,16 +3,17 @@
  * plain banner over the avenue */
 import * as THREE from 'three';
 import {AVE} from '@/engine/city/layout';
-import {toon} from '@/engine/lib/materials';
-import {canvasTex} from '@/engine/lib/canvas';
 import {makeRandom} from '@/engine/lib/random';
 import {avenueBanner, cloth, hang, many} from './bits';
 import {awning, balcony, claim, headline, spotsOf} from './first';
 import {bunting} from './national';
 import {inFrame, streetLine, STREET_LINES} from './props';
 import {rod, v} from './shapes';
-import {CHAI, chaiFrame, CONTACT, COVER, makeWalls} from './spots';
+import {CHAI, chaiFrame, CONTACT, makeWalls} from './spots';
+import words from './letters/piravi';
 import type {Dress, Stage} from './stage';
+import {nirapara} from './models';
+import {atTheDoor, brassLamp, lay} from './setpiece';
 
 const GOLD = '#c99a2e',
   DEEP = '#8a6418';
@@ -55,7 +56,7 @@ const named =
 
 /** what the first stop sees: kasavu over the railings and round the tank, white and gold bunting down the fronts */
 function firstStop(stage: Stage, slot: number) {
-  headline(stage, slot, ['KERALA', 'PIRAVI'], {bg: '#f7f1df', fg: '#6a3410', trim: '#c99a2e'});
+  headline(stage, slot, ['1 NOVEMBER 1956'], {bg: '#f7f1df', fg: '#6a3410', trim: '#c99a2e', words});
   const drapes: THREE.Matrix4[] = [];
   for (const [z, y] of spotsOf(slot)) {
     const frame = balcony(stage, z, y);
@@ -70,28 +71,6 @@ function firstStop(stage: Stage, slot: number) {
     drape.material as THREE.Material,
     drapes.map(at => ({at})),
   );
-  /* a length of it wound round the tank below the rim */
-  const ring = new THREE.CylinderGeometry(1.66, 1.66, 0.62, 40, 1, true, -2.1, 4.2),
-    wound = new THREE.Mesh(
-      ring,
-      toon(0xffffff, {
-        map: canvasTex(1024, 128, (g, w, h) => {
-          kasavu(g, w, h);
-          /* the upper edge is what the tank shows over the card: it has its gold too */
-          g.fillStyle = GOLD;
-          g.fillRect(0, 0, w, h * 0.2);
-          g.fillStyle = DEEP;
-          g.fillRect(0, h * 0.09, w, h * 0.035);
-          /* the folds it was wound with */
-          g.fillStyle = 'rgba(120,90,45,.22)';
-          for (let x = 0; x < w; x += 46) g.fillRect(x, h * 0.2, 12 + (x % 3) * 5, h * 0.66);
-        }),
-        side: THREE.DoubleSide,
-      }),
-    );
-  wound.position.set(0, -0.75, 0);
-  stage.mesh(COVER, wound, stage.stopFrame(COVER));
-
   const wall = makeWalls(stage),
     strings: [THREE.Vector3[], number][] = [];
   for (const [z, long, y] of [
@@ -108,6 +87,10 @@ function firstStop(stage: Stage, slot: number) {
 
 export const piravi: Dress = stage => {
   firstStop(stage, claim(stage));
+  /* the full measure and the lit lamp, by which a good day is marked here */
+  const door = atTheDoor(stage, -1.3, 2.75);
+  lay(stage, door, nirapara(0.36), -0.4, 0, 0, 0, 0.6);
+  brassLamp(stage, door, 0.5, 0.05, 1.5);
   const house = stage.houseFrame(),
     banner = named('KERALA', '1 NOVEMBER');
   avenueBanner(stage, 1, 17, -178, 5, 2.8, banner);

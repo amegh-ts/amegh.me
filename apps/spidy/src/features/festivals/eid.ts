@@ -10,8 +10,13 @@ import {box, cyl, lathe, merge, paint, rod, v} from './shapes';
 import {cloth, many, offPath, place, type Placed} from './bits';
 import {stalls} from './stalls';
 import {awning, balcony, claim, headline, spotsOf} from './first';
-import {blocksView, CHAI, chaiFrame, CONTACT, EXPERIENCE, makeWalls, roofOf, UNITIDE} from './spots';
-import {softDot, type Dress, type Stage, type Zone} from './stage';
+import {blocksView, CHAI, chaiFrame, EXPERIENCE, makeWalls, roofOf, teamLine, UNITIDE} from './spots';
+import {type Dress, type Stage, type Zone} from './stage';
+import eidWords from './letters/eid';
+import bakridWords from './letters/bakrid';
+import {biryaniPot, block, crescent, dates, WOOD as TIMBER} from './models';
+import {atTheDoor, lay} from './setpiece';
+import {curtain, curtainGlow} from './curtain';
 
 const WARM = [0xffd76a, 0xffc46a, 0xfff0c8],
   GREEN = 0x37c46a,
@@ -256,101 +261,29 @@ function firstShops(stage: Stage, slot: number, stripe: number, edge: string) {
   for (const c of caps) stage.soft('city', paint(dome.clone(), 0xfafaf2), c.at);
 }
 
-/** serial lights let down the fronts in strands, one colour to a strand, with a run along their heads */
-function curtain(
-  stage: Stage,
-  glows: {at: THREE.Vector3[]; tint: number[]},
-  from: number,
-  to: number,
-  step: number,
-  top: number,
-  foot: number,
-  colors: number[],
-) {
-  const wall = makeWalls(stage),
-    c = new THREE.Color();
-  let n = 0;
-  for (let z = from; z > to; z -= step, n++) {
-    if (!wall(1, top - 3, z)) continue;
-    const low = foot + (n % 2) * 2.4;
-    stage.lights(
-      [v(AVE - 0.25, top, z), v(AVE - 0.25, low, z)],
-      [colors[n % colors.length]],
-      0,
-      stage.mobile ? 2 : 0.9,
-      2.1,
-    );
-    stage.lights([v(AVE - 0.3, top, z), v(AVE - 0.3, top, z - step)], colors, 0.35, 0.6, 1.8);
-    for (let y = top; y > low; y -= 2.6) {
-      glows.at.push(v(AVE - 0.4, y - (n % 3) * 0.5, z));
-      c.set(colors[n % colors.length]).toArray(glows.tint, glows.tint.length);
-    }
-  }
+/** by the door a brass tray of dates on a low stool and the biryani pot, its lid sealed on with dough */
+function atHome(stage: Stage) {
+  const door = atTheDoor(stage, -0.95, 2.75),
+    round = stage.mobile ? 20 : 40,
+    many = stage.mobile ? 26 : 60;
+  lay(stage, door, biryaniPot(0.56, round), -0.85, 0, 0, 0.2, 0.8);
+  for (const x of [-0.36, 0.36])
+    for (const z of [-0.36, 0.36]) lay(stage, door, block(0.08, 0.42, 0.08, WOOD, TIMBER, 0.02), 0.42 + x, 0.21, z);
+  lay(stage, door, block(0.95, 0.07, 0.95, WOOD, TIMBER, 0.03), 0.42, 0.45, 0, 0, 0.75);
+  lay(stage, door, dates(0.44, many), 0.42, 0.485, 0);
 }
 
-/** the glow of a whole curtain, which single bulbs are too small to give from across the street */
-function curtainGlow(stage: Stage, {at, tint}: {at: THREE.Vector3[]; tint: number[]}) {
-  const g = new THREE.BufferGeometry().setFromPoints(at);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
-  const mat = new THREE.PointsMaterial({
-      map: softDot(),
-      size: 2.2,
-      vertexColors: true,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    }),
-    glow = new THREE.Points(g, mat);
-  stage.mesh('city', glow);
-  stage.tick(() => {
-    mat.opacity = 0.75 * stage.sky.lit;
-    glow.visible = stage.sky.lit > 0.02;
+/** crescents of light on the lines over the street, as the shopping street hangs them, and one on the tank's cane */
+function moons(stage: Stage) {
+  STREET_LINES.forEach((line, i) => {
+    const [, middle] = streetLine(line, i);
+    stage.fine(
+      'city',
+      crescent(1.5).rotateZ(-0.5),
+      new THREE.Matrix4().makeTranslation(middle.x, middle.y - 1.6, middle.z),
+    );
+    stage.halo(middle.clone().setY(middle.y - 1.6), 0xffc860);
   });
-}
-
-/** by the door: a brass tray of dates on a low stool and the biryani pot, its lid sealed on */
-function atHome(stage: Stage, house: THREE.Matrix4) {
-  const parts = [
-    cyl(0.34, 0.38, 0.45, -0.35, 0.23, 2.55, WOOD, 10),
-    cyl(0.5, 0.47, 0.06, -0.35, 0.48, 2.55, 0xf0b436, 18),
-  ];
-  for (let i = 0; i < 18; i++) {
-    const a = i * 2.4,
-      r = 0.34 * Math.sqrt(i / 18);
-    parts.push(
-      paint(new THREE.OctahedronGeometry(0.075, 0), i % 3 ? 0x5a2410 : 0x7a3614)
-        .scale(1.45, 0.85, 0.85)
-        .rotateY(a)
-        .translate(-0.35 + Math.cos(a) * r, 0.56 + (0.34 - r) * 0.25, 2.55 + Math.sin(a) * r),
-    );
-  }
-  for (const p of parts) stage.soft(CONTACT, p, house);
-  stage.soft(
-    CONTACT,
-    lathe(
-      [
-        [0.01, 0],
-        [0.3, 0],
-        [0.46, 0.18],
-        [0.47, 0.34],
-        [0.36, 0.52],
-        [0.42, 0.56],
-        [0.42, 0.62],
-        [0.28, 0.72],
-        [0.06, 0.76],
-        [0.08, 0.84],
-        [0.01, 0.86],
-      ],
-      0xc7ccd6,
-      18,
-    ).translate(-1.3, 0.02, 2.6),
-    house,
-  );
-  /* the dough that seals the lid */
-  stage.soft(CONTACT, cyl(0.435, 0.435, 0.05, -1.3, 0.59, 2.6, 0xe8d3a0, 18), house);
-  stage.shadow(v(-0.35, 0, 2.55).applyMatrix4(house), 0.55);
-  stage.shadow(v(-1.3, 0, 2.6).applyMatrix4(house), 0.65);
 }
 
 function dress(stage: Stage, quiet: boolean) {
@@ -358,7 +291,7 @@ function dress(stage: Stage, quiet: boolean) {
     wall = makeWalls(stage),
     slot = claim(stage);
   if (quiet) {
-    headline(stage, slot, ['BAKRID', 'GREETINGS'], {bg: '#fff1d6', fg: '#7a1230', trim: '#7a1230'});
+    headline(stage, slot, ['HAPPY BAKRID'], {bg: '#fff1d6', fg: '#7a1230', trim: '#b8862e', words: bakridWords});
     /* the quieter night: warm swags, not long curtains */
     for (const [z, y] of [
       [-39, 24.5],
@@ -370,7 +303,7 @@ function dress(stage: Stage, quiet: boolean) {
     firstShops(stage, slot, 0x8a2f4a, '#8a2f4a');
     stalls(stage, 'clothes');
   } else {
-    headline(stage, slot, ['EID', 'MUBARAK'], {bg: '#0f6b45', fg: '#fff8e6', trim: '#ffd76a'});
+    headline(stage, slot, ['EID MUBARAK'], {bg: '#0f6b45', fg: '#fff8e6', trim: '#ffd76a', words: eidWords});
     const gap = stage.mobile ? 3 : 1.3;
     const glows: {at: THREE.Vector3[]; tint: number[]} = {at: [], tint: []};
     curtain(stage, glows, -37, -68, gap, 31, 17, [GREEN, MILK, 0xffc04a]);
@@ -430,7 +363,8 @@ function dress(stage: Stage, quiet: boolean) {
   stage.lights(points(house, ...EAVE), [MILK, GREEN], 0.22, 0.3);
   stage.lights(points(house, ...DOOR), WARM, 0.03, 0.3);
   stage.lights(homeWall(stage), [GREEN, WARM[0], MILK], 0.42, 0.34);
-  atHome(stage, house);
+  atHome(stage);
+  moons(stage);
 
   for (const stop of [UNITIDE, EXPERIENCE]) {
     const r = roofOf(stage, stop);
@@ -441,14 +375,9 @@ function dress(stage: Stage, quiet: boolean) {
       0.5,
     );
   }
-  const team = stage.stopFrame(UNITIDE);
-  for (const x of [-7, 5.4]) stage.soft(UNITIDE, cyl(0.07, 0.07, 6, x, 3, -4.4, 0xb08a4a), team);
-  stage.lights(
-    points(team, [-7, 5.95, -4.4], [-2.6, 5.35, -4.4], [1.6, 5.35, -4.4], [5.4, 5.95, -4.4]),
-    [MILK, GREEN, WARM[0]],
-    0.35,
-    0.4,
-  );
+  const team = teamLine(stage);
+  for (const p of team.feet) stage.soft(UNITIDE, cyl(0.07, 0.07, 6, p.x, p.y + 3, p.z, 0xb08a4a));
+  stage.lights([team.tops[0], team.at(-7.2, 5.35), team.tops[1]], [MILK, GREEN, WARM[0]], 0.35, 0.4);
 }
 
 export const eid: Dress = (stage, about) => {

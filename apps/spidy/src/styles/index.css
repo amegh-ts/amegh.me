@@ -9,5 +9,6 @@
 @import './intro.css';
 @import './responsive.css';
 @import './hold.css';
+@import './windows.css';
 @import '../features/captions/captions.css';
 @import '../features/cover-maker/cover-maker.css';

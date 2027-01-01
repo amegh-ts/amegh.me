@@ -5,7 +5,7 @@ import type {Engine} from '@/engine/core/engine';
 import {hangs} from '@/engine/core/state';
 import {HIP} from '@/engine/flight/leg';
 import {clamp, deg, smoothstep as ss, UP, V} from '@/engine/lib/math';
-import {footing, springs} from './motion';
+import {footing, handover, springs} from './motion';
 import {mix} from './poseBlend';
 import type {Pose} from './poses';
 import {push} from './resting';
@@ -13,10 +13,16 @@ import {push} from './resting';
 /** the hero is modelled 1 unit = 1 metre; the city is drawn larger */
 export const SCALE = 1.7;
 
+const FEET = ['lf', 'rf'] as const,
+  /** seconds his feet take to leave the spot they stood on for the pose, and to find the floor as he comes down */
+  LEAVE = 0.26,
+  MEET = 0.12;
+
 export function makeBody(e: Engine) {
   const {trip: s, motion: m, hero, places, legs, points, scenes} = e,
     joints = springs(),
     soles = footing(SCALE),
+    passing = handover(FEET),
     pose = {} as Pose;
   const {rotation, velocity} = m,
     want = new THREE.Quaternion(),
@@ -34,6 +40,8 @@ export function makeBody(e: Engine) {
     arm = V();
   const under = V();
   let wasPlanted = true,
+    /** in the last picture: his soles were held to the floor, and he was at a stop */ stood = false,
+    rests = true,
     /** turned to look back over his shoulder, 0 to 1 */ regret = 0,
     mood = 0,
     /** 0 waiting, 1 at work. Work is quicker, and he changes pace gradually */ pace = 0;
@@ -167,13 +175,21 @@ export function makeBody(e: Engine) {
     soles.ride(tmp2.subVectors(give, under));
     under.copy(give);
     m.support?.set(0, 0, 0);
-    if (m.planted && !stiff)
-      soles.update(m.target, pose, root.position, rotation, facing, s.dt, s.act, e.idle.air, s.charge > 0.55);
+    const stands = m.planted && !stiff;
+    if (stands) soles.update(m.target, pose, root.position, rotation, facing, s.dt, s.act, e.idle.air, s.charge > 0.55);
     else soles.release();
     if (s.at !== null && places[s.at].stance === 'stand')
       for (const k of ['lh', 'rh'] as const) pose[k][1] = Math.max(0.1, pose[k][1]);
     /* the body is held low or high by a landing or a push: hands and soles stay where the pose puts them in the world */
     if (m.sink) for (const k of ['lh', 'rh', 'lf', 'rf'] as const) pose[k][1] += m.sink / SCALE;
+    const on = s.at !== null;
+    if (stiff) passing.clear();
+    else passing.update(pose, s.dt, on !== rests || stands !== stood ? (on && !rests ? MEET : LEAVE) : null);
+    stood = stands;
+    rests = on;
+    /* on their way down they do not go through the floor */
+    const floor = (m.held.floor = stands ? 0.085 + Math.max(0, m.sink ?? 0) / SCALE : undefined);
+    if (floor) for (const k of FEET) pose[k][1] = Math.max(pose[k][1]!, floor);
     /* spring() writes a fresh pose every frame, so this is never added twice */
     m.sink = 0;
     inverse.copy(rotation).invert();

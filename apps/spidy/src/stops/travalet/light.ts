@@ -18,4 +18,6 @@ export const light: Light = {
   ],
   key: [1, 0.93, 0.8],
   hard: 2.25,
+  /* open coast: a low golden sun over the water, and no city beams */
+  sun: {noon: [120, 48], dusk: [-14, 9], beams: 0.15, edge: 0.6},
 };

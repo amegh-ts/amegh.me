@@ -6,6 +6,7 @@ import * as sound from '@/engine/audio/sound';
 import {Card, type CardPlace} from '@/ui/Card';
 import {flyTo} from '@/ui/flyTo';
 import {afterPress, skill} from './choice';
+import {COLOURS, css} from './colours';
 import './card.css';
 
 const choose = (i: number | null) => {
@@ -74,11 +75,10 @@ export default function Powers(place: CardPlace) {
               onBlur={() => (fresh.current = null)}
               onKeyDown={e => arrows(e, i)}
             >
+              <i className="mark" aria-hidden="true" style={{background: css(COLOURS[i])}} />
               <b>{name}</b>
               <span className="tools">{list}</span>
-              <small aria-label={`, in ${inProjects(usedIn[i].length)}`} title={inProjects(usedIn[i].length)}>
-                {usedIn[i].length}
-              </small>
+              <span className="sr">, in {inProjects(usedIn[i].length)}</span>
             </button>
             {chosen === i && (
               <p className="used">
@@ -91,7 +91,7 @@ export default function Powers(place: CardPlace) {
                     title={p.tools}
                     aria-label={`${p.name}: ${p.tools}`}
                     onClick={() => {
-                      sound.zip();
+                      sound.swish();
                       flyTo(p.id);
                     }}
                   >

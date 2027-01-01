@@ -10,6 +10,8 @@ import {Options} from '@/features/options/Options';
 import {Cards} from '@/stops/Cards';
 import {Nav} from '@/ui/Nav';
 import {Rail} from '@/ui/Rail';
+import {showPictures} from '@/features/pictures/show';
+import {howToBegin, setOff} from './begin';
 import {noCity} from './noCity';
 import {createScroll} from './scroll';
 
@@ -21,12 +23,15 @@ export default function App() {
     let stopScene = () => {},
       gone = false;
     const {classList} = document.documentElement;
-    if (classList.contains('gl')) {
+    const begin = howToBegin();
+    if (classList.contains('gl') && begin === 'pictures') showPictures('instead');
+    else if (classList.contains('gl')) {
+      const over = setOff(begin);
       import('@/app/startScene').then(
         ({startScene}) => {
-          if (!gone && canvas.current) stopScene = startScene(canvas.current, scroll);
+          if (!gone && canvas.current) stopScene = startScene(canvas.current, scroll, begin, over);
         },
-        () => !gone && noCity(),
+        () => !gone && showPictures('instead'),
       );
     } else if (!classList.contains('plain')) noCity();
     return () => {

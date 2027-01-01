@@ -1,15 +1,20 @@
 import {describe, expect, it, vi} from 'vitest';
-import {LEVEL, makeQuality, modest, type Mode} from './quality';
+import {live} from '@/engine/core/shared';
+import {drawnRatio, LEVEL, makeQuality, sharpest} from './quality';
 
-const make = (options: {mode?: Mode; weak?: boolean; patient?: boolean} = {}) => {
+type Grade = Parameters<typeof makeQuality>[2];
+const make = ({grade = 'high', ...options}: Parameters<typeof makeQuality>[3] & {grade?: Grade} = {}) => {
   const changed = vi.fn();
-  return {changed, q: makeQuality(1.5, changed, options)};
+  return {changed, q: makeQuality(1.5, changed, grade, options)};
 };
 /** `seconds` of frames, each `ms` long, or taken in turn from a list */
 function run(q: ReturnType<typeof makeQuality>, ms: number | number[], seconds: number, work = 0) {
   const list = [ms].flat();
   for (let t = 0, i = 0; t < seconds * 1000; t += list[i % list.length], i++) q.measure(list[i % list.length], work);
 }
+
+/** the level is named again whenever the sharpness is asked for */
+const tierOf = (q: ReturnType<typeof makeQuality>) => (void q.ratio, live.tier);
 
 describe('quality', () => {
   it('leaves a smooth machine alone', () => {
@@ -56,7 +61,7 @@ describe('quality', () => {
     expect(q.level).toBe(0);
     run(q, 40, 1.8);
     expect(q.level).toBe(LEVEL.soft);
-    expect(q.ratio).toBeCloseTo(1.125);
+    expect(q.ratio).toBeCloseTo(1.275);
     run(q, 40, 30);
     expect(q.level).toBe(LEVEL.lazy);
     expect(q.ratio).toBeGreaterThanOrEqual(0.7);
@@ -94,11 +99,11 @@ describe('quality', () => {
     run(q, 16.7, 3);
     run(q, 40, 7);
     expect(q.level).toBe(2);
-    run(q, 16.7, 20);
+    run(q, 16.7, 4);
     expect(q.level).toBe(2);
-    run(q, 16.7, 8);
+    run(q, 16.7, 7);
     expect(q.level).toBe(1);
-    run(q, 16.7, 28);
+    run(q, 16.7, 11);
     expect(q.level).toBe(0);
   });
   it('does not climb while frames are on time but the page is busy', () => {
@@ -123,10 +128,10 @@ describe('quality', () => {
     };
     run(q, 16.7, 4);
     const waits = [climb(), climb(), climb(), climb()];
-    expect(waits[0]).toBeGreaterThanOrEqual(24);
-    expect(waits[0]).toBeLessThan(30);
-    expect(waits[1]).toBeGreaterThan(45);
-    expect(waits[2]).toBeGreaterThan(95);
+    expect(waits[0]).toBeGreaterThanOrEqual(7);
+    expect(waits[0]).toBeLessThan(13);
+    expect(waits[1]).toBeGreaterThan(15);
+    expect(waits[2]).toBeGreaterThan(31);
     expect(waits[3]).toBe(300);
   });
   it('stays down while the slowness persists', () => {
@@ -134,62 +139,163 @@ describe('quality', () => {
     run(q, 40, 120, 30);
     expect(q.level).toBe(LEVEL.lazy);
   });
-  it('starts a modest machine one level down', () => {
-    expect(make({weak: true}).q.level).toBe(1);
-    expect(modest({hardwareConcurrency: 4, deviceMemory: 4})).toBe(true);
-    expect(modest({hardwareConcurrency: 4})).toBe(false);
-    expect(modest({hardwareConcurrency: 8, connection: {saveData: true}})).toBe(true);
-  });
-  it('keeps a manual choice whatever the frames do', () => {
-    const low = make({mode: 'low'}).q,
-      high = make({mode: 'high', weak: true}).q;
-    run(low, 16.7, 30);
-    run(high, 60, 30);
-    expect(low.level).toBe(LEVEL.lazy);
-    expect(high.level).toBe(0);
-    expect(high.ratio).toBe(1.5);
-  });
-  it('changes over at once when the choice changes', () => {
-    const {q, changed} = make();
-    q.set('low');
-    expect(q.level).toBe(LEVEL.lazy);
-    q.set('auto');
-    expect(q.level).toBe(0);
-    expect(changed).toHaveBeenCalledTimes(2);
-  });
-  it('never gives Auto the extras, however fast the machine', () => {
-    const {q, changed} = make();
-    run(q, 8, 60, 2);
-    expect(q.extras).toBe(false);
+  it('begins low at its own best, as sharp as low gets, and never climbs out of it', () => {
+    const {q, changed} = make({grade: 'low'});
+    expect([q.level, tierOf(q), q.ratio]).toEqual([LEVEL.lazy, 'low', 1.5]);
+    run(q, 33.3, 60);
+    run(q, 16.7, 60);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.lazy, 'low']);
     expect(changed).not.toHaveBeenCalled();
   });
-  it('gives them by choice, and never with the other choices', () => {
-    const {q} = make({mode: 'cine'});
-    expect(q.extras).toBe(true);
-    run(q, 60, 10);
-    expect(q.extras).toBe(true);
-    q.set('high');
-    expect([q.level, q.extras]).toEqual([0, false]);
-    q.set('low');
-    expect(q.extras).toBe(false);
-    q.set('cine');
-    expect([q.level, q.extras, q.ratio]).toEqual([0, true, 1.5]);
+  it('lets a slow start climb back to the level it was made at', () => {
+    const {q} = make({start: LEVEL.lazy});
+    expect(tierOf(q)).toBe('low');
+    run(q, 33.3, 60);
+    run(q, 16.7, 60);
+    expect([q.level, tierOf(q)]).toEqual([0, 'full']);
   });
-  it('holds a level or the top tier for the panel until let go or the choice changes', () => {
+  it('goes down two levels at a time on a computer that is far too slow, but not past the third', () => {
+    const {q} = make({patient: true});
+    run(q, 16.7, 3);
+    run(q, 70, 3.3);
+    expect(q.level).toBe(LEVEL.flat);
+    run(q, 70, 3.3);
+    expect(q.level).toBe(LEVEL.sparse);
+  });
+  it('goes straight to low on a phone that is far too slow', () => {
+    const {q, changed} = make();
+    run(q, 16.7, 3);
+    run(q, 60, 2.3);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.lazy, 'low']);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it('keeps a level picked by hand whatever the frames do', () => {
+    const low = make({grade: 'low', fixed: true}).q,
+      high = make({fixed: true}).q;
+    run(low, 16.7, 30);
+    run(high, 60, 30);
+    expect([low.level, high.level, high.ratio]).toEqual([LEVEL.lazy, 0, 1.5]);
+  });
+  it('tells the next visit, once, that there is speed to spare', () => {
+    const learnt = vi.fn(),
+      {q} = make({learnt});
+    run(q, 16.7, 15, 3);
+    expect(learnt).not.toHaveBeenCalled();
+    run(q, 16.7, 60, 3);
+    expect(learnt.mock.calls).toEqual([[true]]);
+    expect(q.level).toBe(0);
+    const busy = vi.fn();
+    run(make({learnt: busy}).q, 16.7, 60, 11);
+    expect(busy).not.toHaveBeenCalled();
+  });
+  it('tells the next visit when this was too much, and does not take it back', () => {
+    const learnt = vi.fn(),
+      {q} = make({learnt});
+    run(q, 16.7, 3);
+    run(q, 60, 3);
+    expect(learnt.mock.calls).toEqual([[false]]);
+    run(q, 16.7, 200, 3);
+    expect(learnt).toHaveBeenCalledTimes(1);
+  });
+  it('steps up only at a good moment', () => {
+    let free = false;
+    const {q} = make({start: 1, free: () => free});
+    run(q, 16.7, 60, 2);
+    expect(q.level).toBe(1);
+    free = true;
+    run(q, 16.7, 2, 2);
+    expect(q.level).toBe(0);
+  });
+  it('holds a step for the panel until let go', () => {
     const {q} = make();
     q.hold!(LEVEL.flat);
     run(q, 16.7, 30);
-    expect([q.level, q.extras, q.held!()]).toEqual([LEVEL.flat, false, LEVEL.flat]);
-    q.hold!('cine');
-    run(q, 60, 10);
-    expect([q.level, q.extras, q.mode]).toEqual([0, true, 'auto']);
-    q.hold!(0);
-    expect([q.level, q.extras]).toEqual([0, false]);
-    q.hold!(4);
-    q.set('high');
-    expect([q.level, q.held!()]).toEqual([0, null]);
-    q.hold!(2);
+    expect([q.level, q.held!()]).toEqual([LEVEL.flat, LEVEL.flat]);
     q.hold!(null);
-    expect([q.level, q.extras]).toEqual([0, false]);
+    expect([q.level, q.held!()]).toEqual([0, null]);
+  });
+  it.each([
+    ['low', 'low'],
+    ['medium', 'medium'],
+    ['high', 'full'],
+    ['cine', 'full'],
+  ] as const)('gives %s the %s tier, and a high one the tiers below as it sheds', (grade, tier) => {
+    expect(tierOf(make({grade}).q)).toBe(tier);
+    const {q} = make();
+    q.hold!(LEVEL.flat);
+    expect(tierOf(q)).toBe('medium');
+    q.hold!(LEVEL.lazy);
+    expect(tierOf(q)).toBe('low');
+  });
+  it('draws each level sharper than the one before, and low never blurred on a phone', () => {
+    const at = (grade: Grade) => {
+      const sharp = sharpest(grade, 3, true);
+      return drawnRatio(sharp, sharp, 390 * 844, grade, true);
+    };
+    expect(at('low')).toBeCloseTo(1.5, 1);
+    expect(at('medium')).toBeGreaterThanOrEqual(at('low'));
+    expect(at('high')).toBeGreaterThan(at('medium'));
+    expect(at('cine')).toBeGreaterThan(at('high'));
+    /* past the screen's own pixels on a coarse computer screen */
+    expect(sharpest('cine', 1, false)).toBeCloseTo(1.4);
+    expect(sharpest('high', 1, false)).toBe(1);
+  });
+  /** a machine at the last level by its own judging, not held there */
+  const atLast = () => {
+    const made = make();
+    run(made.q, 16.7, 4);
+    run(made.q, 44, 30);
+    expect([made.q.level, tierOf(made.q)]).toEqual([LEVEL.bare, 'low']);
+    return made;
+  };
+  it('judges the low level by the time between pictures, two frames to each', () => {
+    const {q} = atLast();
+    /* 30 pictures a second on a 60 Hz screen is keeping up, and it climbs */
+    run(q, 33.3, 60);
+    expect(q.level).toBeLessThan(LEVEL.bare);
+    /* 20 a second is neither too slow to draw nor fast enough to climb */
+    const other = atLast().q;
+    run(other, 50, 90);
+    expect([other.level, tierOf(other)]).toEqual([LEVEL.bare, 'low']);
+  });
+  it('goes still after five seconds too slow even for the last level', () => {
+    const {q} = atLast();
+    run(q, 100, 4);
+    expect(tierOf(q)).toBe('low');
+    run(q, 100, 2);
+    expect(tierOf(q)).toBe('still');
+  });
+  it('tries low again after a minute of standing still, and the ladder does not move meanwhile', () => {
+    const {q, changed} = atLast();
+    run(q, 100, 6);
+    changed.mockClear();
+    run(q, 16.7, 55);
+    expect([q.level, tierOf(q)]).toEqual([LEVEL.bare, 'still']);
+    expect(changed).not.toHaveBeenCalled();
+    run(q, 16.7, 6);
+    expect(tierOf(q)).toBe('low');
+    expect(changed).toHaveBeenCalled();
+  });
+  it('counts nothing toward standing still while paused', () => {
+    const {q} = atLast();
+    for (let i = 0; i < 20; i++) {
+      q.pause(1000);
+      /* 1 s paused, under a stretch counted */
+      run(q, 100, 1.8);
+    }
+    expect(tierOf(q)).toBe('low');
+  });
+  it('takes the step share of what the screen is drawn at, not of the screen density', () => {
+    const area = 2560 * 1440,
+      full = drawnRatio(1.75, 1.75, area, 'high', false);
+    expect(full).toBeLessThan(1);
+    expect(drawnRatio(1.75, 1.75 * 0.75, area, 'high', false)).toBeCloseTo(full * 0.75);
+    expect(drawnRatio(1.75, 1.3125, 800 * 600, 'high', false)).toBeCloseTo(1.3125);
+  });
+  it('lets the floor give way where the screen is too large for the budget', () => {
+    const area = 7680 * 4320,
+      ratio = drawnRatio(1.25, 1, area, 'low', false);
+    expect(ratio).toBeLessThan(0.55);
+    expect(ratio * ratio * area).toBeCloseTo(1.7e6, -2);
   });
 });

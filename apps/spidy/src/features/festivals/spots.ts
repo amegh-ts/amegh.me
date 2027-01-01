@@ -47,6 +47,33 @@ export function roofOf(stage: Stage, stop: number) {
   };
 }
 
+/** the line strung behind the task board: two poles, their feet on the deck and clear of the parapet round it. It ends
+    left of where he stands: he leaves this roof backwards over its middle, and would go through a longer one.
+    `at` is a point of the line, `x` along it in the stop's frame and `y` over the deck */
+export function teamLine(stage: Stage) {
+  const r = roofOf(stage, UNITIDE),
+    frame = stage.stopFrame(UNITIDE),
+    back = frame.clone().invert(),
+    /* half the coping of the parapet on the roof's edge, and room to spare */
+    inset = 0.28 + 0.5,
+    clamp = THREE.MathUtils.clamp,
+    x0 = Math.min(r.street, r.far) + inset,
+    x1 = Math.max(r.street, r.far) - inset,
+    feet = [
+      [-11, -3.4],
+      [-3.4, -4.2],
+    ].map(([x, z]) => {
+      const p = v(x, 0, z).applyMatrix4(frame);
+      return v(clamp(p.x, x0, x1), r.floor, clamp(p.z, r.off + inset, r.near - inset));
+    }),
+    [a, b] = feet.map(p => p.clone().applyMatrix4(back));
+  return {
+    feet,
+    tops: feet.map(p => v(p.x, p.y + 6, p.z)),
+    at: (x: number, y: number) => v(x, y, a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x)).applyMatrix4(frame),
+  };
+}
+
 /** finds the faces of the buildings that front the avenue */
 export function makeWalls(stage: Stage) {
   const city = stage.engine.scene.children.filter(

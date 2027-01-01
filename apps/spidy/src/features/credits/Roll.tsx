@@ -79,6 +79,16 @@ export function Roll() {
             ))}
           </p>
           <p>
+            {thanksTo.sounds.text}
+            {thanksTo.sounds.links.map(l => (
+              <span key={l.href}>
+                <a href={l.href} {...outside(l.href)}>
+                  {l.name}
+                </a>
+              </span>
+            ))}
+          </p>
+          <p>
             <a href={thanksTo.weather.href} {...outside(thanksTo.weather.href)}>
               {thanksTo.weather.text}
             </a>

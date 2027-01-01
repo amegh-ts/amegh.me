@@ -12,8 +12,7 @@ export interface Port {
   renderer: THREE.WebGLRenderer;
   quality: {
     readonly level: number;
-    readonly extras: boolean;
-    readonly mode: string;
+    readonly grade: string;
     readonly ratio: number;
     hold?(next: Held): void;
     held?(): Held;

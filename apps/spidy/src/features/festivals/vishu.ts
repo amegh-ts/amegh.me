@@ -4,17 +4,17 @@ import * as THREE from 'three';
 import {canvasTex} from '@/engine/lib/canvas';
 import {NARROW} from '@/engine/lib/props';
 import {hourNow, place, type Placed} from './bits';
-import {konnas, racemes, YELLOWS} from './konna';
-import {ball, box, cyl, lathe, merge, paint, v} from './shapes';
+import {makeRandom} from '@/engine/lib/random';
+import {konnas, racemes, sprays, YELLOWS} from './konna';
+import {box, merge, v} from './shapes';
 import {sandbank} from './beach';
-import {balcony, spotsOf} from './first';
+import {balcony, claim, headline, spotsOf} from './first';
 import {frameOf, picks, seenAt} from './frame';
-import {CHAI, chaiFrame, CONTACT, TRAVALET} from './spots';
+import {CHAI, chaiFrame, CONTACT, COVER, TRAVALET} from './spots';
 import {softDot, type Dress, type Stage} from './stage';
-
-const BRONZE = 0xb8812e,
-  BRASS = 0xf0b436,
-  WOOD = 0x5a3324;
+import words from './letters/vishu';
+import {atTheDoor, brassLamp, kani} from './setpiece';
+import {tankRim} from './props';
 
 /* two ahead of the first stop, one further on, one near home: x, z, height in units (11 to 14 m) */
 const TREES = [
@@ -25,115 +25,14 @@ const TREES = [
   {x: 11.2, z: -762, high: 21},
 ];
 
-/** an oval thing: a fruit or a gourd */
-const oval = (r: number, sx: number, sy: number, x: number, y: number, z: number, c: number, turn = 0) =>
-  ball(r, 0, 0, 0, c, 1).scale(sx, sy, 1).rotateY(turn).translate(x, y, z);
-
 /** where the door's left half is, in the house's own frame; the kani is seen in it, as through an open door */
 const DOORWAY = {x: 0.61, w: 0.68, from: 0.32, to: 2.82, z: 1.84};
 
-/** shades a shape by the way it faces, leans it so that its top shows, and presses it flat against the doorway */
-function pressed(parts: THREE.BufferGeometry[]) {
-  const geo = merge(parts).applyMatrix4(new THREE.Matrix4().makeRotationX(0.45));
-  geo.computeVertexNormals();
-  const n = geo.attributes.normal,
-    c = geo.attributes.color;
-  for (let i = 0; i < n.count; i++) {
-    const k = 0.55 + 0.6 * Math.max(0, n.getX(i) * 0.3 + n.getY(i) * 0.55 + n.getZ(i) * 0.75);
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
-  }
-  return geo.scale(1, 1, 0.012);
-}
-
-/** what is laid out for the first look of the year: a bronze uruli filled, a mirror, a lit five-wick lamp */
-function kani(stage: Stage, house: THREE.Matrix4) {
-  /* heights above the floor of the room */
-  const ux = 0.54,
-    uy = 0.3,
-    lx = 0.83,
-    parts = [
-      box(0.56, 0.08, 0.34, ux, uy - 0.05, 0, WOOD),
-      box(0.06, 0.2, 0.3, ux - 0.22, uy - 0.18, 0, WOOD),
-      box(0.06, 0.2, 0.3, ux + 0.22, uy - 0.18, 0, WOOD),
-      /* the uruli: wide, shallow, a rolled rim */
-      lathe(
-        [
-          [0.01, 0],
-          [0.14, 0],
-          [0.23, 0.06],
-          [0.25, 0.13],
-          [0.27, 0.15],
-          [0.24, 0.16],
-          [0.22, 0.11],
-          [0.01, 0.1],
-        ],
-        BRONZE,
-        18,
-      ).translate(ux, uy, 0),
-      /* rice, then what lies on it */
-      cyl(0.215, 0.215, 0.02, ux, uy + 0.12, 0, 0xf4ecd2, 14),
-      oval(0.062, 2.3, 1, ux - 0.02, uy + 0.19, 0.1, 0xf7c11d, 0.2),
-      /* half a coconut, white up */
-      oval(0.085, 1, 0.75, ux - 0.13, uy + 0.17, -0.02, 0x6b4424),
-      cyl(0.074, 0.074, 0.015, ux - 0.13, uy + 0.236, -0.02, 0xfffdf4, 10),
-      oval(0.068, 1.2, 1, ux + 0.11, uy + 0.18, 0, 0xf08a1f, -0.5),
-      oval(0.056, 1, 1, ux + 0.02, uy + 0.2, -0.09, 0x8fc23a),
-      /* the folded new cloth with its gold edge, over the rim */
-      box(0.17, 0.035, 0.14, ux + 0.18, uy + 0.165, 0.14, 0xfbf6e6),
-      box(0.17, 0.038, 0.04, ux + 0.18, uy + 0.165, 0.19, 0xc9992f),
-      /* the hand mirror, stood at the back */
-      cyl(0.13, 0.13, 0.025, 0, 0, 0, BRASS, 18)
-        .rotateX(Math.PI / 2)
-        .translate(ux - 0.04, uy + 0.43, -0.16),
-      cyl(0.095, 0.095, 0.03, 0, 0, 0, 0xdff3f6, 18)
-        .rotateX(Math.PI / 2)
-        .translate(ux - 0.04, uy + 0.43, -0.15),
-      box(0.04, 0.2, 0.025, ux - 0.04, uy + 0.23, -0.16, BRASS),
-      /* the lamp */
-      lathe(
-        [
-          [0.01, 0],
-          [0.13, 0],
-          [0.14, 0.04],
-          [0.06, 0.08],
-          [0.03, 0.15],
-          [0.05, 0.21],
-          [0.022, 0.26],
-          [0.027, 0.62],
-          [0.045, 0.66],
-          [0.135, 0.7],
-          [0.15, 0.75],
-          [0.04, 0.74],
-          [0.022, 0.84],
-          [0.05, 0.9],
-          [0.01, 1.02],
-        ],
-        BRASS,
-        14,
-      ).translate(lx, 0.04, 0),
-    ];
-  for (let i = 0; i < 4; i++)
-    parts.push(
-      paint(new THREE.TorusGeometry(0.11, 0.024, 5, 8, 2.1), 0xffe03a)
-        .rotateX(-1.2)
-        .rotateY(1.7 + i * 0.2)
-        .translate(ux + 0.02 + i * 0.012, uy + 0.18 + i * 0.012, 0.01 - i * 0.02),
-    );
-  /* five wicks, one to each way and one more */
-  const wick = v(lx, 0.79, 0);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.3;
-    parts.push(
-      paint(new THREE.ConeGeometry(0.028, 0.11, 6), 0xfff0a0).translate(
-        wick.x + Math.sin(a) * 0.13,
-        wick.y + 0.055,
-        Math.cos(a) * 0.13,
-      ),
-    );
-  }
-  const laid = new THREE.Mesh(pressed(parts), new THREE.MeshBasicMaterial({vertexColors: true}));
-  laid.position.set(DOORWAY.x - DOORWAY.w / 2 + 0.01 - 0.27, DOORWAY.from + 0.14, DOORWAY.z + 0.008);
-  stage.mesh(CONTACT, laid, house);
+/** the kani itself stands before the door, where it can be looked at; behind it the lit room it was carried from */
+function atHome(stage: Stage, house: THREE.Matrix4) {
+  const door = atTheDoor(stage, -1.2, 2.85, 1.05);
+  kani(stage, door);
+  brassLamp(stage, door, -1.12, 0.05, 1.6);
 
   /* the room behind: dim, the lamp's warmth on the floor and wall */
   const high = DOORWAY.to - DOORWAY.from,
@@ -160,7 +59,7 @@ function kani(stage: Stage, house: THREE.Matrix4) {
   room.position.set(DOORWAY.x, DOORWAY.from + high / 2, DOORWAY.z);
   stage.mesh(CONTACT, room, house);
 
-  const at = v(laid.position.x + wick.x, laid.position.y + wick.y, DOORWAY.z + 0.12).applyMatrix4(house),
+  const at = v(-1.2, 1.2, 2.7).applyMatrix4(house),
     glow = new THREE.PointsMaterial({
       map: softDot(),
       color: 0xffa640,
@@ -250,6 +149,31 @@ function kaniWindows(stage: Stage) {
   stage.tick(() => mat.color.setScalar(0.34 + 0.76 * stage.sky.lit));
 }
 
+/** what the first stop sees: konna hung in bunches round the rim of the tank and down the fronts, and the greeting */
+function firstStop(stage: Stage) {
+  headline(stage, claim(stage), ['HAPPY VISHU'], {bg: '#ffe27a', fg: '#6a1c14', trim: '#c8801e', words});
+  const rnd = makeRandom(415),
+    rim = tankRim(stage, -0.1, 1.6, stage.mobile ? 12 : 17),
+    hung: Placed[] = [];
+  /* each bunch is two or three chains off one twig, long and short, with air between it and the next */
+  rim.forEach((p, i) => {
+    const chains = i % 3 === 1 ? 3 : 2;
+    for (let k = 0; k < chains; k++)
+      hung.push({
+        at: place(
+          p.clone().add(v(rnd(-0.05, 0.05), rnd(-0.03, 0.03), rnd(-0.05, 0.05))),
+          rnd(-0.08, 0.08),
+          rnd(6.28),
+          (k - (chains - 1) / 2) * 0.3 + rnd(-0.06, 0.06),
+          rnd(0.5, 0.86) * (k ? 0.85 : 1),
+        ),
+        color: YELLOWS[(rnd(3) | 0) % 3],
+      });
+  });
+  racemes(stage, COVER, hung, stage.mobile ? 18 : 31);
+  sprays(stage, COVER, rim);
+}
+
 export const vishu: Dress = stage => {
   kaniWindows(stage);
   const house = stage.houseFrame(),
@@ -259,7 +183,8 @@ export const vishu: Dress = stage => {
     at = by.clone().applyMatrix4(shore);
   sandbank(stage, TRAVALET, shore, by.x, by.z, 4, 3);
   konnas(stage, [...TREES, {x: at.x, z: at.z, high: 10}]);
-  kani(stage, house);
+  atHome(stage, house);
+  firstStop(stage);
 
   /* sprigs: hung about the mirror of the kani, and tucked at the two top corners of the door */
   const sprigs: Placed[] = [],
@@ -268,16 +193,20 @@ export const vishu: Dress = stage => {
         at: place(p.applyMatrix4(frame), 0, sprigs.length * 2.1, tilt, long),
         color: YELLOWS[sprigs.length % 3],
       });
-  tuck(v(0.36, 1.42, 1.9), 0.42, house, -0.5);
-  tuck(v(0.52, 1.5, 1.9), 0.5, house, 0.1);
-  tuck(v(0.72, 1.4, 1.9), 0.34, house, 0.6);
+  /* laid over the kani: drooping from the mirror and out of the pan */
+  const door = atTheDoor(stage, -1.2, 2.85, 1.05);
+  tuck(v(-0.1, 1.2, -0.24), 0.62, door.frame, -0.5);
+  tuck(v(-0.24, 1.14, -0.22), 0.5, door.frame, 0.2);
+  tuck(v(0.06, 1.12, -0.22), 0.5, door.frame, 0.7);
+  tuck(v(-0.6, 0.62, 0.12), 0.42, door.frame, -0.9);
+  tuck(v(0.42, 0.6, 0.22), 0.4, door.frame, 0.9);
   for (const x of [0.2, 1.72])
     for (const [dx, long] of [
       [-0.07, 0.75],
       [0.07, 0.55],
     ])
       tuck(v(x + dx, 2.96, 1.86), long, house, dx * 2);
-  racemes(stage, CONTACT, sprigs.splice(0), stage.mobile ? 8 : 10);
+  racemes(stage, CONTACT, sprigs.splice(0), stage.mobile ? 14 : 24);
 
   const fronts: Placed[] = [];
   for (const spot of CHAI) {
@@ -292,7 +221,7 @@ export const vishu: Dress = stage => {
           color: YELLOWS[fronts.length % 3],
         });
   }
-  racemes(stage, 'city', fronts, 8);
+  racemes(stage, 'city', fronts, stage.mobile ? 8 : 14);
 
   /* the twig the sprigs hang from */
   for (const x of [0.2, 1.72]) stage.add(CONTACT, box(0.2, 0.06, 0.05, x, 2.98, 1.83, 0x4f9a35), house);

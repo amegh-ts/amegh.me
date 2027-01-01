@@ -1,7 +1,9 @@
-import {lazy, Suspense, useEffect, useRef} from 'react';
+import {lazy, Suspense, useEffect, useLayoutEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
+import {Loads} from '@/ui/Loads';
+import {useLinger} from '@/ui/useLinger';
 import {fullHero} from '@/engine/lib/heroFiles';
-import {shutter} from './click';
+import {shutter} from '@/engine/audio/sound';
 import './photo.css';
 
 /* the printing press loads with the first photograph */
@@ -13,12 +15,16 @@ const PhotoDesk = lazy(() =>
 /** A camera for the visitor. The instant he presses it is held still and printed as a front page. Nothing is sent. */
 export function Photo() {
   const open = useStore(s => s.photo),
+    {shown, leaving} = useLinger(open || null),
     box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
     if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
   }, [open]);
+  /* before the picture in which it is no longer leaving, or it would show once more */
+  useLayoutEffect(() => {
+    if (!shown && box.current!.open) box.current!.close();
+  }, [shown]);
   const close = () => store.set({photo: false});
   return (
     <>
@@ -28,7 +34,7 @@ export function Photo() {
         aria-label="Take a photo"
         aria-haspopup="dialog"
         onClick={() => {
-          if (store.get().sound) shutter();
+          shutter();
           store.set({photo: true});
         }}
       >
@@ -38,12 +44,24 @@ export function Photo() {
         </svg>
         <span aria-hidden="true">Take a photo</span>
       </button>
-      <dialog id="photo" ref={box} aria-label="Your front page" onClose={close}>
-        {open && (
+      <dialog
+        id="photo"
+        ref={box}
+        className={leaving}
+        aria-label="Your front page"
+        onCancel={e => {
+          e.preventDefault();
+          close();
+        }}
+        onClose={close}
+      >
+        {shown && (
           <>
-            <Suspense fallback={<p className="wait">Developing</p>}>
-              <PhotoDesk close={close} />
-            </Suspense>
+            <Loads close={close}>
+              <Suspense fallback={<p className="wait">Developing</p>}>
+                <PhotoDesk close={close} />
+              </Suspense>
+            </Loads>
             <div className="flash" aria-hidden="true" />
           </>
         )}

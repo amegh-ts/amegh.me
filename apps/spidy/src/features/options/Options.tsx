@@ -1,23 +1,25 @@
-import {type ReactNode, useEffect, useRef, useState} from 'react';
-import {type Graphics, reloadWith, save, systemCalm} from '@/app/prefs';
+import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {ownGrade, tryCity} from '@/app/begin';
+import {type Graphics, pick, reloadWith, systemCalm} from '@/app/prefs';
 import {reduced, store, useStore} from '@/app/store';
 import {isLive, setLive} from '@/content/weather';
 import {toggle} from '@/engine/audio/sound';
+import {useLinger} from '@/ui/useLinger';
 import {canTilt, useTilt} from './useTilt';
 import './options.css';
 import './dock.css';
 
 const LEVELS: [Graphics, string][] = [
-  ['auto', 'Auto'],
   ['low', 'Low'],
+  ['medium', 'Medium'],
   ['high', 'High'],
-  ['cine', 'Cine'],
+  ['cine', 'Cinematic'],
 ];
 const GRAPHICS: Record<Graphics, string> = {
-  auto: 'Picks what this device can run smoothly.',
-  low: 'Softer picture, lighter effects, easier on the battery.',
-  high: 'Full detail, even if it stutters.',
-  cine: 'High, with depth shading and a soft focus. For strong machines.',
+  low: 'A plain city in flat colours. The smoothest, and easy on the battery.',
+  medium: 'Brick, stone and worn streets, with shadows and glow.',
+  high: 'Built windows, deep shade and light in the air.',
+  cine: 'Like a film: long shadows, glowing lights and a soft distance. For strong devices.',
 };
 
 interface RowProps {
@@ -50,18 +52,24 @@ const Row = ({id, name, note, on, busy, flip}: RowProps) => (
 /** Options for the visitor. In the plain version the way back to 3D also stands at the top of the page. */
 export function Options() {
   const open = useStore(s => s.options),
+    {shown, leaving} = useLinger(open || null),
     sound = useStore(s => s.sound),
     quality = useStore(s => s.graphics),
+    own = ownGrade(),
     box = useRef<HTMLDialogElement>(null),
     tilt = useTilt(),
     [weather, setWeather] = useState(isLive),
     plain = document.documentElement.classList.contains('plain'),
-    city = document.documentElement.classList.contains('gl');
+    pictures = document.documentElement.classList.contains('pictures'),
+    city = document.documentElement.classList.contains('gl') && !pictures;
   useEffect(() => {
     const d = box.current!;
     if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
   }, [open]);
+  /* before the picture in which it is no longer leaving, or it would show once more */
+  useLayoutEffect(() => {
+    if (!shown && box.current!.open) box.current!.close();
+  }, [shown]);
 
   /* what happens in the window stays there: the city must not take the scroll, swipes or keys */
   useEffect(() => {
@@ -126,7 +134,12 @@ export function Options() {
       <dialog
         id="options"
         ref={box}
+        className={leaving || (reduced ? 'still' : '')}
         aria-labelledby="options-title"
+        onCancel={e => {
+          e.preventDefault();
+          close();
+        }}
         onClose={close}
         onClick={e => e.target === box.current && close()}
       >
@@ -147,6 +160,15 @@ export function Options() {
               on={plain}
               flip={() => reloadWith('plain', !plain)}
             />
+            {pictures && (
+              <Row
+                id="city"
+                name="3D city"
+                note="Pictures are shown instead, as this device was slow with it."
+                on={false}
+                flip={tryCity}
+              />
+            )}
             <Row
               id="calm"
               name="Less motion"
@@ -188,7 +210,10 @@ export function Options() {
               <li className="op-graphics">
                 <div>
                   <b id="op-graphics">Graphics</b>
-                  <p>{GRAPHICS[quality]}</p>
+                  <p>
+                    {GRAPHICS[quality]}{' '}
+                    {quality === own ? 'Picked for this device.' : 'Another level loads the city again.'}
+                  </p>
                 </div>
                 <div role="group" aria-labelledby="op-graphics">
                   {LEVELS.map(([value, text]) => (
@@ -196,10 +221,7 @@ export function Options() {
                       key={value}
                       type="button"
                       aria-pressed={quality === value}
-                      onClick={() => {
-                        save('quality', value);
-                        store.set({graphics: value});
-                      }}
+                      onClick={() => value !== quality && pick(value === own ? null : value)}
                     >
                       {text}
                     </button>

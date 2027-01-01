@@ -50,23 +50,3 @@ export function swag(a: THREE.Vector3, b: THREE.Vector3, sag: number, steps: num
     return p;
   });
 }
-
-/** flowers threaded on a string: `colors` take turns in runs of three */
-export function garland(points: THREE.Vector3[], r: number, colors: number[]) {
-  const out: THREE.BufferGeometry[] = [];
-  let left = 0,
-    n = 0;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i],
-      long = a.distanceTo(b);
-    for (; left < long; left += r * 1.45, n++) {
-      const p = a.clone().lerp(b, left / long);
-      out.push(
-        ball(r * (n % 2 ? 1 : 0.86), p.x, p.y + (n % 2 ? 0.012 : -0.012), p.z, colors[((n / 3) | 0) % colors.length]),
-      );
-    }
-    left -= long;
-  }
-  return merge(out);
-}

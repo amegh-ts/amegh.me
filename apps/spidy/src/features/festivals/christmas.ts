@@ -15,10 +15,15 @@ import {
   roofOf,
   TRACE,
   TRAVALET,
+  teamLine,
   UNITIDE,
 } from './spots';
 import {rod, v} from './shapes';
 import type {Dress, Stage} from './stage';
+import {claim, headline} from './first';
+import words from './letters/christmas';
+import {pulkoodu} from './models';
+import {atTheDoor, lay} from './setpiece';
 
 const RED = 0xff4438,
   GOLD = 0xffc531,
@@ -42,11 +47,11 @@ function alongTheAvenue(stage: Stage) {
     wall = makeWalls(stage);
   /* on the fronts the first stop looks at: beside him on a phone, and further down */
   for (const [y, z, size, color] of [
-    [23.5, -43, 0.95, RED],
-    [16.5, -47, 0.85, CREAM],
-    [28.5, -52, 1, BLUE],
-    [23, -101, 1.6, GOLD],
-    [16, -92, 1.35, PINK],
+    [27, -43, 1.6, RED],
+    [17, -47, 1.5, CREAM],
+    [29.5, -52, 1.6, BLUE],
+    [23, -101, 2.1, GOLD],
+    [16, -92, 1.9, PINK],
   ]) {
     if (wall(1, y, z)) onABracket(stage, 1, v(AVE - 2, y, z), size, color);
   }
@@ -62,8 +67,8 @@ function alongTheAvenue(stage: Stage) {
   }
 }
 
-/** the water tower he stands on: one home-sized star on its rim */
-function tower(stage: Stage) {
+/** the water tower he stands on: a home-sized star out from its rim, and small ones hung all round it */
+export function tower(stage: Stage) {
   const frame = stage.stopFrame(COVER),
     at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(frame),
     ring = (y: number, r: number) =>
@@ -72,11 +77,17 @@ function tower(stage: Stage) {
         return at(Math.sin(a) * r, y, Math.cos(a) * r);
       });
   stage.lights(ring(-0.2, 1.62), LIGHTS, 0.1, 0.22);
-  /* on a cane out from the side of the rim: in front it stood over the tank and its ladder */
-  const a = NARROW ? -0.6 : -1.65,
+  /* on a cane out from the side of the rim: in front it stood over the tank and its ladder, and on the left it
+     passed between the camera and him as he swung in */
+  const a = NARROW ? 0.8 : 1.65,
     p = at(Math.sin(a) * 2, 0.6, Math.cos(a) * 2);
   stage.add(COVER, rod(at(Math.sin(a) * 1.45, -0.12, Math.cos(a) * 1.45), p, 0.03, WOOD));
-  stage.star(p, NARROW ? 0.26 : 0.38, GOLD);
+  stage.star(p, NARROW ? 0.36 : 0.48, GOLD);
+  /* either side of the ladder, big and small by turns */
+  const round = [-1.5, -1.12, -0.76, -0.4, 0.4, 0.76, 1.12, 1.5];
+  round.forEach((b, i) =>
+    stage.star(at(Math.sin(b) * 1.72, -0.2, Math.cos(b) * 1.72), i % 2 ? 0.17 : 0.23, STARS[i % STARS.length]),
+  );
 }
 
 /** the first thing anybody sees: lines of lights over the street ahead, each with a star in the middle */
@@ -84,7 +95,7 @@ function overTheStreet(stage: Stage) {
   STREET_LINES.forEach((line, i) => {
     const [a, middle, b] = streetLine(line, i);
     stage.lights([a, middle, b], LIGHTS, 0.8, 0.75);
-    stage.star(middle.clone(), 1.1, [RED, CREAM, GOLD][i]);
+    stage.star(middle.clone(), 1.5, [RED, CREAM, GOLD][i]);
   });
   /* a big one high on a wall, where the first camera looks up the avenue */
   const wall = makeWalls(stage),
@@ -133,9 +144,7 @@ function jetty(stage: Stage) {
 
 /** the roof with the task board */
 function teamRoof(stage: Stage) {
-  const r = roofOf(stage, UNITIDE),
-    frame = stage.stopFrame(UNITIDE),
-    at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(frame);
+  const r = roofOf(stage, UNITIDE);
   /* along the top of the low wall, both sides that show */
   stage.lights(
     Array.from({length: 7}, (_, i) => v(r.street + r.side * i * 2.6, r.wall + 0.13, r.near)),
@@ -148,16 +157,13 @@ function teamRoof(stage: Stage) {
     0.07,
   );
   /* a line strung high behind the board */
-  for (const [x, z] of [
-    [-11, -3.4],
-    [5.4, -5],
-  ])
-    stage.add(UNITIDE, rod(v(x, 0, z), v(x, 6, z), 0.08, 0xb08a4a), frame);
-  const line = [at(-11, 5.9, -3.4), at(-6.8, 5.3, -3.7), at(-2.6, 5.6, -4), at(1.6, 5.4, -4.5), at(5.4, 5.9, -5)];
+  const {feet, tops, at} = teamLine(stage);
+  feet.forEach((foot, i) => stage.add(UNITIDE, rod(foot, tops[i], 0.08, 0xb08a4a)));
+  const line = [tops[0], at(-8.4, 5.5), at(-5.7, 5.5), tops[1]];
   stage.lights(line, LIGHTS, 0.35, 0.36);
-  /* where the camera has wall behind them: left of the board, and past his head */
-  stage.star(line[1], 0.68, CREAM);
-  stage.star(at(2.3, 5.4, -4.5), 0.6, RED);
+  /* where the camera has wall behind them: over the board and at its left end */
+  stage.star(line[2], 0.68, CREAM);
+  stage.star(line[1], 0.55, RED);
 }
 
 /** the ledge in the rain */
@@ -226,7 +232,18 @@ function chaiStalls(stage: Stage) {
   });
 }
 
+/** the crib by the door, its own little lights along the thatch */
+function crib(stage: Stage) {
+  const door = atTheDoor(stage, -1.45, 2.95, NARROW ? 0.9 : 1.15),
+    at = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(door.frame);
+  lay(stage, door, pulkoodu(stage.mobile ? 170 : 460), 0, 0, 0, 0, 1.1);
+  stage.lights([at(-0.95, 0.74, 0.64), at(0, 1.27, 0.68), at(0.95, 0.74, 0.64)], LIGHTS, 0.03, 0.17);
+  stage.halo(at(0, 0.62, 0.1), 0xffa040, 1.1, 0.4);
+}
+
 export const christmas: Dress = (stage, about) => {
+  headline(stage, claim(stage), ['HAPPY CHRISTMAS'], {bg: '#a3142c', fg: '#fff6e0', trim: '#f0c050', words}, false);
+  crib(stage);
   for (const part of [alongTheAvenue, overTheStreet, tower, beam, ledger, jetty, teamRoof, ledge, home, chaiStalls])
     part(stage);
   about.festoon = [0xffd76a, 0xff5a4a, 0xfff3d0, 0xffb03a];

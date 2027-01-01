@@ -137,19 +137,34 @@ export async function openPortal(link: HTMLAnchorElement): Promise<void> {
     if (leaving) return;
     leaving = true;
     const b = canvas.getBoundingClientRect();
-    swallow(b.left + b.width / 2, b.top + b.height / 2, (b.width / S) * R, step, () => {
-      location.href = `${link.href}#portal`;
-    });
+    const x = b.left + b.width / 2;
+    const y = b.top + b.height / 2;
+    swallow(
+      x,
+      y,
+      (b.width / S) * R,
+      step,
+      (last) => {
+        // where the rings are and how far they got: the other site carries on from there
+        location.href = `${link.href}#portal=${(x / innerWidth).toFixed(4)},${(y / innerHeight).toFixed(4)},${last}`;
+      },
+      // the other site never answered: this page works again
+      wake,
+    );
   });
+  // the portal is open for another go
+  const wake = () => {
+    leaving = false;
+    near = false;
+    since = step;
+    run();
+  };
   // coming back with the back button: the page must not still be swallowed
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     document.querySelector(".swallow")?.remove();
     document.documentElement.classList.remove("pulled");
-    leaving = false;
-    near = false;
-    since = step;
-    run();
+    wake();
   });
 }
 
@@ -224,8 +239,15 @@ function tear(g: G, from: HTMLCanvasElement, step: number): void {
   }
 }
 
-/** The opening grows over the whole window, then `then`. */
-function swallow(x: number, y: number, r: number, step: number, then: () => void): void {
+/** The opening grows over the whole window, then `then`. `gaveUp` if the page is still here long after. */
+function swallow(
+  x: number,
+  y: number,
+  r: number,
+  step: number,
+  then: (last: number) => void,
+  gaveUp: () => void,
+): void {
   const c = document.createElement("canvas");
   c.className = "swallow";
   c.setAttribute("aria-hidden", "true");
@@ -256,11 +278,14 @@ function swallow(x: number, y: number, r: number, step: number, then: () => void
       g.lineWidth = 3 + q * 0.035;
       g.stroke(loop(x, y, q, n * 30 + i * 3, 0.09, n));
     }
-    if (i === LAST) then();
+    if (i === LAST) then(i);
     // keeps moving while the other site loads, but not forever
     if (i > 120) {
+      // already taken away: coming back with the back button has set the page right
+      if (!c.isConnected) return false;
       c.remove();
       root.classList.remove("pulled");
+      gaveUp();
       return false;
     }
     return c.isConnected;

@@ -1,144 +1,548 @@
-import * as THREE from 'three';
-import {mesh} from '@/engine/lib/shapes';
-import {FOG, NOISE} from '@/engine/shaders';
+/* the bay. Its own shading, not a lit surface: a moving surface that mirrors the sky and, on a capable machine, the
+   things in the water; a bed seen through the shallows with light playing on it; foam, wake, rain rings, and after
+   dark the lamps of the waterfront drawn out into long streaks. The swell is the site's own, so that whatever floats
+   still rides it */
+import * as THREE from 'three/webgpu';
+import type {Node} from 'three/webgpu';
+import {
+  abs,
+  cameraPosition,
+  clamp,
+  cos,
+  dot,
+  exp,
+  float,
+  floor,
+  fract,
+  length,
+  max,
+  min,
+  mix,
+  normalize,
+  positionLocal,
+  positionWorld,
+  reflect,
+  reflector,
+  refract,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import {U} from '@/engine/sky/uniforms';
 import {WATER} from '@/engine/sky/water';
-import {SEA_GLSL} from '@/engine/sky/waves';
+import {swell} from '@/engine/sky/waves';
+import {mirrors} from '@/engine/core/ahead';
+import {CINE, DEEP} from '@/engine/core/grade';
+import {linear, live, look, NOISE} from '@/engine/core/shared';
 
 export const SHORE = -62;
-const f = (n: number) => n.toFixed(1);
+const LEVEL = -0.55,
+  /** what the mirror sees: only what stands in or over the water */ MIRRORED = 7;
 
-/* drawn in flat steps: depth sets the colour, long slow swells shade it, the sun or moon lays one road of light, and
- * the few things standing in the water are mirrored by following the reflected ray to them */
-const SEA_FRAG = `uniform float uSeaTime,uNight,uShine,uChop,uRain,uCover;uniform vec3 uSea[3],uSun,uGlow,uHor,uMid;
-uniform vec4 uShoal,uPosts[4],uHull,uHullUp,uBeacon,uWake;varying vec3 vW;${FOG}${NOISE}
-float swell(vec2 p){float t=uSeaTime;vec2 q=vec2(p.x*.21,p.y*.085)+n2(p*.045)*1.7;
-  return n2(q+vec2(t*.13,t*.035))*.72+n2(q*2.7+vec2(-t*.21,t*.11))*.28;}
-/* how far to the nearest shore or landing: the city's edge and its inlet, and the shoal */
-float offshore(vec2 p){float d=p.x<${f(SHORE)}?${f(SHORE)}-p.x:0.;
-  if(p.x>=${f(SHORE)}&&p.y>-320.&&p.y<-238.)d=max(0.,min(min(p.y+320.,-238.-p.y),-14.-p.x));
-  if(uShoal.z>0.)d=min(d,max(0.,length(p-uShoal.xy)-uShoal.z));
-  return d;}
-float step1(float a,float x){return smoothstep(a-.012,a+.012,x);}
-void main(){vec2 p=vW.xz;float t=uSeaTime,far=clamp(vD/230.,0.,1.),e=.5+vD*.014,lit=1.-uNight*.74;
-  float s=swell(p),sx=swell(p+vec2(e,0.))-s,sz=swell(p+vec2(0.,e))-s;
-  vec3 n=normalize(vec3(-sx/e*1.7,1.,-sz/e*1.7)),eye=vW-cameraPosition,v=-normalize(eye);
-  /* 0 at his feet, 1 further out: close to, every mark is large, so the near water is kept calm */
-  float away=smoothstep(14.,48.,vD),dark=0.;
+/* a tiling sea surface: r,g its slope, b its height. Many short waves, none lined up with the edges */
+function ripplePicture() {
+  const size = 256,
+    data = new Uint8Array(size * size * 4),
+    slopes = new Float32Array(size * size * 3);
+  let seed = 977;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const waves = Array.from({length: 56}, () => {
+    const k = 3 + rnd() ** 1.6 * 30,
+      a = rnd() * Math.PI * 2,
+      kx = Math.round(Math.cos(a) * k),
+      kz = Math.round(Math.sin(a) * k),
+      n = Math.max(2, Math.hypot(kx, kz));
+    const amp = n ** -1.45,
+      at = rnd() * 6.28,
+      /* a whole number of waves across the picture: it only ever takes `size` different values */
+      up = new Float64Array(size),
+      way = new Float64Array(size);
+    for (let i = 0; i < size; i++) {
+      const p = (i / size) * Math.PI * 2 + at,
+        s = Math.sin(p);
+      up[i] = amp * s;
+      /* sharper crests, flatter troughs */
+      way[i] = amp * Math.cos(p) * (1 + 0.5 * s);
+    }
+    return {kx, kz, up, way};
+  });
+  let steepest = 0,
+    highest = 0;
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      let sx = 0,
+        sz = 0,
+        h = 0;
+      for (const w of waves) {
+        const p = (w.kx * i + w.kz * j) & (size - 1),
+          c = w.way[p]!;
+        sx += w.kx * c;
+        sz += w.kz * c;
+        h += w.up[p]!;
+      }
+      const o = (j * size + i) * 3;
+      slopes[o] = sx;
+      slopes[o + 1] = sz;
+      slopes[o + 2] = h;
+      steepest = Math.max(steepest, Math.abs(sx), Math.abs(sz));
+      highest = Math.max(highest, Math.abs(h));
+    }
+  for (let k = 0; k < size * size; k++) {
+    data[k * 4] = 128 + (slopes[k * 3]! / steepest) * 127;
+    data[k * 4 + 1] = 128 + (slopes[k * 3 + 1]! / steepest) * 127;
+    data[k * 4 + 2] = 128 + (slopes[k * 3 + 2]! / highest) * 127;
+    data[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
 
-  /* depth, in steps of colour */
-  float d=offshore(p)+(n2(p*.13)-.5)*7.+n.x*5.;
-  vec3 deep=uSea[0]*vec3(.82,.95,1.05),mid=uSea[1],pale=mix(uSea[1],vec3(.30,.68,.70)*lit,.55);
-  vec3 c=pale;
-  c=mix(c,mix(pale,mid,.55),smoothstep(6.,7.,d));
-  c=mix(c,mid,smoothstep(14.,15.5,d));
-  c=mix(c,mix(mid,deep,.55),smoothstep(27.,30.,d));
-  c=mix(c,deep,smoothstep(48.,54.,d));
+/** dense where the bay is looked at from, coarse out to the horizon */
+function grid(nx: number, nz: number) {
+  const g = new THREE.PlaneGeometry(2, 2, nx, nz);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position!;
+  const spread = (u: number, mid: number, low: number, high: number) =>
+    mid + (u < 0 ? (low - mid) * Math.abs(u) ** 2.1 : (high - mid) * u ** 2.1) + u * 30;
+  for (let i = 0; i < p.count; i++)
+    p.setXYZ(i, spread(p.getX(i), -60, -800, 800), 0, spread(p.getZ(i), -295, -1400, 500));
+  g.computeBoundingSphere();
+  return g;
+}
 
-  /* the bed seen through the shallows, bent by the surface, and the net of light on it */
-  /* a low warm sun turns sand and light under the water into soft warm stains: they fade out then */
-  float shallow=(1.-smoothstep(3.,14.,d))*(1.-.85*clamp((uGlow.r-uGlow.b-.25)*2.,0.,1.));
-  if(shallow>.01){vec2 q=p+n.xz*5.;
-    c=mix(c,vec3(.62,.57,.42)*lit,step1(.60,n2(q*.23))*shallow*mix(.18,.45,away));
-    c=mix(c,c*.66,step1(.68,n2(q*.55+19.))*shallow*mix(.3,.55,away));
-    vec2 w=q*1.05+vec2(n2(q*.6+t*.21),n2(q*.6-t*.17+5.))*1.9;
-    float net=smoothstep(.05,.0,abs(n2(w)-.5));
-    c+=vec3(.08,.34,.40)*net*shallow*mix(.2,.45,away)*(1.-uNight)*(1.-uRain*.8)*(1.-uCover*.6);}
-
-  /* the swell: a lit face and a shaded one, and a short bright stroke along some crests */
-  float near=1.-far*.75;
-  c*=1.+(step1(.60,s)*.13-(1.-step1(.40,s))*.15)*near;
-  float stroke=smoothstep(.016,.004,abs(s-.66))*step1(.55,n2(p*vec2(.16,.07)+vec2(t*.05,0.)));
-  c=mix(c,uSea[2]*mix(1.,.45,uNight),stroke*.42*away*(1.-far));
-
-  /* the sky it mirrors: only a part of it, so the water keeps its own colour under a warm evening */
-  float glance=pow(1.-max(dot(n,v),0.),3.);
-  vec3 r=reflect(-v,n),sky=mix(uHor,uMid,smoothstep(.02,.42,abs(r.y)));
-  sky=mix(sky,vec3(dot(sky,vec3(.3,.55,.15))),.34);
-  c=mix(c,sky*.86,min(.02+glance*.2+smoothstep(.4,1.,far)*.24,.44));
-
-  /* one road of light toward the sun or moon, narrowing to the horizon */
-  vec2 to=normalize(uSun.xz+vec2(1e-4)),at=normalize(p-cameraPosition.xz),side=vec2(-to.y,to.x);
-  float off=dot(at,side),wide=mix(.24,.055,smoothstep(8.,190.,vD));
-  float road=exp(-off*off/(wide*wide))*step(0.,dot(at,to))*(1.-.45*smoothstep(.45,.85,uSun.y))*(1.-uCover*.8);
-  if(road>.01){float fine=mix(4.,1.,smoothstep(12.,60.,vD));
-    float gl=n2(vec2(dot(p,side)*.62,dot(p,to)*1.9)*fine+vec2(t*.5,-t*1.1)+n.xz*2.);
-    float dash=step1(.87-road*.17,gl);
-    float power=(.3+uShine*.8)*mix(.45,1.,away);
-    c+=uGlow*road*(.025+dash*.55)*power;}
-
-  /* what stands in the water, mirrored: follow the reflected ray and see what it meets */
-  vec3 m=reflect(-v,normalize(vec3(n.x*.3,1.,n.z*.3)));
-  float wob=(n2(p*vec2(.55,1.6)+vec2(0.,t*.9))-.5),len=max(dot(m.xz,m.xz),1e-5);
-  vec2 across=vec2(-m.z,m.x)/sqrt(len);
-  vec2 o=p+across*wob*.5;
-  if(uBeacon.z>0.){float k=dot(uBeacon.xy-o,m.xz)/len,h=vW.y+m.y*k;
-    if(k>0.&&h<uBeacon.w&&length(o+m.xz*k-uBeacon.xy)<uBeacon.z*1.5){
-      vec3 band=mod(floor(h/1.32),2.)<.5?vec3(.95,.9,.82):vec3(.8,.14,.18);
-      c=mix(c,band*(1.-uNight*.55),.32);}}
-  if(uHull.z>0.){
-    vec2 ax=vec2(uHullUp.x,-uHullUp.y),bx=vec2(uHullUp.y,uHullUp.x);
-    vec2 lo=vec2(dot(o-uHull.xy,ax),dot(o-uHull.xy,bx)),ld=vec2(dot(m.xz,ax),dot(m.xz,bx));
-    ld+=vec2(ld.x<0.?-1e-4:1e-4,ld.y<0.?-1e-4:1e-4);
-    vec2 a=(-uHull.zw-lo)/ld,b=(uHull.zw-lo)/ld,lows=min(a,b),highs=max(a,b);
-    float enter=max(lows.x,lows.y),leave=min(highs.x,highs.y);
-    /* drawn longer than a mirror would, as moving water draws it, so that her white and her windows are read */
-    if(leave>max(enter,0.)){float h=vW.y+m.y*max(enter,0.)*.55+wob*.7;
-      vec2 bent=p+vec2(n2(p*vec2(.19,.43)+t*.13),n2(p*.31-t*.09))*4.;
-      float ragged=n2(bent*vec2(.34,.11)+vec2(t*.22,-t*.08))*.62+n2(bent*vec2(1.15,.34)-vec2(t*.35,0.))*.38;
-      float torn=step1(.46,n2(bent*vec2(.62,.17)+vec2(t*.4,-t*.12)));
-      if(h<uHullUp.z){float whole=step1(.22+.38*clamp(h/uHullUp.z,0.,1.),ragged);
-        c=mix(c,vec3(.04,.11,.17),.92*(.3+.7*whole));dark=(.3+.25*whole)*(1.-uNight*.8);}
-      else if(h<uHullUp.w){/* after dark, a few broken columns of lamp light, no two alike */
-        float lamp=step1(.58,n2(vec2((lo.x+ld.x*enter)*.55,3.)))*step1(.4,n2(p*vec2(1.3,.5)+vec2(t*.7,0.)));
-        c=mix(c,mix(vec3(.93,.93,.86),mix(vec3(.2,.22,.3),vec3(1.,.72,.32),lamp),uNight),mix(.58*torn,.3+.3*lamp,uNight));}}
-    /* the dark line where it sits, and the white round it */
-    vec2 q=abs(vec2(dot(p-uHull.xy,ax),dot(p-uHull.xy,bx)))-uHull.zw*vec2(.93,.9);
-    float rim=length(max(q,0.))+min(max(q.x,q.y),0.)+wob*.6;
-    c=mix(c,deep*.45,(1.-smoothstep(.45,.75,rim))*.75);
-    float ring=smoothstep(.75,.9,rim)*(1.-smoothstep(1.25,1.45,rim))+.6*(1.-smoothstep(.0,.16,abs(rim-2.3-.3*sin(t*1.1))));
-    c=mix(c,vec3(.93,.97,.96)*lit,ring*step1(.42,n2(p*1.3+vec2(t*.5,-t*.3)))*.75);}
-  for(int i=0;i<4;i++){vec4 post=uPosts[i];if(post.z<=0.)continue;
-    float k=dot(post.xy-o,m.xz)/len,h=vW.y+m.y*k+wob*.5;
-    if(k>0.&&h<post.w&&length(o+m.xz*k-post.xy)<post.z*1.25){
-      c=mix(c,vec3(.19,.11,.07)*(1.-uNight*.5),.72);
-      c=mix(c,vec3(1.,.72,.32),uNight*step(post.w-.55,h)*.85);}
-    float gap=length(p-post.xy)-post.z+wob*.12;
-    c=mix(c,deep*.45,(1.-smoothstep(.04,.14,gap))*.8);
-    c=mix(c,vec3(.93,.97,.96)*lit,(1.-smoothstep(.03,.07,abs(gap-.26-.05*sin(t*1.7+float(i)*2.))))*.85);
-    c=mix(c,vec3(.93,.97,.96)*lit,(1.-smoothstep(.02,.05,abs(gap-.62-.1*sin(t*1.2+float(i)))))*step1(.5,n2(p*2.+t*.4))*.55);}
-
-  /* a wake spreading behind whatever is under way */
-  if(dot(uWake.zw,uWake.zw)>0.){vec2 b=p-uWake.xy;float back=-dot(b,uWake.zw),lat=abs(dot(b,vec2(-uWake.w,uWake.z)));
-    if(back>0.&&back<34.){float fade=1.-back/34.,torn=step1(.4,n2(p*.9-uWake.zw*t*2.));
-      float arm=1.-smoothstep(.25,.6,abs(lat-1.3-back*.27));
-      float churn=(1.-smoothstep(.5,1.6,lat))*step1(.55,n2(p*1.6+t));
-      c=mix(c,vec3(.92,.96,.95)*lit,max(arm*torn,churn)*fade*.8);}}
-
-  /* rain rings */
-  if(uRain>.02&&vD<80.){vec2 g=p*.75,cell=floor(g);float k=h(cell),age=fract(t*(1.1+k*.5)+k*7.);
-    float rad=length(fract(g)-.5-(vec2(h(cell+3.1),h(cell+8.7))-.5)*.4);
-    c=mix(c,vec3(.82,.9,.92)*(1.-uNight*.5),(1.-smoothstep(.015,.045,abs(rad-age*.36)))*(1.-age)*min(1.,uRain*1.4)*.7);}
-
-  /* a rough monsoon sea breaks white all over */
-  float cap=smoothstep(.66,.72,swell(p*1.9+vec2(t*.6,0.)))*uChop*(1.-far*.6);c=mix(c,vec3(.84,.88,.85)*(1.-uNight*.6),cap);
-  float foam=smoothstep(6.,0.,${f(SHORE)}-3.-p.x)*step(p.x,${f(SHORE)});
-  c=mix(c,vec3(.95,.98,1.),foam*smoothstep(.6,.64,sin(p.x*1.5+t*2.+sin(p.y*.2)*3.))*.8*(1.-uNight*.7));
-  gl_FragColor=vec4(mix(fogged(c),vec3(.07,.17,.24),dark*(1.-uRain*.6)),1.);}`;
+function weakMachine(mobile: boolean) {
+  const nav = navigator as Navigator & {gpu?: unknown; deviceMemory?: number};
+  /* the sea mirrors the city, which is then drawn twice */
+  return !DEEP || (mobile && !CINE) || !nav.gpu || (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency ?? 8) <= 4;
+}
 
 export function makeSea(scene: THREE.Scene, mobile: boolean) {
-  const g = new THREE.PlaneGeometry(1600, 1900, mobile ? 110 : 220, mobile ? 130 : 260);
-  g.rotateX(-Math.PI / 2);
-  g.translate(0, 0, -450);
-  const m = new THREE.ShaderMaterial({
-    uniforms: {...U, ...WATER},
-    vertexShader: `uniform float uSeaTime,uSwell;varying vec3 vW;varying float vD;
-    void main(){vec3 p=(modelMatrix*vec4(position,1.)).xyz;
-      p.y+=${SEA_GLSL.replaceAll('uTime', 'uSeaTime')};
-      vW=p;vec4 mv=viewMatrix*vec4(p,1.);vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: SEA_FRAG,
+  const weak = weakMachine(mobile),
+    waves = ripplePicture();
+
+  const u = {
+    time: uniform(0),
+    high: uniform(1),
+    chop: uniform(0),
+    rain: uniform(0),
+    night: uniform(0),
+    cover: uniform(0),
+    sunPower: uniform(5),
+    sunDir: uniform(new THREE.Vector3(0, 1, 0)),
+    sun: uniform(new THREE.Color()),
+    zenith: uniform(new THREE.Color()),
+    horizon: uniform(new THREE.Color()),
+    haze: uniform(new THREE.Color()),
+    cloud: uniform(new THREE.Color()),
+    lit: uniform(new THREE.Color()),
+    body: uniform(new THREE.Color()),
+    shoal: uniform(new THREE.Vector4()),
+    hull: uniform(new THREE.Vector4()),
+    heading: uniform(new THREE.Vector4(1, 0, 0, 0)),
+    wake: uniform(new THREE.Vector4()),
+    mirror: uniform(0),
+  };
+  const posts = WATER.uPosts.value.map(v => uniform(v));
+  const site = new THREE.Color();
+  live.before.add(() => {
+    u.time.value = WATER.uSeaTime.value;
+    u.high.value = swell.high;
+    u.chop.value = U.uChop.value + U.uStorm.value * 0.6;
+    u.rain.value = U.uRain.value;
+    u.night.value = U.uNight.value * U.uDarkness.value;
+    u.cover.value = U.uCover.value;
+    u.sunPower.value = look.sunPower;
+    u.sunDir.value.copy(look.sunDir);
+    u.sun.value.copy(look.sun);
+    u.zenith.value.copy(look.zenith);
+    u.horizon.value.copy(look.horizon);
+    u.haze.value.copy(look.haze);
+    u.cloud.value.copy(look.lit).lerp(look.belly, Math.min(1, U.uCover.value));
+    /* what lights the water from above */
+    u.lit.value
+      .copy(look.sun)
+      .multiplyScalar(look.sunPower * Math.max(0.12, look.sunDir.y) * 0.22)
+      .add(site.copy(look.fillUp).multiplyScalar(look.fill * 0.75));
+    /* the colour of the water itself: a silted green blue, tilted by the season's own sea */
+    linear(u.body.value, U.uSea.value[0]!).lerp(site.setRGB(0.014, 0.062, 0.062), 0.62);
+    u.shoal.value.copy(WATER.uShoal.value);
+    u.hull.value.copy(WATER.uHull.value);
+    u.heading.value.copy(WATER.uHullUp.value);
+    u.wake.value.copy(WATER.uWake.value);
   });
-  const s = mesh(g, m, 0, 0, 0, scene);
+
+  /* as plain vectors, so that they may be multiplied together */
+  const lit = vec3(u.lit as unknown as Node<'vec3'>),
+    body = vec3(u.body as unknown as Node<'vec3'>),
+    sun = vec3(u.sun as unknown as Node<'vec3'>),
+    horizon = vec3(u.horizon as unknown as Node<'vec3'>),
+    zenith = vec3(u.zenith as unknown as Node<'vec3'>),
+    haze = vec3(u.haze as unknown as Node<'vec3'>),
+    cloudy = vec3(u.cloud as unknown as Node<'vec3'>);
+  const t = u.time,
+    x = positionWorld.x,
+    z = positionWorld.z,
+    p = positionWorld.xz,
+    away = length(cameraPosition.sub(positionWorld));
+
+  /* the swell, as engine/sky/waves.ts: height in the vertex shader, slope in the fragment */
+  const a = positionLocal.x.mul(0.14).add(t.mul(1.2)),
+    b = positionLocal.z.mul(0.11).add(positionLocal.x.mul(0.05)).add(t.mul(0.9));
+  const lift = sin(a).mul(0.3).add(sin(b).mul(0.4)).mul(u.high).add(LEVEL);
+  const af = x.mul(0.14).add(t.mul(1.2)),
+    bf = z.mul(0.11).add(x.mul(0.05)).add(t.mul(0.9));
+  const swellX = cos(af).mul(0.042).add(cos(bf).mul(0.02)).mul(u.high),
+    swellZ = cos(bf).mul(0.044).mul(u.high);
+
+  /* three sizes of ripple, each turned and drifting its own way, so that nothing repeats to the eye */
+  const layer = (turn: number, size: number, vx: number, vz: number) => {
+    const c = Math.cos(turn),
+      s = Math.sin(turn),
+      at = vec2(x.mul(c).sub(z.mul(s)), x.mul(s).add(z.mul(c)))
+        .div(size)
+        .add(vec2(t.mul(vx), t.mul(vz))),
+      v = texture(waves, at).rg.sub(0.502);
+    /* the slope turns back with the picture */
+    return vec2(v.x.mul(c).add(v.y.mul(s)), v.y.mul(c).sub(v.x.mul(s)));
+  };
+  const patches = texture(NOISE, p.mul(0.0061).add(vec2(t.mul(0.0017), t.mul(0.0009)))).r,
+    gust = smoothstep(0.3, 0.75, patches).mul(0.6).add(0.65),
+    fine = smoothstep(25, 110, away).oneMinus(),
+    strength = gust.mul(u.chop.mul(0.55).add(0.5));
+  const ripple = layer(0.35, 31, 0.011, 0.007)
+    .mul(0.34)
+    .add(layer(2.4, 9.7, -0.019, 0.023).mul(0.3))
+    .add(layer(4.3, 3.1, 0.047, 0.031).mul(fine.mul(0.2).add(0.02)))
+    .mul(strength);
+
+  /* rain: rings spreading in cells */
+  const rings = (size: number, seed: number) => {
+    const q = p.div(size).add(seed),
+      cell = floor(q),
+      k = texture(NOISE, cell.add(0.5).div(256)).level(float(0)),
+      beat = t.mul(k.g.mul(0.6).add(1.3)).add(k.a.mul(9)),
+      age = fract(beat),
+      from = fract(q).sub(0.5).sub(vec2(k.g, k.b).sub(0.5).mul(0.45)),
+      d = length(from),
+      e = d.sub(age.mul(0.36)).mul(38),
+      wave = sin(e)
+        .mul(exp(e.mul(e).mul(-0.06)))
+        .mul(float(1).sub(age).pow(2));
+    return from.div(max(d, 0.001)).mul(wave);
+  };
+  const rained = rings(0.62, 0.13)
+    .add(rings(0.91, 7.71))
+    .mul(smoothstep(0.02, 0.35, u.rain))
+    .mul(smoothstep(18, 60, away).oneMinus())
+    .mul(0.42);
+
+  const slope = vec2(swellX.negate(), swellZ.negate()).add(ripple).sub(rained),
+    n = normalize(vec3(slope.x, 1, slope.y)),
+    v = normalize(cameraPosition.sub(positionWorld)),
+    facing = max(dot(n, v), 0.02),
+    fresnel = float(0.022)
+      .add(float(0.978).mul(float(1).sub(facing).pow(5)))
+      .min(0.82),
+    ray = reflect(v.negate(), n),
+    r = normalize(vec3(ray.x, abs(ray.y).add(0.012), ray.z));
+
+  /* ---- the sky it mirrors, in the colours of the dome ---- */
+  const up = r.y.max(0),
+    gradient = mix(horizon, zenith, up.add(0.02).pow(0.45).clamp(0, 1)),
+    over = r.xz
+      .div(up.add(0.16))
+      .mul(0.16)
+      .add(vec2(t.mul(0.0012), t.mul(0.0004))),
+    cloud = smoothstep(
+      float(0.62).sub(u.cover.mul(1.2)),
+      float(1.27).sub(u.cover.mul(1.2)),
+      texture(NOISE, over).r.sub(0.5).mul(1.9),
+    ),
+    clouded = mix(gradient, cloudy, cloud.mul(smoothstep(0, 0.14, up))),
+    sky = mix(haze, clouded, smoothstep(-0.02, 0.12, up)).add(
+      vec3(0.034, 0.022, 0.018).mul(up.mul(-7).exp()).mul(u.night.pow(3)),
+    );
+
+  /* ---- where the shore is: the city's edge, its inlet, and the sand round the jetty ---- */
+  const west = max(float(SHORE).sub(x), 0),
+    inlet = max(min(min(z.add(320), float(-238).sub(z)), float(-14).sub(x)), 0),
+    inside = step(float(SHORE), x).mul(step(-320, z)).mul(step(z, -238)),
+    coast = mix(west, inlet, inside),
+    shoal = max(length(p.sub(u.shoal.xy)).sub(u.shoal.z), 0),
+    offshore = mix(coast, min(coast, shoal.add(0.7)), step(0.001, u.shoal.z));
+
+  /* ---- what is seen through it ---- */
+  const under = refract(v.negate(), n, float(0.75)),
+    depth = clamp(offshore.mul(0.17).add(0.35), 0.35, 11),
+    path = depth.div(max(under.y.negate(), 0.22)),
+    bed = p.add(under.xz.mul(path)),
+    grain = texture(NOISE, bed.mul(0.23)),
+    stones = texture(NOISE, bed.mul(0.071).add(0.37)),
+    sand = mix(vec3(0.27, 0.2, 0.11), vec3(0.11, 0.1, 0.055), smoothstep(0.45, 0.68, stones.a)).mul(
+      grain.g.mul(0.5).add(0.75),
+    ),
+    drift = texture(waves, bed.mul(0.09).add(vec2(t.mul(0.011), t.mul(-0.014)))).b,
+    other = texture(waves, bed.mul(0.117).sub(vec2(t.mul(0.017), t.mul(0.009)))).b,
+    net = smoothstep(0, 0.11, abs(drift.sub(other)))
+      .oneMinus()
+      .pow(2),
+    sunny = u.sunPower.mul(0.2).clamp(0, 1).mul(u.cover.oneMinus()).mul(u.night.oneMinus()),
+    caustic = net
+      .mul(sunny)
+      .mul(exp(depth.mul(-0.55)))
+      .mul(smoothstep(12, 45, away).oneMinus().add(0.25));
+  /* the posts go on down into it */
+  let pile: Node<'float'> = float(0),
+    ringed: Node<'float'> = float(0),
+    dark: Node<'float'> = float(0);
+  for (const post of posts) {
+    const flat = under.xz,
+      to = post.xy.sub(p),
+      along = clamp(dot(to, flat).div(max(dot(flat, flat), 0.0001)), 0, path),
+      miss = length(to.sub(flat.mul(along))),
+      here = step(0.001, post.z),
+      gap = length(to).sub(post.z),
+      wobble = sin(t.mul(1.7).add(post.x)).mul(0.06);
+    pile = max(pile, smoothstep(post.z.mul(0.8), post.z.mul(1.25), miss).oneMinus().mul(here));
+    dark = max(dark, smoothstep(0.02, 0.5, gap).oneMinus().mul(here));
+    ringed = max(
+      ringed,
+      smoothstep(0.02, 0.2, abs(gap.sub(0.13).sub(wobble)))
+        .oneMinus()
+        .mul(here),
+    );
+  }
+  const floorLit = sand.mul(lit).mul(caustic.mul(2.2).add(1)),
+    wood = vec3(0.022, 0.028, 0.012).mul(lit).mul(caustic.add(1)),
+    seen = mix(floorLit, wood, pile),
+    scatter = body.mul(lit).mul(patches.mul(0.5).add(0.75)),
+    through = exp(vec3(0.5, 0.19, 0.2).mul(path).negate()),
+    /* a little light comes up through the backs of the steeper waves toward a low sun */
+    glow = vec3(0.02, 0.11, 0.09)
+      .mul(sun)
+      .mul(u.sunPower.mul(0.08))
+      .mul(clamp(dot(slope, slope).mul(9), 0, 1))
+      .mul(max(dot(v.negate(), u.sunDir), 0).add(0.15)),
+    water = mix(scatter, seen, through).add(glow).mul(dark.mul(-0.45).add(1));
+
+  /* ---- what stands in it, mirrored ---- */
+  let mirrored: Node<'vec3'> = sky;
+  let shade: Node<'float'> = float(0);
+  if (!weak) {
+    const glass = reflector({resolutionScale: 0.45, bounces: false});
+    glass.target.rotateX(-Math.PI / 2);
+    glass.target.position.y = LEVEL;
+    scene.add(glass.target);
+    glass.uvNode = (glass.uvNode as Node<'vec2'>).add(
+      vec2(slope.x, slope.y.mul(1.6)).mul(0.55).div(away.mul(0.035).add(1)),
+    );
+    const image = glass as unknown as Node<'vec4'>;
+    mirrored = mix(sky, image.rgb, image.a.mul(u.mirror).clamp(0, 1));
+    shade = image.a.mul(u.mirror).clamp(0, 1);
+
+    /* drawn only while the bay is looked at from near by, with nothing behind it */
+    const base = glass.reflector,
+      canvas = new THREE.Vector2(),
+      draw = base.updateBefore.bind(base),
+      clear = new THREE.Color(),
+      bay = new THREE.Vector3(-35, 4, -290);
+    base.updateBefore = frame => {
+      if (u.mirror.value <= 0) return;
+      /* by the pixels the scene is drawn with, not the canvas's, which the finishing pass brings it up to */
+      if (live.target)
+        base.resolutionScale = (0.45 * live.target.height) / frame.renderer!.getDrawingBufferSize(canvas).y;
+      const renderer = frame.renderer!,
+        alpha = renderer.getClearAlpha();
+      renderer.getClearColor(clear as never);
+      renderer.setClearColor(0x000000, 0);
+      /* the shadows stay as the main picture made them: drawn again from here they would hold only what is mirrored */
+      const was = casters.map(light => light.shadow!.autoUpdate);
+      for (const light of casters) light.shadow!.autoUpdate = false;
+      const done = draw(frame);
+      casters.forEach((light, i) => (light.shadow!.autoUpdate = was[i]!));
+      renderer.setClearColor(clear, alpha);
+      return done;
+    };
+    const casters: THREE.DirectionalLight[] = [];
+    let eye: THREE.Camera | null = null,
+      tick = 0;
+    /* who is allowed into the mirror */
+    const allow = () => {
+      casters.length = 0;
+      scene.traverse(o => {
+        if ((o as THREE.DirectionalLight).isDirectionalLight && o.castShadow) casters.push(o as THREE.DirectionalLight);
+        if ((o as THREE.Light).isLight || (o as THREE.SkinnedMesh).isSkinnedMesh) o.layers.enable(MIRRORED);
+        /* the bridge is the city's: it is known by where it stands */
+        if (o.userData.mirrored || (o.parent === scene && o.position.z === -372 && o.position.x === 0))
+          o.traverse(child => child.layers.enable(MIRRORED));
+      });
+    };
+    /* what it draws is made ready before it is first looked into: see engine/core/ahead */
+    mirrors.add({
+      ready() {
+        const renderer = live.renderer;
+        if (!renderer || !eye) return null;
+        allow();
+        const camera = base.getVirtualCamera(eye),
+          target = base.getRenderTarget(camera);
+        (base as unknown as {_updateResolution(t: unknown, r: unknown): void})._updateResolution(target, renderer);
+        renderer.initRenderTarget(target);
+        return {camera, target};
+      },
+    });
+    live.before.add(() => {
+      const camera = live.camera;
+      if (!camera) return;
+      if (eye !== camera) {
+        eye = camera;
+        base.getVirtualCamera(camera).layers.set(MIRRORED);
+      }
+      const close = camera.position.distanceTo(bay) < 75;
+      u.mirror.value = close ? 1 : 0;
+      if (close && !(tick++ % 30)) allow();
+    });
+  }
+
+  if (weak) {
+    /* the ship alone, met by following the mirrored ray to the box she fills */
+    const ax = vec2(u.heading.x, u.heading.y.negate()),
+      bx = vec2(u.heading.y, u.heading.x),
+      from = vec2(dot(p.sub(u.hull.xy), ax), dot(p.sub(u.hull.xy), bx)),
+      dir = vec2(dot(r.xz, ax), dot(r.xz, bx)).add(0.00013),
+      one = u.hull.zw.negate().sub(from).div(dir),
+      two = u.hull.zw.sub(from).div(dir),
+      low = min(one, two),
+      high = max(one, two),
+      enter = max(max(low.x, low.y), 0),
+      leave = min(high.x, high.y),
+      h = positionWorld.y.add(r.y.mul(enter).mul(0.6)),
+      hit = step(enter, leave).mul(step(0.001, u.hull.z)).mul(step(h, u.heading.w)),
+      side = mix(vec3(0.012, 0.026, 0.045), vec3(0.3, 0.29, 0.26), step(u.heading.z, h))
+        .mul(lit.add(0.06))
+        .add(
+          vec3(0.5, 0.3, 0.1)
+            .mul(step(u.heading.z, h))
+            .mul(u.night)
+            .mul(texture(NOISE, p.mul(0.11)).g.pow(3)),
+        );
+    mirrored = mix(sky, side, hit.mul(0.92));
+    shade = hit;
+  }
+
+  /* ---- after dark, the lamps along the waterfront, drawn out by the ripples ---- */
+  const streaks = (dist: Node<'float'>, along: Node<'float'>, heading: Node<'float'>) => {
+    const h = positionWorld.y.add(r.y.mul(dist)),
+      k = floor(along.div(11)),
+      off = fract(along.div(11)).sub(0.5).mul(11),
+      own = texture(NOISE, vec2(k.mul(0.137), 0.31)).level(float(0)).g;
+    return exp(off.mul(off).mul(-1.6))
+      .mul(smoothstep(0.5, 9, h).oneMinus())
+      .mul(smoothstep(-0.2, 0.6, h))
+      .mul(own.mul(1.6))
+      .mul(smoothstep(0.02, 0.25, heading))
+      .mul(exp(dist.mul(-0.012)));
+  };
+  const eastward = max(r.x, 0.001),
+    east = float(SHORE).sub(x).div(eastward).max(0),
+    lamps = streaks(east, z.add(r.z.mul(east)), r.x).mul(step(x, SHORE)),
+    northward = max(abs(r.z), 0.001),
+    bank = mix(z.add(320), float(-238).sub(z), step(0, r.z)).div(northward).max(0),
+    banks = streaks(bank, x.add(r.x.mul(bank)), abs(r.z)).mul(inside),
+    lamplight = vec3(1, 0.52, 0.17).mul(lamps.add(banks)).mul(u.night).mul(5);
+
+  /* ---- the sun or moon, broken into glints ---- */
+  const toSun = max(dot(r, u.sunDir), 0),
+    glint = toSun
+      .pow(mix(float(900), float(110), smoothstep(10, 260, away)))
+      .mul(mix(float(22), float(3), smoothstep(10, 260, away)))
+      .add(toSun.pow(40).mul(0.22)),
+    sunlight = sun.mul(glint).mul(u.sunPower.mul(0.34)).mul(u.cover.oneMinus()).mul(shade.oneMinus());
+
+  const surface = mix(water, mirrored.mul(0.94), fresnel)
+    .add(sunlight)
+    .add(lamplight.mul(fresnel.add(0.06)));
+
+  /* ---- foam ---- */
+  const lace = texture(
+      NOISE,
+      p
+        .mul(0.19)
+        .add(slope.mul(0.4))
+        .add(vec2(t.mul(0.008), 0)),
+    )
+      .a.mul(0.55)
+      .add(texture(NOISE, p.mul(0.71).sub(vec2(t.mul(0.021), t.mul(0.013)))).g.mul(0.45)),
+    breath = sin(t.mul(0.8).add(patches.mul(21))).mul(0.45),
+    /* a line at the water's edge and a fainter one that runs in */
+    surfLine = smoothstep(0.2, 2.2, offshore.add(breath))
+      .oneMinus()
+      .add(
+        smoothstep(0.1, 0.45, abs(offshore.sub(3.4).add(breath.mul(2.4))))
+          .oneMinus()
+          .mul(0.5),
+      )
+      .mul(smoothstep(0.4, 0.62, lace));
+  /* round the ship */
+  const axis = vec2(u.heading.x, u.heading.y.negate()),
+    cross = vec2(u.heading.y, u.heading.x),
+    rel = p.sub(u.hull.xy),
+    box = abs(vec2(dot(rel, axis), dot(rel, cross))).sub(u.hull.zw.mul(vec2(0.93, 0.9))),
+    rim = length(max(box, 0)).add(min(max(box.x, box.y), 0)),
+    skirt = smoothstep(0.1, 2.4, rim.add(breath.mul(0.5)))
+      .oneMinus()
+      .mul(smoothstep(0.34, 0.6, lace))
+      .mul(step(0.001, u.hull.z));
+  /* astern of whatever is under way */
+  const behind = p.sub(u.wake.xy),
+    back = dot(behind, u.wake.zw).negate(),
+    side = abs(dot(behind, vec2(u.wake.w.negate(), u.wake.z))),
+    fade = smoothstep(0, 1.5, back).mul(smoothstep(6, 38, back).oneMinus()),
+    arm = smoothstep(0.2, 1.1, abs(side.sub(1.3).sub(back.mul(0.27)))).oneMinus(),
+    churn = smoothstep(0.4, 1.9, side).oneMinus(),
+    wake = max(arm, churn)
+      .mul(fade)
+      .mul(smoothstep(0.36, 0.6, lace))
+      .mul(step(0.5, dot(u.wake.zw, u.wake.zw)));
+  const caps = smoothstep(
+    0.62,
+    0.8,
+    texture(waves, p.div(17).add(vec2(t.mul(0.03), t.mul(0.011))))
+      .b.mul(0.6)
+      .add(lace.mul(0.4)),
+  )
+    .mul(smoothstep(0.35, 1.1, u.chop))
+    .mul(smoothstep(0.45, 0.7, patches));
+  const foam = clamp(
+      surfLine
+        .add(skirt)
+        .add(wake)
+        .add(caps)
+        .add(ringed.mul(smoothstep(0.35, 0.6, lace)).mul(0.8)),
+      0,
+      0.92,
+    ),
+    white = vec3(0.62, 0.66, 0.66)
+      .mul(lit.add(horizon.mul(0.2)))
+      .mul(lace.mul(0.6).add(0.6));
+
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.positionNode = vec3(positionLocal.x, lift, positionLocal.z);
+  m.colorNode = vec4(mix(surface, white, foam), 1);
+  const s = new THREE.Mesh(weak ? grid(110, 120) : grid(140, 160), m);
   s.frustumCulled = false;
+  /* never in the mirror it draws */
+  s.name = 'sea';
+  scene.add(s);
   return s;
 }

@@ -38,8 +38,11 @@ export function runOut(far: number, speed: number, t: number) {
 const STEP = 1 / 240,
   /** gravity as fast as the flights are played */
   PLAYED = G * PERIOD * PERIOD;
+/** a thread holds: his arm takes the fall out within a hand's breadth and draws him back up, too well damped to bob */
+const ARM = 400,
+  ARM_CALM = 44;
 
-/** caught on a thread (a pendulum that also stretches) or on a web (which gives every way). Run in fixed steps from the
+/** caught on a thread (a pendulum) or on a web (which gives every way). Run in fixed steps from the
     moment of the catch */
 export function makeCatch(length: number) {
   const hit = V(),
@@ -52,7 +55,7 @@ export function makeCatch(length: number) {
   const step = ([a, w, x, vx, y, vy]: number[]) => {
     const w2 = w + STEP * (-(PLAYED / length) * Math.sin(a) - 1.5 * w),
       vx2 = vx + STEP * (-144 * x - 19 * vx),
-      vy2 = vy + STEP * (-144 * y - (thread ? 14.4 : 17) * vy);
+      vy2 = vy + STEP * (thread ? -ARM * y - ARM_CALM * vy : -144 * y - 17 * vy);
     return [a + STEP * w2, w2, x + STEP * vx2, vx2, y + STEP * vy2, vy2];
   };
 

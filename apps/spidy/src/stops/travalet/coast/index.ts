@@ -1,7 +1,7 @@
-/* the coast behind the jetty at golden hour: a wooded headland, hills in the haze, a spit with palms, boats and gulls */
+/* the coast as in the original, with its own ground, leaves and crowns, and trees on the far ridges */
 import * as THREE from 'three';
 import type {StopScene} from '@/engine/core/types';
-import {foliage, inkMat} from '@/engine/lib/materials';
+import {inkMat} from '@/engine/lib/materials';
 import {NARROW} from '@/engine/lib/props';
 import {makeRandom} from '@/engine/lib/random';
 import {SEASON} from '@/engine/sky/season';
@@ -14,6 +14,7 @@ import {houseboat} from './houseboat';
 import {land, waterline, type Shape} from './land';
 import {palm} from './palm';
 import {surf} from './surf';
+import {crown as treeCrown, ground as soil, leafage} from './leaves';
 
 /* where they lie in the stop's own frame, -z is out to sea */
 const HEADLAND: Shape & {x: number; z: number} = {x: -30, z: -86, long: 31, deep: 27, high: 7.5, seed: 4, sand: 0.24},
@@ -38,8 +39,8 @@ const BEACON = {x: 8.7, z: -2.6};
 export function* coast(group: THREE.Group, height: number): Generator<void, StopScene> {
   const sea = -height,
     rnd = makeRandom(57),
-    ground = foliage(new THREE.MeshLambertMaterial({vertexColors: true})),
-    leaves = foliage(new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})),
+    ground = soil(),
+    leaves = leafage(),
     turn = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     at = new THREE.Vector3(),
@@ -83,21 +84,35 @@ export function* coast(group: THREE.Group, height: number): Generator<void, Stop
   };
   yield;
   forest(palm(6, 1.3, false, 3), leaves, beach);
-  const crown = new THREE.IcosahedronGeometry(1.15, 1),
-    bumps = crown.attributes.position;
-  for (let i = 0; i < bumps.count; i++) {
-    at.fromBufferAttribute(bumps, i);
-    at.multiplyScalar(0.86 + 0.28 * Math.abs(Math.sin(at.x * 5.1 + at.y * 3.7 + at.z * 4.3)));
-    bumps.setXYZ(i, at.x, at.y * 0.85, at.z);
-  }
-  crown.computeVertexNormals();
-  const trees = forest(crown, foliage(new THREE.MeshLambertMaterial()), wood),
-    shades = [0x2f5f30, 0x3f7434, 0x567f36, 0x2a5438].map(c => new THREE.Color(c));
-  wood.forEach((_, i) => trees.setColorAt(i, shades[i % 4]));
+  const trees = forest(treeCrown(26, 8), leafage(true), wood),
+    shades = [0x24481f, 0x33602a, 0x496b2a, 0x1f3f26].map(c => new THREE.Color(c).convertSRGBToLinear());
+  wood.forEach((_, i) => trees.setColorAt(i, shades[i % 4]!));
 
   yield;
   /* two ridges far out, only shapes in the haze */
-  for (const s of HILLS) shore(s, 60, 0);
+  const far = treeCrown(9, 9),
+    hillLeaf = leafage(true),
+    dim = [0x2a4a28, 0x3a5a30, 0x22402a].map(c => new THREE.Color(c).convertSRGBToLinear());
+  for (const s of HILLS) {
+    const {o, h: tall} = shore(s, 60, 0),
+      cover: THREE.Matrix4[] = [];
+    for (let i = 0; i < 6000 && cover.length < (NARROW ? 150 : 260); i++) {
+      const x = rnd(-s.long * 1.2, s.long * 1.2),
+        z = rnd(-s.deep * 0.3, s.deep * 1.1),
+        y = tall(x, z);
+      if (y < 2.2) continue;
+      turn.setFromAxisAngle(up, rnd(6.28));
+      const k = rnd(1.2, 2.3);
+      cover.push(new THREE.Matrix4().compose(at.set(x, y + 0.3 * k, z), turn, size.set(k * 1.3, k, k * 1.3)));
+    }
+    const m = new THREE.InstancedMesh(far, hillLeaf, cover.length);
+    cover.forEach((x, i) => {
+      m.setMatrixAt(i, x);
+      m.setColorAt(i, dim[i % 3]!);
+    });
+    m.frustumCulled = false;
+    o.add(m);
+  }
 
   /* a spit of sand close by; its palms lean into the picture */
   yield;

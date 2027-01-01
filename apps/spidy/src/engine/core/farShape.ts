@@ -1,139 +1,108 @@
-/* the shape of one part of a far copy, where it stands in the city, carrying its own paint on its points */
-import * as THREE from 'three';
+/* the original's shapes, but a far copy also gives up the rounding and the many sides of its parts: from where it is
+   seen a rounded box is a box, and a tube of seven sides is round */
+import * as THREE from 'three/webgpu';
+import {lean as original} from '@/engine/core/farShape.base';
 
-type Geo = THREE.BufferGeometry;
-type Values = number[] | ((i: number) => number[]);
+export {billboard, cut, facing, fill, ribbons, set} from '@/engine/core/farShape.base';
 
-export function fill(geo: Geo, name: string, size: number, values: Values) {
-  const n = geo.attributes.position.count,
-    all = new Float32Array(n * size);
-  for (let i = 0; i < n; i++) all.set(typeof values === 'function' ? values(i) : values, i * size);
-  geo.setAttribute(name, new THREE.BufferAttribute(all, size));
+type Sizes = Record<string, number | boolean>;
+
+const simpler: Record<string, (p: Sizes) => THREE.BufferGeometry | null> = {
+  RoundedBoxGeometry: p => new THREE.BoxGeometry(+p.width!, +p.height!, +p.depth!),
+  BoxGeometry: p =>
+    +p.widthSegments! * +p.heightSegments! > 1 ? new THREE.BoxGeometry(+p.width!, +p.height!, +p.depth!) : null,
+  SphereGeometry: p =>
+    +p.widthSegments! > 8 && +p.phiLength! > 6 && +p.thetaLength! > 3
+      ? new THREE.SphereGeometry(+p.radius!, 8, 5)
+      : null,
+  CylinderGeometry: p =>
+    +p.radialSegments! > 7 && +p.thetaLength! > 6
+      ? new THREE.CylinderGeometry(+p.radiusTop!, +p.radiusBottom!, +p.height!, 7, 1, !!p.openEnded)
+      : null,
+  TorusGeometry: p => (+p.tubularSegments! > 12 ? new THREE.TorusGeometry(+p.radius!, +p.tube!, 4, 12, +p.arc!) : null),
+  CapsuleGeometry: p => (+p.radialSegments! > 6 ? new THREE.CapsuleGeometry(+p.radius!, +p.height!, 2, 6) : null),
+};
+
+const made = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+export function lean(geo: THREE.BufferGeometry, small: () => boolean): THREE.BufferGeometry {
+  const known = made.get(geo);
+  if (known) return known;
+  const {parameters} = geo as THREE.BufferGeometry & {parameters?: Sizes};
+  const plain = parameters && !geo.attributes.color ? simpler[geo.type]?.(parameters) : null;
+  if (!plain) return original(geo, small);
+  geo.computeBoundingBox();
+  plain.computeBoundingBox();
+  const a = geo.boundingBox!,
+    b = plain.boundingBox!;
+  /* one that was turned or moved after it was made is not what its sizes say */
+  if (a.min.distanceTo(b.min) > 0.05 || a.max.distanceTo(b.max) > 0.05) return original(geo, small);
+  made.set(geo, plain);
+  return plain;
 }
 
-/** a copy of `from` with only the attributes in `keep`, always indexed */
-export function cut(from: Geo, keep: string[]) {
-  const geo = new THREE.BufferGeometry(),
-    n = from.attributes.position.count;
-  for (const name of keep) {
-    const a = from.attributes[name];
-    if (a) geo.setAttribute(name, a.clone());
-  }
-  geo.setIndex(from.index ? Array.from(from.index.array) : Array.from({length: n}, (_, i) => i));
-  return geo;
-}
-
-function turn(index: number[], from = 0) {
-  for (let i = from; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
-}
-
-/** moves `geo` into place; a mirrored part faces the other way round once it is there */
-export function set(geo: Geo, matrix: THREE.Matrix4) {
-  geo.applyMatrix4(matrix);
-  if (matrix.determinant() < 0) {
-    const index = Array.from(geo.index!.array);
-    turn(index);
-    geo.setIndex(index);
-  }
-  return geo;
-}
-
-/** so that front faces alone show what `side` would */
-export function facing(geo: Geo, side: THREE.Side) {
-  if (side === THREE.FrontSide) return geo;
-  const index = Array.from(geo.index!.array),
-    n = geo.attributes.position.count,
-    normal = geo.attributes.normal;
-  if (side === THREE.BackSide) {
-    turn(index);
-    for (let i = 0; i < n; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
-    geo.setIndex(index);
-    return geo;
-  }
-  for (const [name, a] of Object.entries(geo.attributes) as [string, THREE.BufferAttribute][]) {
-    const twice = new Float32Array(n * 2 * a.itemSize);
-    for (let i = 0; i < n * a.itemSize; i++) {
-      twice[i] = a.array[i];
-      twice[n * a.itemSize + i] = name === 'normal' ? -a.array[i] : a.array[i];
+/** points that fall in one small cube and look alike become one, and the triangles that close up are left out: detail
+    under two pixels goes, the outline stays */
+export function thin(geo: THREE.BufferGeometry, cell: number) {
+  const index = geo.index!,
+    {position, normal, color} = geo.attributes as Record<string, THREE.BufferAttribute>;
+  if (index.count < 120) return geo;
+  /* a table of its own, by nine whole numbers: keys made as text cost most of the time a far copy took */
+  const count = position!.count,
+    size = 1 << Math.ceil(Math.log2(count * 2)),
+    slots = new Int32Array(size).fill(-1),
+    keys = new Int32Array(count * 9),
+    key = new Int32Array(9),
+    to = new Uint32Array(count),
+    kept: number[] = [];
+  for (let i = 0; i < count; i++) {
+    key[0] = Math.round(position!.getX(i) / cell);
+    key[1] = Math.round(position!.getY(i) / cell);
+    key[2] = Math.round(position!.getZ(i) / cell);
+    /* faces that look different ways keep their own points, or a box would be lit as a ball */
+    key[3] = Math.round(normal!.getX(i));
+    key[4] = Math.round(normal!.getY(i));
+    key[5] = Math.round(normal!.getZ(i));
+    key[6] = Math.round(color!.getX(i) * 12);
+    key[7] = Math.round(color!.getY(i) * 12);
+    let h = 0;
+    for (let k = 0; k < 8; k++) h = Math.imul(h ^ key[k]!, 0x9e3779b1) ^ (h >>> 15);
+    let at = (h >>> 0) & (size - 1);
+    for (;;) {
+      const n = slots[at]!;
+      if (n < 0) {
+        slots[at] = kept.length;
+        keys.set(key, kept.length * 9);
+        to[i] = kept.length;
+        kept.push(i);
+        break;
+      }
+      let k = 0;
+      while (k < 8 && keys[n * 9 + k] === key[k]) k++;
+      if (k === 8) {
+        to[i] = n;
+        break;
+      }
+      at = (at + 1) & (size - 1);
     }
-    geo.setAttribute(name, new THREE.BufferAttribute(twice, a.itemSize));
   }
-  const back = index.map(i => i + n);
-  turn(back);
-  geo.setIndex(index.concat(back));
-  return geo;
-}
-
-/** a sprite as four points that stay turned to the camera */
-export function billboard(sprite: THREE.Sprite) {
-  const geo = new THREE.BufferGeometry(),
-    at = new THREE.Vector3().setFromMatrixPosition(sprite.matrixWorld),
-    size = sprite.getWorldScale(new THREE.Vector3()),
-    {rotation} = sprite.material,
-    {x, y} = sprite.center,
-    off: number[] = [];
-  for (const [u, v] of [
-    [0, 0],
-    [1, 0],
-    [1, 1],
-    [0, 1],
-  ]) {
-    const a = (u - x) * size.x,
-      b = (v - y) * size.y;
-    off.push(a * Math.cos(rotation) - b * Math.sin(rotation), a * Math.sin(rotation) + b * Math.cos(rotation), 0, 1);
+  const out: number[] = [];
+  for (let t = 0; t < index.count; t += 3) {
+    const a = to[index.getX(t)]!,
+      b = to[index.getX(t + 1)]!,
+      c = to[index.getX(t + 2)]!;
+    if (a !== b && b !== c && c !== a) out.push(a, b, c);
   }
-  const points = Array.from({length: 4}, () => at.toArray()).flat();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  geo.setAttribute('aOff', new THREE.Float32BufferAttribute(off, 4));
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
-  /* its points all lie at its middle: how big it is has to be said */
-  geo.boundingSphere = new THREE.Sphere(at, Math.hypot(size.x, size.y) / 2);
-  return geo;
-}
-
-/** line segments as ribbons a pixel wide */
-export function ribbons(lines: THREE.LineSegments) {
-  const from = lines.geometry.attributes.position,
-    index = lines.geometry.index,
-    count = index ? index.count : from.count,
-    points: number[] = [],
-    off: number[] = [],
-    tris: number[] = [],
-    ends = [new THREE.Vector3(), new THREE.Vector3()];
-  for (let s = 0; s + 1 < count; s += 2) {
-    ends.forEach((p, k) => p.fromBufferAttribute(from, index ? index.getX(s + k) : s + k));
-    const [a, b] = ends.map(p => p.applyMatrix4(lines.matrixWorld).toArray()),
-      n = points.length / 3;
-    points.push(...a, ...a, ...b, ...b);
-    off.push(...b, 2, ...b, -2, ...a, 2, ...a, -2);
-    tris.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  if (out.length > index.count * 0.85) return geo;
+  const small = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(geo.attributes) as [string, THREE.BufferAttribute][]) {
+    const data = new Float32Array(kept.length * a.itemSize);
+    kept.forEach((i, n) => {
+      for (let k = 0; k < a.itemSize; k++) data[n * a.itemSize + k] = a.getComponent(i, k);
+    });
+    small.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geo.setAttribute('aOff', new THREE.Float32BufferAttribute(off, 4));
-  geo.setIndex(tris);
-  fill(geo, 'normal', 3, [0, 0, 1]);
-  fill(geo, 'uv', 2, [0, 0]);
-  return facing(geo, THREE.DoubleSide);
-}
-
-/** the same shape with far fewer faces, where that cannot be told apart: a finely cut ground, and a small ball */
-export function lean(geo: THREE.BufferGeometry, small: () => boolean) {
-  const {parameters: p} = geo as THREE.PlaneGeometry & THREE.IcosahedronGeometry;
-  if (geo.type === 'IcosahedronGeometry' && p.detail > 0 && small()) return new THREE.IcosahedronGeometry(p.radius, 0);
-  if (geo.type !== 'PlaneGeometry' || p.widthSegments < 40 || p.heightSegments < 40) return geo;
-  /* every other line of its grid, and both edges */
-  const lines = (n: number) => [...Array.from({length: Math.ceil(n / 2)}, (_, i) => i * 2), n],
-    across = lines(p.widthSegments),
-    down = lines(p.heightSegments),
-    index: number[] = [],
-    at = (i: number, j: number) => down[j] * (p.widthSegments + 1) + across[i];
-  for (let j = 0; j + 1 < down.length; j++)
-    for (let i = 0; i + 1 < across.length; i++)
-      index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
-  const coarse = geo.clone();
-  coarse.setIndex(index);
-  return coarse;
+  small.setIndex(out);
+  geo.dispose();
+  return small;
 }

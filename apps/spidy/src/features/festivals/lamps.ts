@@ -9,10 +9,15 @@ import {awning, balcony, claim, headline, spotsOf} from './first';
 import {points} from './props';
 import {stalls} from './stalls';
 import {frameOf, picks, seenAt} from './frame';
-import {box, paint, rod, v} from './shapes';
+import {box, rod, v} from './shapes';
 import {CHAI, chaiFrame, CONTACT, COVER, EXPERIENCE, makeWalls, OPPAM, roofOf, TRACE, TRAVALET, UNITIDE} from './spots';
 import {AVE, GY} from '@/engine/city/layout';
 import type {Dress, Stage} from './stage';
+import deepavaliWords from './letters/deepavali';
+import karthikaWords from './letters/karthika';
+import {block, CLAY, sweetBox, turned, WOOD} from './models';
+import {atTheDoor, brassLamp, lay} from './setpiece';
+import {toon} from '@/engine/lib/materials';
 
 /* 0.4 units is a little under 25 cm: the space between lamps set out by hand */
 const GAP = 0.4;
@@ -148,9 +153,16 @@ function inTheirPicture(stage: Stage) {
 }
 
 export const karthika: Dress = stage => {
-  headline(stage, claim(stage), ['KARTHIKA', 'ASHAMSAKAL'], {bg: '#231552', fg: '#ffc94a', trim: '#e8690f'});
+  headline(stage, claim(stage), ['THRIKKARTHIKA'], {
+    bg: '#4a1220',
+    fg: '#ffc94a',
+    trim: '#d8902e',
+    words: karthikaWords,
+  });
   inTheirPicture(stage);
   stalls(stage, 'lamps');
+  /* the big lamp is lit first, and the small ones from it */
+  brassLamp(stage, atTheDoor(stage, -1.5, 2.9), 0, 0, 1.7);
   const house = stage.houseFrame(),
     row = (a: number[], b: number[], gap = GAP, open = false) => {
       const [p, q] = points(house, a, b);
@@ -205,36 +217,35 @@ export const karthika: Dress = stage => {
   outlineTheCity(stage, stage.mobile ? 800 : 1600);
 };
 
-/** open cardboard boxes of laddu and jalebi set down beside the door */
-function sweets(stage: Stage, frame: THREE.Matrix4) {
-  const card = 0xb8243a,
-    lining = 0xfff1d0,
-    parts: THREE.BufferGeometry[] = [];
-  /* on a low stool, a little under 25 cm high */
-  parts.push(box(1.2, 0.06, 0.5, 0, -0.03, 0, 0x6b3f26));
-  for (const x of [-0.52, 0.52])
-    for (const z of [-0.18, 0.18]) parts.push(box(0.07, 0.62, 0.07, x, -0.36, z, 0x4a2a1c));
-  /* each box is 30 cm by 20 */
-  [-0.3, 0.3].forEach((x, k) => {
-    parts.push(box(0.52, 0.03, 0.36, x, 0.015, 0, card), box(0.48, 0.012, 0.32, x, 0.036, 0, lining));
-    for (const side of [-1, 1]) {
-      parts.push(box(0.52, 0.08, 0.025, x, 0.055, side * 0.18, card));
-      parts.push(box(0.025, 0.08, 0.36, x + side * 0.26, 0.055, 0, card));
-    }
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 3; j++) {
-        const px = x - 0.165 + i * 0.11,
-          pz = -0.1 + j * 0.1;
-        if (k === 0) parts.push(paint(new THREE.IcosahedronGeometry(0.047, 1).translate(px, 0.085, pz), 0xf2a02a));
-        else
-          parts.push(
-            paint(new THREE.TorusGeometry(0.034, 0.012, 4, 8).rotateX(Math.PI / 2).translate(px, 0.056, pz), 0xf0780f),
-            paint(new THREE.TorusGeometry(0.015, 0.01, 4, 6).rotateX(Math.PI / 2).translate(px, 0.064, pz), 0xf0780f),
-          );
-      }
-  });
-  for (const part of parts) stage.soft(CONTACT, part, frame);
+/** boxes from the sweet shop, open: laddu, jalebi and the halwa this town is known for, on a stool beside the door */
+function sweets(stage: Stage) {
+  const door = atTheDoor(stage, -1.25, 2.6, 1.15),
+    kinds = ['laddu', 'halwa', 'jalebi'] as const;
+  lay(stage, door, block(1.95, 0.07, 0.6, 0x6b3f26, WOOD, 0.025), 0, 0.5, 0, 0, 1.1);
+  for (const x of [-0.85, 0.85])
+    for (const z of [-0.22, 0.22]) lay(stage, door, block(0.08, 0.48, 0.08, 0x4a2a1c, WOOD, 0.02), x, 0.24, z);
+  kinds.forEach((kind, i) =>
+    lay(stage, door, sweetBox(kind, [0xa8182e, 0x1f6f5a, 0x7a2468][i]), -0.62 + i * 0.62, 0.535, 0, 0.06 * (1 - i)),
+  );
 }
+
+/** the squat clay pot a fountain burns in, its paper torn at the mouth */
+const firePot = () =>
+  turned(
+    [
+      [0, 0],
+      [0.13, 0],
+      [0.17, 0.08],
+      [0.13, 0.19],
+      [0.06, 0.25],
+      [0.055, 0.28],
+      [0, 0.27],
+    ],
+    p => (p.y > 0.235 ? 0x2a1a14 : p.y > 0.12 && p.y < 0.17 ? 0xd8a03a : 0x9a4a30),
+    CLAY,
+    12,
+    2,
+  );
 
 /** flower-pot fountains: sparks thrown up about two metres, falling under their own weight. All of them are one
  * drawing call for the sparks and one for the pots */
@@ -261,11 +272,7 @@ function fountains(stage: Stage, count: number) {
       fog: false,
     }),
     fire = new THREE.Points(geo, mat),
-    pots = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(0.16, 0.26, 8),
-      new THREE.MeshBasicMaterial({color: 0x8a4a30}),
-      count,
-    ),
+    pots = new THREE.InstancedMesh(firePot(), toon(0xffffff, {vertexColors: true}), count),
     p = geo.attributes.position,
     spots: (THREE.Vector3 | undefined)[] = Array.from({length: count}),
     M = new THREE.Matrix4(),
@@ -276,7 +283,7 @@ function fountains(stage: Stage, count: number) {
   return {
     place(i: number, spot: THREE.Vector3) {
       spots[i] = spot.clone();
-      pots.setMatrixAt(i, M.makeTranslation(spot.x, spot.y + 0.13, spot.z));
+      pots.setMatrixAt(i, M.makeTranslation(spot.x, spot.y, spot.z));
       pots.instanceMatrix.needsUpdate = true;
     },
     update(t: number) {
@@ -392,7 +399,12 @@ function sparklers(stage: Stage, at: THREE.Vector3[]) {
 /** what the first stop sees of Deepavali in north Kerala: the sweet counters, two lamps to a window, and on a few
  * terraces and along the pavement, sparklers and flower-pot fountains once it is dark */
 function firstStop(stage: Stage, others: THREE.Vector3[]) {
-  headline(stage, claim(stage), ['DEEPAVALI', 'SWEETS'], {bg: '#a3142c', fg: '#ffe08a', trim: '#f0b436'});
+  headline(stage, claim(stage), ['HAPPY DEEPAVALI'], {
+    bg: '#a3142c',
+    fg: '#ffe08a',
+    trim: '#f0b436',
+    words: deepavaliWords,
+  });
   const spots: THREE.Vector3[] = [];
   for (const [z, y] of spotsOf(0)) {
     const frame = balcony(stage, z, y);
@@ -470,14 +482,7 @@ export const deepavali: Dress = stage => {
   lamp(0.3, 0.32, 1.84);
   for (const x of [0.35, 0.7, 1.62]) stage.lamp(points(house, [x, 0.16, 2.3])[0], 1, false);
   stage.embers(points(house, [0.65, 0.25, 2.3])[0], false);
-  sweets(
-    stage,
-    house
-      .clone()
-      .multiply(new THREE.Matrix4().makeTranslation(-0.95, 0.66, 2.35))
-      .multiply(new THREE.Matrix4().makeScale(1.2, 1, 1.2)),
-  );
-  stage.shadow(points(house, [-0.95, 0, 2.35])[0], 0.9);
+  sweets(stage);
 
   /* fountains: the ones the first stop looks at, and one on a roof far off from four other stops */
   const all = buildings(stage),

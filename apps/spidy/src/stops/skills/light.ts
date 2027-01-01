@@ -16,4 +16,6 @@ export const light: Light = {
   lit: [0.9, 0.84, 0.98],
   street: [0.8, 0.77, 0.92],
   rain: 0.45,
+  /* from the left, onto the fronts on the right, golden on the web at dusk */
+  sun: {noon: [-95, 45], dusk: [-85, 34], beams: 1, edge: 1, lift: [0.5, 0.3], gain: [0.3, 0.5], gold: [0.2, 0.5]},
 };

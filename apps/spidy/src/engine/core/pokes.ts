@@ -48,7 +48,8 @@ const FINGER = 34,
   MOUSE = 20,
   SPECK = 6;
 
-export function makePokes(e: Engine, walls: Solid[]) {
+/** `blocks`: what can stand in front of a prop. The buildings, and what each stop has put up, such as the water tank */
+export function makePokes(e: Engine, blocks: Solid[]) {
   const {camera, view, toScreen, trip, settled} = e,
     list: Entry[] = [],
     at = new THREE.Vector3(),
@@ -57,8 +58,6 @@ export function makePokes(e: Engine, walls: Solid[]) {
     eye = new THREE.Vector3(),
     turn = new THREE.Quaternion(),
     touch = matchMedia('(pointer:coarse)').matches;
-  /* what can stand in front of a prop: the buildings, and what each stop has put up, such as the water tank */
-  const blocks = [...walls, ...e.scenes.flatMap(s => s.solids ?? [])];
   let pointer: {x: number; y: number} | null = null,
     dirty = false,
     since = 0,

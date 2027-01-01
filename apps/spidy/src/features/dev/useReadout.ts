@@ -80,7 +80,7 @@ export function useMeter() {
           ['geometries', String(info!.memory.geometries)],
           ['textures', String(info!.memory.textures)],
           ['pixel ratio', `${port.renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`],
-          ['graphics', `${port.quality.mode}, level ${port.quality.level}${port.quality.extras ? ' + cine' : ''}`],
+          ['graphics', `${port.quality.grade}, step ${port.quality.level}`],
           ['stop', trip.at === null ? `in the air to ${STOP_IDS[trip.goal]}` : STOP_IDS[trip.at]],
           [
             'flight leg',
@@ -108,9 +108,8 @@ export function useMeter() {
           festivals,
           graphics: port
             ? {
-                mode: port.quality.mode,
+                grade: port.quality.grade,
                 level: port.quality.level,
-                extras: port.quality.extras,
                 held: port.quality.held?.() ?? null,
               }
             : null,

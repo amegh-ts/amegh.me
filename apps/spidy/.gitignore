@@ -2,3 +2,10 @@
 hero-source/
 # First version of the page, kept on this machine only
 backup-original/
+
+# made on the way by hero-build
+hero-build/art/
+hero-build/art.json
+__pycache__/
+hero-build/anny*
+hero-build/first.bin

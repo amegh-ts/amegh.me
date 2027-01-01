@@ -1,100 +1,139 @@
-import * as THREE from 'three';
-import {makeDelta} from '@/engine/core/show';
+/* the rain of the realistic sample, driven by the site's own weather and following him. It rains only when the site
+   says so */
+import * as THREE from 'three/webgpu';
 import {makeRandom, rnd} from '@/engine/lib/random';
-import {makeSplashes} from '@/engine/sky/splashes';
+import {lampPosts} from '@/engine/sky/night';
 import {U} from '@/engine/sky/uniforms';
+import {makeRain as sample, type Rain} from '@/realistic/rain';
+import {LIVE, type World} from '@/realistic/world';
+import {dripEdges, live} from '@/engine/core/shared';
 
-/* two triangles a drop: across (-1 or 1) and along (0 tail, 1 head). A line one pixel wide is lost on a sharp screen */
-const CORNERS = [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1];
-
-/* rain around the camera, and where it strikes */
 export function makeRain(scene: THREE.Scene, mobile: boolean) {
-  const n = mobile ? 800 : 1800,
-    seed = new Float32Array(n * 18),
-    corner = new Float32Array(n * 12);
   /* the city's one row of random numbers runs on past here: take from it exactly what was always taken */
   for (let i = (mobile ? 420 : 900) * 3; i > 0; i--) rnd();
-  const own = makeRandom(311);
-  for (let i = 0; i < n; i++) {
-    const p = [own(), own(), own()];
-    for (let v = 0; v < 6; v++) seed.set(p, i * 18 + v * 3);
-    corner.set(CORNERS, i * 12);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(seed, 3));
-  g.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
-  const m = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uT: {value: 0},
-      uCam: {value: new THREE.Vector3()},
-      uAmount: {value: 0},
-      uBlur: {value: new THREE.Vector3()},
-      uWind: {value: new THREE.Vector3()},
-      uDrift: {value: new THREE.Vector3()},
-      uNight: U.uNight,
-      uStorm: U.uStorm,
-      uFlash: U.uFlash,
-    },
-    /* every drop lives in a box that travels with the camera and wraps around. How heavy the fall is decides how many
-       of them there are, how long and how strong: drizzle fine and sparse, heavy dense, a storm driven in sheets */
-    vertexShader: `attribute vec2 corner;uniform float uT,uAmount,uStorm;uniform vec3 uCam,uBlur,uWind,uDrift;varying float vA;varying vec2 vC;
-      void main(){float heavy=smoothstep(.15,.9,uAmount),thin=fract(position.x*31.+position.z*7.);
-        if(thin>.3+.7*heavy){gl_Position=vec4(2.,2.,2.,1.);vA=0.;vC=vec2(0.);return;}
-        vec3 box=vec3(30.,22.,30.);float speed=24.+8.*fract(position.x*17.);vec3 lean=vec3(uWind.x,0.,uWind.z)*(1.+1.8*uStorm);
-        vec3 p=position*box;p.y-=uT*speed;p.xz+=uDrift.xz*(1.+1.8*uStorm);p=mod(p-uCam,box)-box*.5+uCam;
-        /* a streak points back along the way its drop has come */
-        vec3 way=-normalize(vec3(lean.x,-speed,lean.z));float reach=mix(.35,1.5,heavy)*(1.+.6*fract(position.z*13.))*(1.+.2*uStorm);
-        vec3 head=p+way*reach*corner.y+uBlur*corner.y;
-        vec4 mv=viewMatrix*vec4(head,1.);float d=-mv.z;
-        vec3 axis=mat3(viewMatrix)*way,side=normalize(cross(axis,vec3(0.,0.,1.)));
-        mv.xyz+=side*corner.x*max(mix(.006,.011,heavy),d*.00105);
-        /* gusts: sheets of thicker rain walking across */
-        float sheet=1.+uStorm*.65*sin(p.x*.33+p.z*.21-uT*5.);
-        vA=smoothstep(1.2,3.5,d)*(1.-smoothstep(12.,19.,d))*sheet;vC=corner;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `uniform float uAmount,uNight,uFlash;varying float vA;varying vec2 vC;void main(){float day=1.-smoothstep(.2,.8,uNight);
-      float edge=1.-vC.x*vC.x,ends=smoothstep(0.,.35,vC.y)*smoothstep(1.,.75,vC.y);
-      float a=vA*edge*ends*(.42+.4*smoothstep(.15,.9,uAmount));
-      gl_FragColor=vec4(mix(mix(vec3(.72,.8,1.),vec3(.9,.95,1.),day),vec3(1.),uFlash),a*(.95+.2*uFlash));}`,
+  makeRandom(311);
+  const posts = lampPosts(),
+    world: World = {
+      renderer: live.renderer!,
+      scene,
+      camera: live.camera!,
+      light: mobile,
+      bare: false,
+      calm: false,
+      focus: live.focus,
+      lamps: Array.from({length: 8}, () => ({at: new THREE.Vector3(0, -1000, 0), color: new THREE.Color(0, 0, 0)})),
+      edges: dripEdges,
+    };
+  let rain: Rain | null = null,
+    shown = false,
+    since = 0,
+    picked = 0,
+    before = 0,
+    wind = {x: 0, z: 0},
+    calm = false;
+  /** what is still to be compiled, and what is being */
+  let parts: THREE.Object3D[] = [],
+    begun = false,
+    beat = 0;
+  const works: Promise<unknown>[] = [];
+  /* built at the first rain. Where rain is known to wait at a stop it is made ready before, while he rests: built in the
+     middle of the flight there it held up a dozen frames. A dry day pays nothing for it */
+  const build = () => {
+    world.calm = calm;
+    rain = sample(world);
+    parts = [...rain.prepare().children];
+  };
+  const compileNext = () => {
+    const part = parts.shift()!,
+      renderer = live.renderer!,
+      was = renderer.getRenderTarget();
+    renderer.setRenderTarget(live.target);
+    works.push(renderer.compileAsync(part, live.camera!, scene).catch(() => {}));
+    renderer.setRenderTarget(was);
+  };
+  const finish = () => {
+    begun = true;
+    void Promise.all(works).then(() => {
+      rain!.show();
+      shown = true;
+    });
+  };
+  /** one piece of it now and then while he rests, the map of what lies dry last */
+  const ahead = () => {
+    if (++beat % 8) return;
+    if (!rain) build();
+    else if (parts.length) compileNext();
+    else {
+      withoutHaze(() => rain!.warm());
+      finish();
+    }
+  };
+  /* the rain map is heights written as colour: the haze must not be mixed into them, or every roof reads as
+     covered and stays dry */
+  const withoutHaze = (draw: () => void) => {
+    const of = scene as unknown as {fogNode: unknown},
+      haze = of.fogNode;
+    of.fogNode = null;
+    draw();
+    of.fogNode = haze;
+  };
+  live.before.add(() => {
+    const amount = Math.min(1, U.uRain.value * 1.25),
+      now = performance.now(),
+      dt = Math.min(0.1, (now - (before || now)) / 1000);
+    before = now;
+    LIVE.rain.value = amount;
+    LIVE.time.value = calm ? 0 : U.uTime.value;
+    LIVE.windX.value = wind.x;
+    LIVE.windZ.value = wind.z;
+    LIVE.dark.value = U.uDarkness.value;
+    LIVE.flash.value = U.uFlash.value;
+    const falls = amount > 0.03;
+    if (!begun && live.renderer!.hasInitialized()) {
+      if (falls) {
+        if (!rain) build();
+        while (parts.length) compileNext();
+        finish();
+      } else if (live.rainAhead) ahead();
+    }
+    if (!begun) return;
+    if (now - picked > 1000) {
+      picked = now;
+      const near = [...posts].sort((a, b) => a.distanceToSquared(live.focus) - b.distanceToSquared(live.focus));
+      const on = U.uDarkness.value;
+      world.lamps.forEach((l, i) => {
+        /* two by him, so the rain shows where he is; the rest on the street */
+        if (i < 2) {
+          l.at.copy(live.focus);
+          l.at.x += i ? 3 : -3;
+          l.at.y += i ? 3.5 : 0.5;
+          l.color.setRGB(0.5 + 0.4 * i, 0.6, 0.9 - 0.3 * (1 - i)).multiplyScalar(0.35 + 0.65 * on);
+        } else {
+          l.at.copy(near[i]!);
+          l.color.setRGB(on, 0.5 * on, 0.15 * on);
+        }
+      });
+    }
+    withoutHaze(() => rain!.update(dt));
+    /* the weather is still coming up to its strength for the first moments: the ground keeps pace with it, as if it
+       had been raining all along */
+    if (shown && falls && !since) since = now;
+    if (since && now - since < 4000) rain!.soak();
   });
-  const splash = makeSplashes(scene, mobile),
-    drops = new THREE.Mesh(g, m);
-  drops.frustumCulled = false;
-  drops.renderOrder = 4;
-  scene.add(drops);
-  const delta = makeDelta();
-  const breeze = new THREE.Vector3(1.5, 0, 0);
-  /** `wind`: units a second it carries the drops. `still`: a visitor who wants no motion sees a few drops held */
+
+  /* the city thins the drops of the last thing added here: something to thin */
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({visible: false}));
+  scene.add(stand);
   return (
-    amount: number,
-    time: number,
-    camera: THREE.Camera,
-    speed: THREE.Vector3,
-    wind: THREE.Vector3,
+    _amount: number,
+    _time: number,
+    _camera: THREE.Camera,
+    _speed: THREE.Vector3,
+    gale: THREE.Vector3,
     still = false,
   ) => {
-    if (still) {
-      splash(0, camera);
-      drops.visible = amount > 0.02;
-      m.uniforms.uT.value = 0;
-      m.uniforms.uAmount.value = amount * 0.55;
-      m.uniforms.uCam.value.copy(camera.position);
-      m.uniforms.uWind.value.copy(breeze);
-      return;
-    }
-    const dt = delta(time),
-      drift = m.uniforms.uDrift.value as THREE.Vector3;
-    /* added up frame by frame, so a gust never makes the rain jump; the box is 30 wide and wraps */
-    drift.set((drift.x + wind.x * dt) % 150, 0, (drift.z + wind.z * dt) % 150);
-    splash(amount, camera);
-    drops.visible = amount > 0.02;
-    if (!drops.visible) return;
-    m.uniforms.uT.value = time;
-    m.uniforms.uAmount.value = amount;
-    m.uniforms.uCam.value.copy(camera.position);
-    m.uniforms.uBlur.value.copy(speed).multiplyScalar(-0.018);
-    m.uniforms.uWind.value.copy(wind);
+    wind = {x: gale.x, z: gale.z};
+    calm = still;
+    if (rain && shown) rain.less(stand.geometry.drawRange.count < 1e5);
   };
 }

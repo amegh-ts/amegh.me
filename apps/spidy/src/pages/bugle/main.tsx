@@ -6,5 +6,10 @@ import '@/styles/tokens.css';
 import './bugle.css';
 import {createRoot} from 'react-dom/client';
 import {Bugle} from './Bugle';
+import {markRead, watchBack} from '@/features/arrival/back';
+
+/* the way back to the city from here plays no portal */
+markRead();
+watchBack();
 
 createRoot(document.getElementById('root')!).render(<Bugle />);

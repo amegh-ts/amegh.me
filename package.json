@@ -12,9 +12,11 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "turbo run typecheck test && pnpm --filter @amegh/profile build && pnpm --filter @amegh/profile check && pnpm --filter @amegh/spidy build"
+    "env:check": "node scripts/check-env.mjs",
+    "check": "pnpm run env:check && turbo run typecheck test && pnpm --filter @amegh/profile build && pnpm --filter @amegh/profile check && pnpm --filter @amegh/spidy build"
   },
   "devDependencies": {
+    "@dotenvx/dotenvx": "^2.38.2",
     "turbo": "2.11.11"
   },
   "packageManager": "pnpm@12.25.1"

@@ -16,7 +16,7 @@ export interface Seen {
   weather: string;
   season: string;
   festivals: string[];
-  graphics: {mode: string; level: number; extras: boolean; held: number | 'cine' | null} | null;
+  graphics: {grade: string; level: number; held: number | null} | null;
   frameMs: number;
   paused: boolean;
   speed: number;
@@ -39,7 +39,7 @@ export function statusItems(s: Seen): Item[] {
   add(
     'graphics',
     'Graphics',
-    g ? `${g.held === null ? g.mode : 'held'} L${g.level}${g.extras ? ' + cine' : ''}` : 'no city',
+    g ? `${g.grade}${g.held === null ? '' : ' held'} L${g.level}` : 'no city',
     !!g && (g.held !== null || get('quality') !== null),
   );
   add('frame', 'Frame', s.frameMs ? `${s.frameMs.toFixed(1)} ms` : '...');

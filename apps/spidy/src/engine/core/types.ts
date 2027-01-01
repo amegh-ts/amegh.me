@@ -7,6 +7,7 @@ import type {ActName} from '@/engine/hero/idle/acts';
 import type {Light} from '@/engine/sky/light';
 import type {Vec3} from '@/engine/lib/math';
 import type {Aim} from '@/engine/webs/shots';
+import type {Shape} from '@/engine/solids/shapes';
 
 export type Side = 'L' | 'R';
 
@@ -21,8 +22,9 @@ export interface Hold {
   reach?: number;
   /** measure from the posed shoulder instead of the resting one */ real?: boolean;
   /** 1: the web-shooting hand, 0: a fist */ sign?: number;
+  /** he only points or shoots along it: the hand may leave the direction to get past his own body */ free?: boolean;
 }
-export type Holds = Record<Side, Hold>;
+export type Holds = Record<Side, Hold> & {/** no foot goes lower than this, over the floor */ floor?: number};
 
 /** points on the hero in world space, fresh every frame */
 export interface HeroPoints {
@@ -39,6 +41,7 @@ export interface Performer {
   /** he is busy with it right now */ readonly active: boolean;
   step(dt: number, free: boolean): void;
   /** a good moment for something else */ ready(): boolean;
+  /** the visitor has asked for it: whatever he is doing by himself ends */ readonly asked?: boolean;
   /** writes the whole pose, returns how far the body turns, in degrees */ pose(out: Pose): number;
   /** where his hands go while active */ hold(hands: Holds): void;
   /** how much he narrows his eyes, 0 to -1 */ squint(): number;
@@ -49,6 +52,7 @@ export interface SceneFrame {
   hero: HeroPoints;
   /** the visitor prefers no motion: draw a still */ calm: boolean;
   /** he has arrived at this stop */ near: boolean;
+  /** his own thickness, to be settled by whoever asks */ him?: readonly Shape[];
 }
 
 /** what a stop puts into the city. Every part is optional */
@@ -62,6 +66,8 @@ export interface StopScene {
   ): void;
   performer?: Performer;
   solids?: Solid[];
+  /** what neither cloth nor steel may pass through, more exactly than `solids`. The list may grow later */
+  shapes?: Shape[];
   /** what the pointer is on, if anything */ pick?(x: number, y: number, toScreen: ToScreen): number | null;
   hover?(index: number | null): void;
   /** a click or tap while he is at the stop: on what `pick` found, or null for empty space */
@@ -140,6 +146,8 @@ export interface Trip {
   time: number;
   dt: number;
   /** the picture has jumped: nothing may ease from the last frame */ snap: boolean;
+  /** the picture has a new size or level: the camera may not ease from the last frame, he moves on */ reframe: boolean;
+  /** how far the camera is to bank with him, in flight, whatever way round he still is */ bank?: number;
   /** stop he is at, or null in the air */ at: number | null;
   goal: number;
   leg: number;
@@ -167,6 +175,7 @@ export interface Motion {
   center: THREE.Vector3;
   heading: THREE.Vector3;
   yaw: number;
+  /** the way he faced in the frame before */ yawBefore: number;
   pitch: number;
   roll: number;
   planted: boolean;

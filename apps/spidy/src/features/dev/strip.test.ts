@@ -8,7 +8,7 @@ const seen: Seen = {
   weather: 'clear',
   season: 'winter',
   festivals: ['christmas'],
-  graphics: {mode: 'auto', level: 0, extras: false, held: null},
+  graphics: {grade: 'high', level: 0, held: null},
   frameMs: 1000 / 60,
   paused: false,
   speed: 1,
@@ -33,9 +33,9 @@ describe('statusItems', () => {
   it('shows noon for a forced sky with no hour', () => {
     expect(item({words: '?weather=rain'}, 'hour')).toMatchObject({value: '12:00', forced: false});
   });
-  it('tells a held level and the extras', () => {
-    const graphics = {mode: 'auto', level: 0, extras: true, held: 'cine' as const};
-    expect(item({graphics}, 'graphics')).toMatchObject({value: 'held L0 + cine', forced: true});
+  it('tells a held level', () => {
+    const graphics = {grade: 'cine', level: 2, held: 2};
+    expect(item({graphics}, 'graphics')).toMatchObject({value: 'cine held L2', forced: true});
   });
   it('adds the clock, motion and overlays only when changed', () => {
     expect(item({paused: true}, 'clock')?.value).toBe('paused');
