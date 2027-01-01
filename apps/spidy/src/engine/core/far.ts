@@ -378,7 +378,7 @@ export function makeFar(
       if (!work.done && !(work.done = !!steps.next().done)) continue;
       if (!covered && faint(pair)) {
         if (!gentle!.ready()) return false;
-        gentle!.ease();
+        gentle!.ease(newcomers(pair.root, pair.still!));
       }
       work = null;
       drop(pair);

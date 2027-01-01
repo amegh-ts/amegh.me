@@ -10,6 +10,13 @@ const WOODS = [0x9a7b60, 0x87674d, 0xa68a6c, 0x7d604a, 0x948069, 0x8d6c4e];
 const WATERLINE = -0.4;
 
 /** an old wooden jetty: weathered boards on piles, rope, a traveller's bags */
+/** the water runs shallow round the jetty, from the first picture on: the bay is in view long before the jetty is put up,
+    and a bank rising out of it would be seen */
+export function shallows([x, , z]: readonly number[], azimuth: number) {
+  const a = THREE.MathUtils.degToRad(azimuth);
+  WATER.uShoal.value.set(x! + 2 * Math.sin(a), z! + 2 * Math.cos(a), 3, 0);
+}
+
 export function dock(g: THREE.Group, py: number) {
   const jetty = new THREE.Group();
   jetty.userData.mirrored = true;
@@ -79,11 +86,9 @@ export function dock(g: THREE.Group, py: number) {
   for (const x of [-2.1, -0.9]) beams.push(rounded(0.18, 0.24, 9, 0.03).translate(x, -0.23, 6.3));
   put(fused(beams), timber, jetty);
 
-  /* the water runs shallow round the jetty and knows where the four posts stand */
+  /* the water knows where the four posts stand */
   g.updateMatrixWorld();
   const at = new THREE.Vector3();
-  g.localToWorld(at.set(0, 0, 2));
-  WATER.uShoal.value.set(at.x, at.z, 3, 0);
   const posts: THREE.BufferGeometry[] = [],
     lashed: THREE.BufferGeometry[] = [];
   for (const [i, [x, z]] of (

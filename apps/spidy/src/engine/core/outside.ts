@@ -44,11 +44,24 @@ function measure(mesh: THREE.InstancedMesh) {
   return balls;
 }
 
+/** the same for a joined drawing. The engine counts what is in view only while it draws it: its count is that of the
+    last time, and one that was left out once for having none would never be looked at again */
+function noneOf(batch: THREE.BatchedMesh) {
+  const parts = (batch as unknown as {_instanceInfo: {active: boolean; visible: boolean; geometryIndex: number}[]})
+    ._instanceInfo;
+  for (let i = 0; i < parts.length; i++) {
+    const {active, visible, geometryIndex} = parts[i]!;
+    if (!active || !visible) continue;
+    batch.getBoundingSphereAt(geometryIndex, ball);
+    batch.getMatrixAt(i, place);
+    if (frustum.intersectsSphere(ball.applyMatrix4(place).applyMatrix4(batch.matrixWorld))) return false;
+  }
+  return true;
+}
+
 /** nothing of it can be in the picture */
 export function outside(object: THREE.Object3D, material: THREE.Material) {
-  const batch = object as {isBatchedMesh?: boolean; _multiDrawCount?: number};
-  /* the engine has just tested its parts */
-  if (batch.isBatchedMesh) return batch._multiDrawCount === 0;
+  if ((object as THREE.BatchedMesh).isBatchedMesh) return noneOf(object as THREE.BatchedMesh);
   const mesh = object as THREE.InstancedMesh,
     placed = material as {positionNode?: unknown; vertexNode?: unknown};
   if (!mesh.isInstancedMesh || placed.vertexNode || mesh.morphTexture) return false;

@@ -50,7 +50,7 @@ import {makeThreads} from '@/engine/webs/threads';
 import {openPort, warp} from './devPort';
 import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
-import type {Gentle} from './unseen';
+import {type Gentle, partOf} from './unseen';
 import {endIntro, LANDED, SETTLED, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
 import {live as shared} from './shared';
@@ -75,7 +75,8 @@ const PATIENCE = 1200;
 const DRESSING = 60,
   /** ms since the page was opened: a device that has come only this far by then puts none of them out before */ PROMPT = 4500,
   /** ms the first picture waits for their programs, beyond its own */ WAIT = 400,
-  /** ms such a late one takes to come in */ EASE = 1600;
+  /** ms such a late one takes to come in */ EASE = 1600,
+  /** units from his middle that he and what he holds may reach */ ROUND_HIM = 2.8;
 /** ms of work before the picture is laid out: a phone that needs more begins at the low level, whatever it says of
     its memory and cores */
 const TOIL = 900,
@@ -577,9 +578,12 @@ export async function createCity(
   /** a moment when he rests, for work that would hold up a flight. One is given at a time */
   const calls: (() => void)[] = [];
   const calm = () => new Promise<void>(done => calls.push(done));
-  /** the picture as it was, laid over the city and melting away: what comes in under it comes in softly */
+  /** the picture as it was, laid over the city and melting away: what comes in under it comes in softly. With `fresh`
+      it is laid only where that stands, so that he moves on meanwhile */
   let melting: Animation | null = null;
-  function ease() {
+  function ease(fresh?: THREE.Object3D[]) {
+    const part = fresh && partOf(camera, fresh);
+    if (part === null) return;
     const was = document.createElement('canvas'),
       pen = was.getContext('2d');
     if (!pen) return;
@@ -588,16 +592,38 @@ export async function createCity(
     was.width = canvas.width;
     was.height = canvas.height;
     pen.drawImage(canvas, 0, 0);
+    if (part) {
+      /* he goes on moving: left out of it, or he would be seen twice */
+      const {elements} = camera.projectionMatrix,
+        at = spot.copy(motion.center).applyMatrix4(camera.matrixWorldInverse),
+        size = (ROUND_HIM * elements[5]! * was.height) / -at.z / 2;
+      at.applyMatrix4(camera.projectionMatrix);
+      pen.translate((at.x / 2 + 0.5) * was.width, (0.5 - at.y / 2) * was.height);
+      const hole = pen.createRadialGradient(0, 0, size * 0.75, 0, 0, size);
+      hole.addColorStop(0, '#000');
+      hole.addColorStop(1, 'transparent');
+      pen.globalCompositeOperation = 'destination-out';
+      pen.fillStyle = hole;
+      pen.fillRect(-size, -size, 2 * size, 2 * size);
+    }
     /* and again with what comes in: a device at rest on its last picture would never show it. On the next frame, as
        the edges are smoothed only once in one */
     requestAnimationFrame(() => post.redraw());
     was.className = 'was';
+    if (part) {
+      const mid = (a: number, b: number) => `${(50 * (a + b)).toFixed(1)}%`,
+        /* whole as far as the corners of that part, then thinning out */
+        half = (a: number, b: number) => `${(50 * (b - a) * 1.9 + 2).toFixed(1)}%`;
+      was.style.maskImage = `radial-gradient(${half(part.left, part.right)} ${half(part.top, part.bottom)} at ${mid(part.left, part.right)} ${mid(part.top, part.bottom)}, #000 76%, transparent)`;
+    }
     was.setAttribute('aria-hidden', 'true');
     canvas.after(was);
     melting = was.animate([{opacity: 1}, {opacity: 0}], {duration: EASE, easing: 'ease-in-out', fill: 'forwards'});
     melting.onfinish = () => was.remove();
   }
-  gentle.ready = () => shared.resting && melting?.playState !== 'running';
+  /* once he has all but stopped swinging from his landing */
+  gentle.ready = () =>
+    shared.resting && trip.since > 2 && (!melting || melting.playState === 'finished' || melting.playState === 'idle');
   gentle.ease = ease;
   let still = 0;
   function atRest() {
@@ -834,7 +860,7 @@ export async function createCity(
         false,
         () => shared.resting && melting?.playState !== 'running' && softly() >= making + later.size,
         () => making--,
-        ease,
+        () => ease(),
       ).then(casters, () => {
         /* one that cannot be made must not keep the others waiting */
         making--;

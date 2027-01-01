@@ -56,3 +56,20 @@ it('ignores copies shrunk to nothing', () => {
   mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
   expect(looked(mesh)).toBe(true);
 });
+
+it('finds a part of a joined drawing again once it is switched on or comes into view', () => {
+  const far = new THREE.BatchedMesh(4, 100, 200, paint),
+    box = far.addGeometry(new THREE.BoxGeometry(1, 1, 1)),
+    part = far.addInstance(box);
+  far.setMatrixAt(part, new THREE.Matrix4().makeTranslation(0, 0, -40));
+  far.setVisibleAt(part, false);
+  expect(outside(far, paint)).toBe(true);
+  far.setVisibleAt(part, true);
+  expect(outside(far, paint)).toBe(false);
+  camera.rotation.y = Math.PI;
+  turnView();
+  expect(outside(far, paint)).toBe(true);
+  camera.rotation.y = 0;
+  turnView();
+  expect(outside(far, paint)).toBe(false);
+});

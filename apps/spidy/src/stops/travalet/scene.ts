@@ -1,20 +1,24 @@
 import {withExtra} from '@/engine/core/extra';
 import type {StopDef, StopScene} from '@/engine/core/types';
-import {dock} from './dock';
+import {dock, shallows} from './dock';
 import {light} from './light';
+
+const position: [number, number, number] = [-27, 2.4, -280],
+  azimuth = 74;
+shallows(position, azimuth);
 
 /* on an old jetty, looking out over the bay */
 export default {
   id: 'travalet',
   light,
   place: {
-    position: [-27, 2.4, -280],
+    position,
     stance: 'stand',
     pose: 'lookout',
     acts: ['selfie', 'pushUps', 'phone'],
     rest: 'lookoutB',
     turn: 24,
-    azimuth: 74,
+    azimuth,
     elevation: 9,
     side: -1,
     share: 0.46,

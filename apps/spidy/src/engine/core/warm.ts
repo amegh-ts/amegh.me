@@ -17,7 +17,7 @@ interface Stage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.Camera;
-  /** how what is far off, but not out of sight, comes in */ gentle?: Gentle;
+  /** how what is not out of sight comes in */ gentle?: Gentle;
 }
 let stage: Stage | null = null;
 
@@ -151,17 +151,22 @@ export function admit(covered: boolean) {
   if (!waiting.length || !stage) return false;
   const {gentle} = stage,
     camera = stage.camera as THREE.PerspectiveCamera,
-    calm = gentle?.ready() ?? true,
+    calm = !!gentle?.ready(),
     /* settled for all of them before the first goes in: those of one moment come in together */
-    now = waiting.map(({fresh, wanted, ease}) => {
-      if (covered || outOfSight(camera, fresh, GONE)) return {goes: true, ease: undefined};
+    now = waiting.map(({fresh, wanted, ease}): {goes: boolean; ease?: () => void; soft?: boolean} => {
+      if (covered || outOfSight(camera, fresh, GONE)) return {goes: true};
       if (wanted?.()) return {goes: true, ease};
-      /* a pier in the haze is small, and still seen to appear */
-      return {goes: calm && outOfSight(camera, fresh), ease: gentle?.ease};
+      /* in view it may only melt in, near or far: left to wait for him to look away, the next stop's pier was missing
+         for as long as he hung in sight of it */
+      return {goes: gentle ? calm : outOfSight(camera, fresh), soft: !!gentle};
     }),
     going = waiting.filter((_, i) => now[i]!.goes);
   if (!going.length) return false;
-  now.find(n => n.goes && n.ease)?.ease?.();
+  const own = now.find(n => n.goes && n.ease)?.ease,
+    soft = going.filter(w => now[waiting.indexOf(w)]!.soft).flatMap(w => w.fresh);
+  /* one of them alone may ask for the whole picture */
+  if (own) own();
+  else if (soft.length) gentle!.ease(soft);
   waiting = waiting.filter((_, i) => !now[i]!.goes);
   going.forEach(w => w.go());
   return true;
