@@ -15,12 +15,13 @@ const SIDEWAYS = '(max-height: 520px) and (orientation: landscape)';
 
 export interface ReaderProps {
   id: IssueId;
+  /** the class of a window on its way out, or nothing */ leaving: string;
   close(): void;
   swap(id: IssueId): void;
 }
 
 export default function Reader(props: ReaderProps) {
-  const {id, close} = props,
+  const {id, leaving, close} = props,
     issue = issues[id];
   /* one window for all the issues. Closing it between two would hand the focus back to the button on the page
      behind, and the page would scroll to that button's stop. So it is never closed by hand: taking it off the
@@ -28,7 +29,7 @@ export default function Reader(props: ReaderProps) {
   return (
     <dialog
       id="issue"
-      className={`iss-${id}`}
+      className={`iss-${id} ${leaving}`}
       tabIndex={-1}
       aria-label={`Issue ${issue.number}: ${issue.name}, a comic`}
       onCancel={e => {

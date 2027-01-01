@@ -80,11 +80,11 @@ export function goblin(group: THREE.Group, work: Work): StopScene {
     man = makeRider(flyer),
     bomb = makePumpkin(group, 0.24 * SIZE),
     fuse = glow(0xffb040, 0.9, 0.7, group),
-    trail = makeTrail(group, 14, 0.055, 0x8d7480),
+    trail = makeTrail(group, 14, 0.055, 0x777674),
     blast = makeBlast(group, {
       outer: '#ff7a1e',
       inner: '#ffd23f',
-      smoke: 0xa07a80,
+      smoke: 0x7d7a75,
       size: 1.15 * SIZE,
       shards: [0xff8a1e, 0x3f6b2a],
     }),

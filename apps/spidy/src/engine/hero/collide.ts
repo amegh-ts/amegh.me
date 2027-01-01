@@ -38,7 +38,9 @@ const STILL = 0.06,
   FROZEN = 0.7;
 
 /* capsules standing in the world: ax, ay, az, bx, by, bz, r, bound */
-const SIZE = 8;
+const SIZE = 8,
+  /** the radius of what is not there */ GONE = -9,
+  /** the widest an arm and a leg are together, in metres */ GROWS = 0.3;
 const TRUNK_PARTS = ['chest', 'belly', 'hips', 'neck', 'head'] as const;
 export type TrunkPart = (typeof TRUNK_PARTS)[number];
 const FIRST = {} as Record<TrunkPart, number>;
@@ -119,7 +121,7 @@ export function makeCollider() {
     legs = [chain(LEG.along, LEG.end, L.th, L.sh, 1, true), chain(LEG.along, LEG.end, L.th, L.sh, -1, true)] as const;
   const world = new Float64Array(ALL * SIZE);
   /* a slot with no thickness is not there */
-  for (let i = 0; i < ALL; i++) world[i * SIZE + 6] = -1;
+  for (let i = 0; i < ALL; i++) world[i * SIZE + 6] = GONE;
 
   const p = new THREE.Vector3(),
     q = new THREE.Vector3(),
@@ -189,10 +191,11 @@ export function makeCollider() {
     return 2;
   }
   const count = (c: Chain) => c.along.length + c.end.length;
-  function emit(c: Chain, first: number, on: boolean) {
+  /** `there`: 1 for a limb as it is. One that only begins to be in the way grows into it from nothing */
+  function emit(c: Chain, first: number, there: number) {
     for (let k = 0; k < count(c); k++) {
       own(c, k);
-      put(first + k, P, Q, on ? R : -1);
+      put(first + k, P, Q, there > 0 ? R - (1 - there) * GROWS : GONE);
     }
   }
 
@@ -275,7 +278,7 @@ export function makeCollider() {
   function contact(c: Chain, k: number, i: number, soft: number, half: number, solid: boolean, apply: boolean) {
     const o = i * SIZE,
       r = world[o + 6]!;
-    if (r <= 0) return 0;
+    if (r === GONE) return 0;
     const mx = (P.x + Q.x - world[o]! - world[o + 3]!) / 2,
       my = (P.y + Q.y - world[o + 1]! - world[o + 4]!) / 2,
       mz = (P.z + Q.z - world[o + 2]! - world[o + 5]!) / 2,
@@ -388,7 +391,7 @@ export function makeCollider() {
     triedW = new THREE.Vector3();
   function unstick(c: Chain, other: Chain, together: number) {
     /* the other arm is left out: it can give way itself, and must not be gone through */
-    emit(other, ARMS + (other.s > 0 ? 0 : PER_ARM), false);
+    emit(other, ARMS + (other.s > 0 ? 0 : PER_ARM), 0);
     const depth = touch(c, other, together, false);
     if (depth < STUCK || c.frozen || c.passing) return;
     triedE.copy(c.E);
@@ -478,7 +481,7 @@ export function makeCollider() {
       c.held = c.rest > CALM && touch(c, pair[1 - i]!, together, false) > 0;
       if (c.rest <= FROZEN || !c.held) c.frozen = false;
       else {
-        emit(pair[1 - i]!, (leg ? LEGS : ARMS) + (i ? 0 : leg ? PER_LEG : PER_ARM), true);
+        emit(pair[1 - i]!, (leg ? LEGS : ARMS) + (i ? 0 : leg ? PER_LEG : PER_ARM), 1);
         c.atE.copy(c.E0);
         c.atW.copy(c.W0);
         place(c, at, frame);
@@ -529,7 +532,7 @@ export function makeCollider() {
         for (let i = 0; i < 2; i++) {
           const c = pair[i]!,
             other = pair[1 - i]!;
-          emit(other, (leg ? LEGS : ARMS) + (i ? 0 : leg ? PER_LEG : PER_ARM), true);
+          emit(other, (leg ? LEGS : ARMS) + (i ? 0 : leg ? PER_LEG : PER_ARM), 1);
           if (c.frozen || c.passing) continue;
           /* a planted foot keeps its place and the knee gives way */
           if (touch(c, other, together, true) > 0) {
@@ -641,16 +644,16 @@ export function makeCollider() {
     solveLegs(at: THREE.Vector3, hips: THREE.Quaternion, dt: number) {
       stacked = 0;
       solve(legs, at, hips, 0, dt);
-      emit(legs[0], LEGS, true);
-      emit(legs[1], LEGS + PER_LEG, true);
+      emit(legs[0], LEGS, 1);
+      emit(legs[1], LEGS + PER_LEG, 1);
     },
-    /** `together`: 1 when his hands are meant to meet. `carries`: arms the legs must go round */
+    /** `together`: 1 when his hands are meant to meet. `carries`: 1 for an arm the legs must go round */
     /** `line`: 1 when both fists hold one line, one above the other */
     solveArms(
       at: THREE.Vector3,
       chest: THREE.Quaternion,
       together: number,
-      carries: [boolean, boolean],
+      carries: readonly [number, number],
       line: number,
       dt: number,
     ) {

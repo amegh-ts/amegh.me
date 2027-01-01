@@ -223,22 +223,29 @@ describe('the way it gets there', () => {
           if (held[s].w) expect(joints(rig)[k]!.distanceTo(joints(plain)[k]!)).toBeLessThan(0.002);
       }
   });
-  it('never holds the legs below 40 radians a second', () => {
+  it('takes a leg wanted elsewhere at once there within a fifth of a second, without a jump', () => {
     const forward = {...POSES.stand, lf: [0.23, 0.9, 0.75], rf: [-0.2, 0.9, 0.75]} as Pose;
-    for (const fps of [60, 25]) {
+    for (const fps of [60, 120]) {
       const rig = makeRunner(real),
-        leg = (s: string) =>
-          joints(rig) &&
-          rig.bones['foot' + s]!.getWorldPosition(V()).sub(rig.bones['th' + s]!.getWorldPosition(new THREE.Vector3()));
-      drive(rig, POSES.stand, 0);
-      const was = [leg('L'), leg('R')];
+        ankle = (s: string) => {
+          rig.root.updateMatrixWorld(true);
+          return rig.bones['foot' + s]!.getWorldPosition(new THREE.Vector3());
+        };
       drive(rig, forward, 0);
-      const most = [leg('L').angleTo(was[0]!), leg('R').angleTo(was[1]!)];
+      const there = [ankle('L'), ankle('R')];
       drive(rig, POSES.stand, 0);
-      drive(rig, forward, 1 / fps);
-      ['L', 'R'].forEach((s, i) =>
-        expect(leg(s).angleTo(was[i]!)).toBeGreaterThan(Math.min(most[i]!, 40 / fps) - 0.02),
-      );
+      let was = [ankle('L'), ankle('R')],
+        step = [0, 0];
+      for (let t = 0; t < 0.2; t += 1 / fps) {
+        drive(rig, forward, 1 / fps);
+        const now = [ankle('L'), ankle('R')],
+          next = now.map((p, i) => p.distanceTo(was[i]!));
+        /* it picks up speed: what it did not do in the last picture it does not do in this one */
+        next.forEach((d, i) => expect(d - step[i]!).toBeLessThan(11 / fps));
+        was = now;
+        step = next;
+      }
+      was.forEach((p, i) => expect(p.distanceTo(there[i]!)).toBeLessThan(0.06));
     }
   });
 });

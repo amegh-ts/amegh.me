@@ -4,6 +4,7 @@
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {reduced} from '@/app/store';
+import {LEAVES} from '@/ui/useLinger';
 import {Bugle} from '@/pages/bugle/Bugle';
 import bugle from '@/pages/bugle/bugle.css?inline';
 import cursors from '@/styles/cursors.css?inline';
@@ -18,7 +19,8 @@ interface Window {
 }
 let made: Window | null = null,
   leave = () => {},
-  wanted = () => false;
+  wanted = () => false,
+  going = 0;
 
 function make(): Window {
   const box = document.createElement('dialog'),
@@ -87,11 +89,27 @@ export async function openLayer(close: () => void, stillWanted: () => boolean) {
   wanted = stillWanted;
   const {box, drawn} = (made ??= make());
   await drawn;
-  if (!wanted() || box.open) return;
+  if (!wanted()) return;
+  /* asked for again while it was on its way out */
+  clearTimeout(going);
+  box.classList.remove('leaving');
+  if (box.open) return;
   box.classList.toggle('still', reduced);
   box.showModal();
   box.focus({preventScroll: true});
   box.scrollTop = 0;
 }
 
-export const closeLayer = () => made?.box.close();
+/** it fades, and is closed then; without motion at once */
+export function closeLayer() {
+  const box = made?.box;
+  if (!box?.open) return;
+  clearTimeout(going);
+  const gone = () => {
+    box.classList.remove('leaving');
+    box.close();
+  };
+  if (reduced) return gone();
+  box.classList.add('leaving');
+  going = window.setTimeout(gone, LEAVES);
+}

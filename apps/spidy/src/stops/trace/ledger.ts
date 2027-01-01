@@ -281,13 +281,19 @@ export function ledger(g: THREE.Group) {
     wall.add(it.b);
   });
   const off = V();
+  let lift = 0,
+    seen = 0;
   const update = ({time: t, calm, near, hero}: SceneFrame) => {
     sway(t, calm);
     /* on an upright phone the board would fill the picture behind him as he leaves: it is hauled up out of the way */
     if (NARROW) {
       g.worldToLocal(off.copy(hero.chest));
-      const gone = Math.min(1, Math.max(0, (Math.hypot(off.x, off.z) - 0.8) / 2.2));
-      wall.position.y += 7 * gone * gone * (3 - 2 * gone);
+      /* not for the swing he comes to rest with on his thread: that carries him as far, but he is staying */
+      const gone = near ? 0 : Math.min(1, Math.max(0, (Math.hypot(off.x, off.z) - 0.8) / 2.2)),
+        dt = Math.min(0.1, Math.max(0, t - seen));
+      seen = t;
+      lift += (gone * gone * (3 - 2 * gone) - lift) * (calm ? 1 : 1 - Math.exp(-dt * 14));
+      wall.position.y += 7 * lift;
     }
     items.forEach((it, i) => {
       const q = calm ? (i < 5 ? 0.9 : 0) : (t * 0.12 + i / 7) % 1,

@@ -24,7 +24,7 @@ export interface Hold {
   /** 1: the web-shooting hand, 0: a fist */ sign?: number;
   /** he only points or shoots along it: the hand may leave the direction to get past his own body */ free?: boolean;
 }
-export type Holds = Record<Side, Hold>;
+export type Holds = Record<Side, Hold> & {/** no foot goes lower than this, over the floor */ floor?: number};
 
 /** points on the hero in world space, fresh every frame */
 export interface HeroPoints {

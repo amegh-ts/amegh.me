@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type {WebGPURenderer} from 'three/webgpu';
 import {mapsIn} from '@/engine/city/maps';
 import {prepareAhead, watchPasses} from '@/engine/core/ahead';
-import {outOfSight} from '@/engine/core/unseen';
+import {type Gentle, GONE, outOfSight} from '@/engine/core/unseen';
 import {live} from '@/engine/core/shared';
 
 /** a lost or wedged device never reports ready: draw anyway and let the frame pay */
@@ -17,6 +17,7 @@ interface Stage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.Camera;
+  /** how what is far off, but not out of sight, comes in */ gentle?: Gentle;
 }
 let stage: Stage | null = null;
 
@@ -148,11 +149,15 @@ export const softly = () => waiting.filter(w => w.ease).length;
 
 export function admit(covered: boolean) {
   if (!waiting.length || !stage) return false;
-  const {camera} = stage,
+  const {gentle} = stage,
+    camera = stage.camera as THREE.PerspectiveCamera,
+    calm = gentle?.ready() ?? true,
     /* settled for all of them before the first goes in: those of one moment come in together */
     now = waiting.map(({fresh, wanted, ease}) => {
-      if (covered || outOfSight(camera as THREE.PerspectiveCamera, fresh)) return {goes: true, ease: undefined};
-      return {goes: !!wanted?.(), ease};
+      if (covered || outOfSight(camera, fresh, GONE)) return {goes: true, ease: undefined};
+      if (wanted?.()) return {goes: true, ease};
+      /* a pier in the haze is small, and still seen to appear */
+      return {goes: calm && outOfSight(camera, fresh), ease: gentle?.ease};
     }),
     going = waiting.filter((_, i) => now[i]!.goes);
   if (!going.length) return false;

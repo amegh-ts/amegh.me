@@ -50,6 +50,7 @@ import {makeThreads} from '@/engine/webs/threads';
 import {openPort, warp} from './devPort';
 import type {CityExtra, Engine, Extras} from './engine';
 import {makeFar} from './far';
+import type {Gentle} from './unseen';
 import {endIntro, LANDED, SETTLED, startIntro, wantsIntro} from './intro';
 import {makePokes} from './pokes';
 import {live as shared} from './shared';
@@ -268,14 +269,19 @@ export async function createCity(
   const pose = (i: number) => scenes[i]?.update?.({time: trip.time, hero: points, calm: reduced, near: false});
   /* filled in once the picture is measured */
   const seeing = {height: 0, fov: 40};
+  /* filled in once there is a picture */
+  const gentle: Gentle = {ready: () => false, ease() {}};
   const far = makeFar(scene, camera, mobile, root => pose(groups.indexOf(root as THREE.Group)), {
     all: mobile,
     stops: places.map(p => p.position),
     view: seeing,
+    gentle,
     home: root => {
       const i = groups.indexOf(root as THREE.Group);
       /* as `surroundings` has it: a stop within one of him, a crane within its reach */
-      return i < 0 ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, PLAIN ? 0.49 : 1] : [i, 0.985, WHOLE];
+      return i < 0
+        ? [cranes.findIndex(c => c.includes(root as THREE.Group)) + 0.5, 1.6, PLAIN ? 0.49 : 1]
+        : [i, 0.985, WHOLE];
     },
   });
   const him = himShapes(hero.bones);
@@ -591,6 +597,8 @@ export async function createCity(
     melting = was.animate([{opacity: 1}, {opacity: 0}], {duration: EASE, easing: 'ease-in-out', fill: 'forwards'});
     melting.onfinish = () => was.remove();
   }
+  gentle.ready = () => shared.resting && melting?.playState !== 'running';
+  gentle.ease = ease;
   let still = 0;
   function atRest() {
     shared.resting = engine.settled() && trip.since > 0.5 && !trip.pull;
@@ -810,7 +818,7 @@ export async function createCity(
   if (wantsIntro() && !late) startIntro(engine);
   /* the portal is the opening. Only without it does the closed web tear, with the spider climbing out */
   if (!reduced && !late && !document.querySelector('#arrival, #still')) trip.wipe = 1;
-  const unwarm = warmUp({renderer, scene, camera});
+  const unwarm = warmUp({renderer, scene, camera, gentle});
   /* everything that joins the city: the season's and the festival's things, and what each stop adds to itself */
   const putOut: Promise<unknown>[] = [],
     /** what has not been put out yet, and how many are out but still being made ready */

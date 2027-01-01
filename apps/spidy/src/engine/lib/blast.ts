@@ -18,15 +18,15 @@ import {
 } from 'three/tsl';
 import {canvasTex} from '@/engine/lib/canvas';
 import {fracture} from '@/engine/lib/fracture';
-import {toon} from '@/engine/lib/materials';
 import {clamp, smoothstep as ss, V} from '@/engine/lib/math';
 import {FINE} from '@/engine/lib/merge';
 import {makeRandom} from '@/engine/lib/random';
-import {im} from '@/engine/lib/shapes';
+import {makeSmoke} from '@/engine/lib/smoke';
 
 const INK = '#0d0b1a',
   SPIKES = 13,
-  PUFFS = 9,
+  PUFFS = 16,
+  /** seconds until the last of the smoke has thinned out */ CLEARS = 2,
   SHARDS = 36,
   PHONE_SHARDS = 20,
   /** seconds the longest shard lasts */ LIFE = 1.2,
@@ -181,13 +181,12 @@ export function makeBlast(
   const flash = new THREE.Sprite(
       new THREE.SpriteMaterial({map: star(outer, inner, size), transparent: true, depthWrite: false, fog: false}),
     ),
-    ball = new THREE.IcosahedronGeometry(1, 2),
-    paint = toon(smoke, {rim: 0.4, rimColor: 0xffe0b0}),
+    cloud = makeSmoke(group, PUFFS, smoke),
     puffs = Array.from({length: PUFFS}, (_, i) => {
       const a = i * 2.399,
         up = 1 - (2 * (i + 0.5)) / PUFFS,
         flat = Math.sqrt(1 - up * up);
-      return {ball: im(ball, paint, 0, 0, 0, group, 0.9), way: V(Math.cos(a) * flat, up, Math.sin(a) * flat)};
+      return V(Math.cos(a) * flat, up * 0.8, Math.sin(a) * flat * 0.7);
     });
   const flying = makeShards(group, size, shards, 1 + (smoke % 9973));
   flash.renderOrder = 4;
@@ -196,7 +195,7 @@ export function makeBlast(
   return {
     /** `age`: seconds since it went off */
     set(age: number, at?: THREE.Vector3) {
-      group.visible = age > 0 && age < 1.25;
+      group.visible = age > 0 && age < CLEARS;
       if (!group.visible) return;
       if (at) group.position.copy(at);
       flying.value = age;
@@ -205,34 +204,50 @@ export function makeBlast(
       flash.visible = shut < 1;
       flash.scale.setScalar(size * 2 * (0.25 + 0.75 * open) * (1 - 0.8 * shut));
       flash.material.rotation = 0.3 * open + 0.6 * shut;
-      puffs.forEach(({ball: b, way}, i) => {
-        const far = 1 - Math.exp(-age * 4.5),
-          k = size * (0.46 + 0.09 * (i % 3)) * ss(0.1, 0.3, age) * (1 - ss(0.5, 1.05 + 0.06 * (i % 4), age));
-        b.position.copy(way).multiplyScalar(size * 0.62 * far);
-        b.position.y += 0.7 * age * age * size;
-        b.visible = k > 0.03 * size;
-        b.scale.setScalar(Math.max(0.001, k));
+      /* thrown out, then only carried up, while it thins */
+      cloud.begin();
+      puffs.forEach((way, i) => {
+        const late = 0.05 * (i % 4),
+          far = size * (0.3 + 0.5 * (1 - Math.exp(-age * 5)) + 0.16 * age),
+          big = size * (0.55 + 0.12 * (i % 3)) * (0.5 + 1.1 * (1 - Math.exp(-age * 4)) + 0.35 * age);
+        cloud.put(
+          way.x * far,
+          way.y * far + 0.34 * age * size,
+          way.z * far,
+          big,
+          ss(0.03, 0.14, age) * (1 - ss(0.3 + late, CLEARS - 0.35 + late, age)),
+          i + 1,
+          i * 1.7 + (i % 2 ? 0.5 : -0.5) * age,
+          1 - ss(0.08 + late, 0.42 + late, age),
+        );
       });
+      cloud.end();
     },
   };
 }
 
-/** balls of smoke left behind along a way. `where` gives the place a number of seconds ago, or false for none */
+/** smoke left behind along a way. `where` gives the place a number of seconds ago, or false for none */
 export function makeTrail(parent: THREE.Object3D, count: number, gap: number, color: number) {
-  const ball = new THREE.IcosahedronGeometry(1, 1),
-    paint = toon(color),
-    puffs = Array.from({length: count}, () => im(ball, paint, 0, 0, 0, parent, 0.8));
-  return (size: number, where: (ago: number, out: THREE.Vector3) => boolean) =>
-    puffs.forEach((p, i) => {
+  const cloud = makeSmoke(parent, count, color),
+    at = V();
+  return (size: number, where: (ago: number, out: THREE.Vector3) => boolean) => {
+    cloud.begin();
+    for (let i = 0; i < count && size > 0; i++) {
       const ago = (i + 0.6) * gap,
         k = (i + 1) / count;
-      p.visible = size > 0 && where(ago, p.position);
-      if (!p.visible) return;
+      if (!where(ago, at)) continue;
       /* no two alike, and the older ones drift apart, or it reads as a tail */
-      const spread = size * (0.4 + 1.5 * k);
-      p.position.x += spread * Math.sin(i * 2.4);
-      p.position.y += 0.35 * ago + spread * Math.sin(i * 3.9 + 1);
-      p.position.z += spread * Math.sin(i * 5.3 + 2);
-      p.scale.setScalar(Math.max(0.001, size * (0.45 + 0.3 * (i % 3) + 0.4 * k) * (1 - k ** 3)));
-    });
+      const spread = size * (0.3 + 1.1 * k);
+      cloud.put(
+        at.x + spread * Math.sin(i * 2.4),
+        at.y + 0.35 * ago + spread * Math.sin(i * 3.9 + 1),
+        at.z + spread * Math.sin(i * 5.3 + 2),
+        size * (1.9 + 2.6 * k),
+        0.9 * (1 - k ** 1.6),
+        i + 1,
+        i * 2.1 + ago,
+      );
+    }
+    cloud.end();
+  };
 }

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import cutout from '@/assets/art/hero-cut.webp';
 import night from '@/assets/art/city-night.webp';
 import {reduced, store} from '@/app/store';
@@ -77,6 +77,11 @@ function Cinema({close}: {close: () => void}) {
     show.current!.style.setProperty('--done', String(run.current / end));
     return end;
   };
+
+  /* in its place before the roll is first seen, not a picture later */
+  useLayoutEffect(() => {
+    if (phase === 'roll') place();
+  }, [phase]);
 
   useEffect(() => {
     if (phase === 'end') return;

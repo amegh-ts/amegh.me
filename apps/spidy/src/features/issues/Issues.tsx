@@ -2,6 +2,7 @@ import {type ComponentType, useEffect, useRef, useState} from 'react';
 import {bridge, store, useStore} from '@/app/store';
 import {STOP_IDS} from '@/content/types';
 import {ISSUE_IDS, type IssueId} from '@/content/issues/types';
+import {useLinger} from '@/ui/useLinger';
 import type {ReaderProps} from './Reader';
 
 const fromHash = () => ISSUE_IDS.find(id => location.hash === '#issue-' + id) ?? null;
@@ -36,7 +37,8 @@ function returnFocus(button: HTMLElement | null) {
 
 /** Watches for a case study button or an #issue- address. The reader itself loads only then. */
 export function Issues() {
-  const open = useStore(s => s.issue);
+  const open = useStore(s => s.issue),
+    {shown: seen, leaving} = useLinger(open);
   const [Reader, setReader] = useState<ComponentType<ReaderProps> | null>(null);
   const opener = useRef<HTMLAnchorElement | null>(null),
     failed = useRef(false),
@@ -93,15 +95,16 @@ export function Issues() {
   }, [open, Reader]);
 
   /* back to where the visitor was, button and all. An issue opened by its address has no button to go back to:
-     the card of its stop takes the focus once it has landed, or else the heading of the stop on screen */
+     the card of its stop takes the focus once it has landed, or else the heading of the stop on screen. All of it once
+     the window is off the page, as until then it holds the focus */
   useEffect(() => {
     const was = shown.current;
-    shown.current = open;
-    if (open || !was) return;
+    shown.current = seen;
+    if (seen || !was) return;
     const a = opener.current ?? document.querySelector<HTMLAnchorElement>(`a[data-issue="${was}"]`);
     opener.current = null;
     return returnFocus(a);
-  }, [open]);
+  }, [seen]);
 
   const close = () => {
     const was = store.get().issue;
@@ -119,5 +122,5 @@ export function Issues() {
     store.set({issue: id});
   };
 
-  return Reader && open ? <Reader id={open} close={close} swap={swap} /> : null;
+  return Reader && seen ? <Reader id={seen} leaving={leaving} close={close} swap={swap} /> : null;
 }

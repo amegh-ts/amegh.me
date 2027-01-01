@@ -1,9 +1,10 @@
-import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ownGrade, tryCity} from '@/app/begin';
 import {type Graphics, pick, reloadWith, systemCalm} from '@/app/prefs';
 import {reduced, store, useStore} from '@/app/store';
 import {isLive, setLive} from '@/content/weather';
 import {toggle} from '@/engine/audio/sound';
+import {useLinger} from '@/ui/useLinger';
 import {canTilt, useTilt} from './useTilt';
 import './options.css';
 import './dock.css';
@@ -51,6 +52,7 @@ const Row = ({id, name, note, on, busy, flip}: RowProps) => (
 /** Options for the visitor. In the plain version the way back to 3D also stands at the top of the page. */
 export function Options() {
   const open = useStore(s => s.options),
+    {shown, leaving} = useLinger(open || null),
     sound = useStore(s => s.sound),
     quality = useStore(s => s.graphics),
     own = ownGrade(),
@@ -63,8 +65,11 @@ export function Options() {
   useEffect(() => {
     const d = box.current!;
     if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
   }, [open]);
+  /* before the picture in which it is no longer leaving, or it would show once more */
+  useLayoutEffect(() => {
+    if (!shown && box.current!.open) box.current!.close();
+  }, [shown]);
 
   /* what happens in the window stays there: the city must not take the scroll, swipes or keys */
   useEffect(() => {
@@ -129,7 +134,12 @@ export function Options() {
       <dialog
         id="options"
         ref={box}
+        className={leaving || (reduced ? 'still' : '')}
         aria-labelledby="options-title"
+        onCancel={e => {
+          e.preventDefault();
+          close();
+        }}
         onClose={close}
         onClick={e => e.target === box.current && close()}
       >
@@ -201,7 +211,8 @@ export function Options() {
                 <div>
                   <b id="op-graphics">Graphics</b>
                   <p>
-                    {GRAPHICS[quality]} {quality === own ? 'Picked for this device.' : 'Another level loads the city again.'}
+                    {GRAPHICS[quality]}{' '}
+                    {quality === own ? 'Picked for this device.' : 'Another level loads the city again.'}
                   </p>
                 </div>
                 <div role="group" aria-labelledby="op-graphics">

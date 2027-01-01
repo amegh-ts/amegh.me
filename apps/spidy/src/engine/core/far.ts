@@ -5,7 +5,7 @@
    its copy it is simply left in the picture whole: nothing is ever copied in the middle of a swing */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {clearOfPicture, HAZED, seen} from '@/engine/core/unseen';
+import {clearOfPicture, type Gentle, GONE, HAZED, seen} from '@/engine/core/unseen';
 import {makeSheets} from '@/engine/core/sheets';
 import {live} from '@/engine/core/shared';
 import {pixelAt, seenFrom, type Eyes} from './farSeen';
@@ -97,6 +97,7 @@ interface Work {
   pair: Pair;
   parts: number;
   steps: Generator<void, Still>;
+  /** all of it is made, and waits for a moment to come in softly */ done: boolean;
   /** its pieces so far, to be thrown away if he comes back to the thing meanwhile */ still: Still;
 }
 
@@ -132,7 +133,7 @@ export function makeFar(
   camera: THREE.PerspectiveCamera,
   mobile: boolean,
   pose: (root: THREE.Object3D) => void,
-  eyes: Eyes,
+  {gentle, ...eyes}: Eyes & {gentle?: Gentle},
 ) {
   const pairs = new Map<THREE.Object3D, Pair>(),
     batches = new Map<string, Batch>(),
@@ -324,6 +325,8 @@ export function makeFar(
     !seen(camera, around) ||
     camera.position.distanceTo(around.center) > HAZED ||
     clearOfPicture(camera, newcomers(root, still));
+  /** what has joined it can still be made out, small in the haze: the new copy comes in softly */
+  const faint = ({root, still}: Pair) => !!gentle && !!still && !clearOfPicture(camera, newcomers(root, still), GONE);
   /** he is not at it: it is away, or only still whole because it has no copy yet */
   const left = ({root, held}: Pair) => !root.visible || held;
 
@@ -357,7 +360,7 @@ export function makeFar(
     /* what joined it late has not been put in place yet */
     pose(found.root);
     const still: Still = {pieces: [], loose: [], from: []};
-    return {pair: found, parts, still, steps: copy(found.root, still)};
+    return {pair: found, parts, still, steps: copy(found.root, still), done: false};
   }
 
   /** goes on with the copies for `most` ms. False when there is nothing left to do */
@@ -372,7 +375,11 @@ export function makeFar(
       work ??= next(covered);
       if (!work) return false;
       const {pair, parts, steps, still} = work;
-      if (!steps.next().done) continue;
+      if (!work.done && !(work.done = !!steps.next().done)) continue;
+      if (!covered && faint(pair)) {
+        if (!gentle!.ready()) return false;
+        gentle!.ease();
+      }
       work = null;
       drop(pair);
       pair.still = still;

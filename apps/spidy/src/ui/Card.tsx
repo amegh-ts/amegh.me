@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import {type ReactNode, useEffect, useRef} from 'react';
 import {reduced, useStore} from '@/app/store';
 import {gate} from './cardGate';
+import {useGlide} from './useGlide';
 
 export interface CardPlace {
   /** which stop on the trip */ index: number;
@@ -22,6 +23,7 @@ export function Card({index, id, section = id, label, cap, right = false, extra 
     copy = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLDivElement>(null);
 
+  useGlide(copy, shown);
   useEffect(() => gate(panel.current!, index), [index]);
 
   useEffect(() => {

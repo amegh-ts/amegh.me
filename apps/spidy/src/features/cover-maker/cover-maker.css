@@ -24,6 +24,10 @@ html:has(#cover[open]) {
 #cover[open] {
   animation: cover-in 0.34s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
+#cover.still,
+#cover.still .maker form {
+  animation: none;
+}
 #cover::backdrop {
   background:
     radial-gradient(rgba(196, 20, 42, 0.6) 1.6px, transparent 2px) 0 0/10px 10px,
@@ -35,11 +39,6 @@ html:has(#cover[open]) {
     transform: scale(0.86) rotate(-3deg);
   }
 }
-#cover .wait {
-  padding: 60px;
-  text-align: center;
-  font: 700 24px var(--head);
-}
 .maker {
   /* as tall as the window allows, and no wider than leaves the choices 316px (446 = them, gaps and frame) */
   --tall: min(700px, calc(100dvh - 136px), calc((100vw - 446px) * 1.25));
@@ -47,6 +46,24 @@ html:has(#cover[open]) {
   grid-template-columns: calc(var(--tall) * 0.8 + 28px) minmax(0, 1fr);
   gap: 26px;
   padding: 20px;
+}
+/* the choices come in beside the stage, which was there before them */
+.maker form {
+  animation: desk-in 0.25s ease-out;
+}
+@keyframes desk-in {
+  from {
+    opacity: 0;
+  }
+}
+/* before the desk has come: as tall as it will be */
+#cover .wait {
+  height: calc(100dvh - 36px);
+}
+#cover .wait > p {
+  place-self: center;
+  text-align: center;
+  font: 700 24px var(--head);
 }
 .maker .stage {
   align-self: start;

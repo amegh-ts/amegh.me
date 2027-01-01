@@ -1,0 +1,24 @@
+/* how every window goes: it fades where it stands, for as long as ui/useLinger.ts keeps it */
+/* named one by one, to count for more than the way each of them comes in */
+dialog:is(#options, #cover, #photo, #credits, #issue, #resume).leaving[open] {
+  pointer-events: none;
+  animation: window-out 0.17s ease-in both;
+}
+/* the ones that lie on the page like a sheet of paper also sink back a little */
+dialog:is(#options, #cover).leaving[open] {
+  animation-name: sheet-out;
+}
+dialog:is(#options, #cover, #photo, #credits, #issue, #resume).leaving[open]::backdrop {
+  animation: window-out 0.17s ease-in both;
+}
+@keyframes window-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}

@@ -34,6 +34,28 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* a sheet put down on the page, as the cover maker's desk is */
+#options[open] {
+  animation: options-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+#options[open]::backdrop {
+  animation: options-dark 0.2s ease-out;
+}
+@keyframes options-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) rotate(-2deg);
+  }
+}
+@keyframes options-dark {
+  from {
+    opacity: 0;
+  }
+}
+#options.still,
+#options.still::backdrop {
+  animation: none;
+}
 #options::backdrop {
   background:
     radial-gradient(rgba(196, 20, 42, 0.45) 1.6px, transparent 2px) 0 0/10px 10px,

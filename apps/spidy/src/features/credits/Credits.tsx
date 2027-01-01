@@ -1,6 +1,7 @@
-import {lazy, Suspense, useEffect, useRef} from 'react';
+import {lazy, Suspense, useEffect, useLayoutEffect, useRef} from 'react';
 import {store, useStore} from '@/app/store';
 import {Loads} from '@/ui/Loads';
+import {useLinger} from '@/ui/useLinger';
 import {addressBehind, HASH} from './history';
 import './credits-shell.css';
 
@@ -17,6 +18,7 @@ function leave() {
 /** The end credits, over the whole window. #credits in the address opens them */
 export function Credits() {
   const open = useStore(s => s.credits),
+    {shown, leaving} = useLinger(open || null),
     box = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -47,18 +49,26 @@ export function Credits() {
       d.showModal();
       d.focus();
     }
-    if (!open && d.open) d.close();
   }, [open]);
+  /* before the picture in which it is no longer leaving, or it would show once more */
+  useLayoutEffect(() => {
+    if (!shown && box.current!.open) box.current!.close();
+  }, [shown]);
 
   return (
     <dialog
       id="credits"
       ref={box}
+      className={leaving}
       tabIndex={-1}
       aria-label="End credits"
+      onCancel={e => {
+        e.preventDefault();
+        leave();
+      }}
       onClose={() => store.get().credits && leave()}
     >
-      {open && (
+      {shown && (
         <Loads close={leave}>
           <Suspense fallback={null}>
             <Show close={leave} />

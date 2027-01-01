@@ -40,6 +40,10 @@ const HOME = [
   [1, 1],
 ];
 
+/** how a card hangs, and the way its face looks */
+const HANGS = new THREE.Quaternion(),
+  FACING = V(0, 0, 1);
+
 /** one part of a merged shape: where it goes, and its paint in the corners */
 function piece(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -298,6 +302,11 @@ export function board(parent: THREE.Object3D, work: Work) {
     grip = V(),
     p = V(),
     left = V(),
+    chest = V(),
+    turned = new THREE.Euler(),
+    /* how the card was turned when it left his hand */
+    leaving = new THREE.Quaternion(),
+    spin = new THREE.Quaternion(),
     half = 0.875 * W;
   /* where each card was drawn last; a cut-short move glides on from there */
   const seen = cards.map(() => ({p: V(), r: new THREE.Euler(), s: V(1, 1, 1), t: -9})),
@@ -405,22 +414,34 @@ export function board(parent: THREE.Object3D, work: Work) {
         const z = 1 - 0.22 * q;
         m.scale.set(W * z, z, 1);
       } else if (s < K.toss) {
-        const hold = 1 - es(1.62, 1.86, s),
-          dip = Math.exp(-(s - K.grab) * 12);
-        /* held by its near edge, clear of his face */
+        /* held by its near edge, always pointing away from him: it goes round him in front, flat like a tray, and
+           never through him. `aim` is the way from his chest to his hand, as a turn of the card */
+        g.worldToLocal(chest.copy(hero.chest));
+        let aim = Math.atan2(palm.z - chest.z, chest.x - palm.x);
+        if (aim < -Math.PI / 2) aim += Math.PI * 2;
+        const round = es(K.grab, 1.66, s),
+          flatten = es(1.5, 1.85, s),
+          dip = Math.exp(-(s - K.grab) * 12),
+          yaw = 0.35 + (aim - 0.35) * round;
+        /* the turn takes over from how it was caught */
+        m.quaternion.setFromEuler(turned.set(-0.2 - 1.05 * flatten - 0.3 * dip, yaw, 0.1 * (1 - round), 'YXZ'));
+        const arm = Math.min(0.5, half * 0.78 - 0.06),
+          along = 0.5 + (arm - 0.5) * round;
         m.position.copy(palm);
-        m.position.x -= 0.5 * hold;
-        m.position.y += 0.02 * hold + 0.08 * (1 - hold);
-        m.rotation.set(-0.2 - 0.75 * (1 - hold) - 0.3 * dip, 0.35, 0.1 - 0.35 * (1 - hold));
+        m.position.x -= along * (1 - round + Math.cos(yaw) * round);
+        m.position.z += along * Math.sin(yaw) * round;
+        m.position.y += 0.02 + 0.05 * flatten;
         m.scale.set(W * 0.78, 0.78, 1);
         left.copy(m.position);
+        leaving.copy(m.quaternion);
       } else if (s < K.land) {
         /* thrown flat and spinning, straightens as it hits */
         const q = (s - K.toss) / (K.land - K.toss);
         m.position.lerpVectors(left, to, q);
         m.position.y += arch(K.land - K.toss, q);
-        m.rotation.set(-0.95 * (1 - q * q), 0.35 * (1 - q), -0.25 * (1 - q) - Math.PI * 2 * (1 - q));
-        m.rotation.z += Math.PI * 2;
+        m.quaternion
+          .slerpQuaternions(leaving, HANGS, q * q * (3 - 2 * q))
+          .multiply(spin.setFromAxisAngle(FACING, -Math.PI * 2 * (1 - q)));
         const z = 0.78 + 0.22 * q;
         m.scale.set(W * z, z, 1);
       } else {

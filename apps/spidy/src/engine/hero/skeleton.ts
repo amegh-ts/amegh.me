@@ -7,6 +7,7 @@ import {smoothstep as smooth, V} from '@/engine/lib/math';
 import {type Chain, makeCollider} from './collide';
 import type {Drape} from './drape';
 import {L} from './shapes';
+import {makeSteady} from './steady';
 
 /* Nool, the thread-runner: our own hero. This file is his skeleton and how poses drive it; the body he wears is in suit.ts */
 const D = Math.PI / 180;
@@ -373,9 +374,12 @@ export function makeRunner(kit: Kit) {
     headP = V(),
     headQ = q(),
     pl3 = V(),
-    carries: [boolean, boolean] = [false, false],
+    /** how far each arm is in the way of the legs: from the moment it takes hold, over a fifth of a second */
+    carries: [number, number] = [0, 0],
     ARMS = [armL, armR] as const,
-    LEGS = [legL, legR] as const;
+    LEGS = [legL, legR] as const,
+    /* once for what the pose asks, and once for what came of it */
+    steady = Array.from({length: 8}, makeSteady);
   /* hold: {L:{w,dir},R:{w,dir}} pulls a hand along a thread, dir in hero space */
   const wrists = [
       {at: V(), v: V(), x: 0, z: 0},
@@ -437,6 +441,8 @@ export function makeRunner(kit: Kit) {
       T.set(f[0], f[1], f[2]);
       limb(S0, hQ, T, pl3.set(pl[0], pl[1], pl[2]), L.th, L.sh, 1, endF, A.bend, dt);
       solved(c, S0, endF);
+      c.free = 1;
+      steady[i]!(c, hP, hQ, dt, hold.floor ?? 0.085);
       bend(c, hQ, A.th, A.shin);
       /* a planted foot stays where it is and the knee gives way */
       c.free = smooth(0.1, 0.17, f[1]);
@@ -444,6 +450,7 @@ export function makeRunner(kit: Kit) {
       if (!solid.moved(c)) c.turn.copy(lQ).multiply(A.foot.quaternion);
     }
     solid.solveLegs(hP, hQ, dt);
+    solid.legs.forEach((c, i) => steady[4 + i]!(c, hP, hQ, dt, hold.floor ?? 0.085));
     for (let i = 0; i < 2; i++) {
       const A = LEGS[i]!,
         c = solid.legs[i]!,
@@ -504,9 +511,11 @@ export function makeRunner(kit: Kit) {
       dir.set(pl[0], pl[1], pl[2]);
       limb(S0, cQ, T, pl3.copy(dir), L.ua, L.fa, -1, en, A.bend, dt);
       solved(c, S0, en);
-      bend(c, cQ, A.up, A.fore);
       c.free = H.free ? 1 : 1 - Math.min(1, H.w);
-      carries[i] = H.w > 0.5 && !H.free;
+      steady[2 + i]!(c, cP, cQ, dt, 0);
+      bend(c, cQ, A.up, A.fore);
+      const bears = H.w > 0.5 && !H.free ? 1 : 0;
+      carries[i] = dt > 0 ? lim(bears, carries[i]! - dt / 0.2, carries[i]! + dt / 0.2) : bears;
     }
     /* a raised arm that carries him, or is on its way up, would go through his head: the head gives way, as anybody's
        does. Only upper arm and forearm count, so a hand brought to the head on purpose moves nothing */
@@ -539,6 +548,7 @@ export function makeRunner(kit: Kit) {
     /* hands meant to meet may: palm on palm, both on one thread */
     const together = Math.min(1, Math.max(P.palms, P.clasp * P.claspL, hold.L.w * hold.R.w));
     solid.solveArms(cP, cQ, together, carries, line, dt);
+    solid.arms.forEach((c, i) => steady[6 + i]!(c, cP, cQ, dt, 0));
     for (let i = 0; i < 2; i++) {
       const A = ARMS[i]!,
         c = solid.arms[i]!,
